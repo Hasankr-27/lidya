@@ -19,6 +19,7 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\PortfolioSim.Domain\PortfolioSim.Domain.csproj" />
     <ProjectReference Include="..\..\src\PortfolioSim.Business\PortfolioSim.Business.csproj" />
+    <ProjectReference Include="..\..\src\PortfolioSim.Data\PortfolioSim.Data.csproj" />
   </ItemGroup>
 
 </Project>
