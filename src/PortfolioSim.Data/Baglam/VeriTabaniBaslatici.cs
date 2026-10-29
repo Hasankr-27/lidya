@@ -1,5 +1,4 @@
 using Microsoft.EntityFrameworkCore;
-using PortfolioSim.Domain.Enums;
 using PortfolioSim.Domain.Modeller;
 
 namespace PortfolioSim.Data.Baglam;
@@ -9,19 +8,17 @@ public static class VeriTabaniBaslatici
 {
     public static void Hazirla(PortfolioSimContext baglam)
     {
-        baglam.Database.Migrate();   // bekleyen migration varsa uygular, yoksa veritabanını oluşturur
+        baglam.Database.Migrate();   // bekleyen migration'ları uygular
 
         if (!baglam.Varliklar.Any())
-        {
-            baglam.Varliklar.AddRange(
-                new Varlik("THYAO", "Türk Hava Yolları", VarlikTuru.Hisse, 200m),
-                new Varlik("GARAN", "Garanti BBVA", VarlikTuru.Hisse, 120m),
-                new Varlik("ASELS", "Aselsan", VarlikTuru.Hisse, 90m),
-                new Varlik("BTC", "Bitcoin", VarlikTuru.Kripto, 2_000_000m));
-        }
+            baglam.Varliklar.AddRange(VarlikKatalogu.Olustur());
 
         if (!baglam.Hesaplar.Any())
-            baglam.Hesaplar.Add(new Hesap("Demo Kullanıcı", 100_000m));
+        {
+            var hesap = new Hesap("Demo Hesap");   // varsayılan para birimi TRY
+            hesap.ParaYatir(100_000m);
+            baglam.Hesaplar.Add(hesap);
+        }
 
         baglam.SaveChanges();
     }
