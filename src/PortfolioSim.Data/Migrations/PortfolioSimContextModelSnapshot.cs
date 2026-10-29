@@ -68,13 +68,17 @@ namespace PortfolioSim.Data.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("INTEGER");
 
+                    b.Property<string>("Ad")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("TEXT");
+
                     b.Property<decimal>("Bakiye")
                         .HasPrecision(18, 4)
                         .HasColumnType("TEXT");
 
-                    b.Property<string>("SahipAdi")
+                    b.Property<string>("ParaBirimi")
                         .IsRequired()
-                        .HasMaxLength(100)
                         .HasColumnType("TEXT");
 
                     b.HasKey("Id");
@@ -102,6 +106,14 @@ namespace PortfolioSim.Data.Migrations
                     b.Property<int>("HesapId")
                         .HasColumnType("INTEGER");
 
+                    b.Property<decimal>("Komisyon")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("TEXT");
+
+                    b.Property<decimal>("Tutar")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("TEXT");
+
                     b.Property<int>("VarlikId")
                         .HasColumnType("INTEGER");
 
@@ -113,6 +125,8 @@ namespace PortfolioSim.Data.Migrations
                         .HasColumnType("TEXT");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("EmirId");
 
                     b.HasIndex("HesapId");
 
@@ -162,8 +176,12 @@ namespace PortfolioSim.Data.Migrations
                         .HasMaxLength(100)
                         .HasColumnType("TEXT");
 
-                    b.Property<decimal>("GuncelFiyat")
-                        .HasPrecision(18, 4)
+                    b.Property<string>("ParaBirimi")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Piyasa")
+                        .IsRequired()
                         .HasColumnType("TEXT");
 
                     b.Property<string>("Sembol")
@@ -233,6 +251,12 @@ namespace PortfolioSim.Data.Migrations
 
             modelBuilder.Entity("PortfolioSim.Domain.Modeller.Islem", b =>
                 {
+                    b.HasOne("PortfolioSim.Domain.Emirler.Emir", "Emir")
+                        .WithMany()
+                        .HasForeignKey("EmirId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
                     b.HasOne("PortfolioSim.Domain.Modeller.Hesap", "Hesap")
                         .WithMany()
                         .HasForeignKey("HesapId")
@@ -245,6 +269,8 @@ namespace PortfolioSim.Data.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
+                    b.Navigation("Emir");
+
                     b.Navigation("Hesap");
 
                     b.Navigation("Varlik");
@@ -252,7 +278,7 @@ namespace PortfolioSim.Data.Migrations
 
             modelBuilder.Entity("PortfolioSim.Domain.Modeller.Pozisyon", b =>
                 {
-                    b.HasOne("PortfolioSim.Domain.Modeller.Hesap", null)
+                    b.HasOne("PortfolioSim.Domain.Modeller.Hesap", "Hesap")
                         .WithMany("Pozisyonlar")
                         .HasForeignKey("HesapId")
                         .OnDelete(DeleteBehavior.Cascade)
@@ -263,6 +289,8 @@ namespace PortfolioSim.Data.Migrations
                         .HasForeignKey("VarlikId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+
+                    b.Navigation("Hesap");
 
                     b.Navigation("Varlik");
                 });
