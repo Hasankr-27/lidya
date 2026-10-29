@@ -1,6 +1,8 @@
 using System.Text;
 using PortfolioSim.Business.Fiyat;
+using PortfolioSim.Business.Kur;
 using PortfolioSim.Business.Motor;
+using PortfolioSim.Business.Portfoy;
 using PortfolioSim.Domain.Emirler;
 using PortfolioSim.Domain.Enums;
 using PortfolioSim.Domain.Modeller;
@@ -10,42 +12,67 @@ Console.OutputEncoding = Encoding.UTF8;
 Console.WriteLine("=== PortfolioSim demo ===");
 Console.WriteLine("Bu bir simülasyondur, gerçek alım-satım yapılmaz. Yatırım tavsiyesi değildir.\n");
 
-// 1) Hesap, varlık ve simüle fiyat kaynağı (seed sabit: her çalıştırmada aynı sonuç).
-var hesap = new Hesap("Demo Kullanıcı", 10_000m);
-var varlik = new Varlik("THYAO", "Türk Hava Yolları", VarlikTuru.Hisse, 200m);
-var fiyatlar = new SimuleFiyatSaglayici(new Dictionary<string, decimal> { ["THYAO"] = 200m }, seed: 42, oynaklik: 0.03m);
+// 1) Simüle piyasa (seed sabit: her çalıştırmada aynı sonuç), kurlar aynı piyasadan okunur.
+var piyasa = new SimuleFiyatSaglayici(seed: 7, oynaklik: 0.02m);
+var kurServisi = new SimuleKurServisi(piyasa);
 
-// 2) 185 TL'ye 10 adet limit alış emri ver.
-var emir = new LimitEmri(hesap, varlik, EmirYonu.Alis, adet: 10, limitFiyati: 185m);
-var motor = new EmirMotoru();
-motor.EmirEkle(emir);
+// Bileşik sağlayıcı: gerçek API'ler (Finnhub, Frankfurter) ileride SaglayiciKaydet ile bağlanacak.
+// Şimdilik kayıtlı sağlayıcı yok, her şey simülasyondan gelir.
+var fiyatlar = new BilesikFiyatSaglayici(piyasa);
+var motor = new EmirMotoru(fiyatlar, kurServisi, komisyonOrani: 0.001m);
+var hesaplayici = new PortfoyHesaplayici(fiyatlar, kurServisi);
 
-Console.WriteLine($"Başlangıç bakiyesi : {hesap.Bakiye:N2} TL");
-Console.WriteLine($"Emir               : THYAO 10 adet limit ALIŞ @ {emir.LimitFiyati:N2} TL (fiyat bu seviyeye inince alınır)\n");
+// 2) Hesap aç ve 100.000 TRY yatır.
+var varliklar = VarlikKatalogu.Olustur();
+Varlik Bul(string sembol) => varliklar.First(v => v.Sembol == sembol);
+var aapl = Bul("AAPL");
+var thyao = Bul("THYAO");
 
-// 3) Emir gerçekleşene kadar piyasayı adım adım ilerlet (en fazla 1000 adım).
-const int enFazlaAdim = 1000;
-for (int adim = 1; adim <= enFazlaAdim && emir.Durum == EmirDurumu.Bekliyor; adim++)
+var hesap = new Hesap("Demo Hesap");   // varsayılan para birimi TRY
+hesap.ParaYatir(100_000m);
+Console.WriteLine($"Hesap: {hesap.Ad}, bakiye {hesap.Bakiye:N2} {hesap.ParaBirimi}");
+
+// 3) Emirler: THYAO piyasa alışı (hemen) ve AAPL için mevcut fiyatın %3 altına limit alış.
+decimal aaplFiyat = await fiyatlar.GuncelFiyatAlAsync(aapl);
+decimal limit = Math.Round(aaplFiyat * 0.97m, 2);
+var aaplEmri = new LimitEmri(hesap, aapl, EmirYonu.Al, adet: 20, limitFiyati: limit);
+
+motor.EmirEkle(new PiyasaEmri(hesap, thyao, EmirYonu.Al, adet: 50));
+motor.EmirEkle(aaplEmri);
+
+Console.WriteLine($"AAPL şu an {aaplFiyat:N2} USD (USDTRY {piyasa.MevcutFiyat("USDTRY"):N4})");
+Console.WriteLine($"Emir: 20 adet AAPL limit ALIŞ @ {limit:N2} USD (fiyat bu seviyeye inince alınır)\n");
+
+// 4) Piyasayı adım adım ilerlet, AAPL emri gerçekleşene kadar (en fazla 500 adım).
+const int enFazlaAdim = 500;
+for (int adim = 1; adim <= enFazlaAdim && aaplEmri.Durum == EmirDurumu.Bekliyor; adim++)
 {
-    var islemler = motor.Isle(fiyatlar);
-    Console.WriteLine($"Adım {adim,3}: THYAO = {varlik.GuncelFiyat,7:N2} TL  | emir durumu: {emir.Durum}");
+    piyasa.AdimIlerle();
+    var islemler = await motor.BekleyenleriIsleAsync();
+
+    if (adim % 10 == 0)   // ekranı doldurmamak için her 10 adımda bir yaz
+        Console.WriteLine($"Adım {adim,3}: AAPL = {piyasa.MevcutFiyat("AAPL"),8:N2} USD");
 
     foreach (var islem in islemler)
-        Console.WriteLine($"  >> GERÇEKLEŞTİ: {islem.Adet} adet @ {islem.Fiyat:N2} TL = {islem.Tutar:N2} TL");
+        Console.WriteLine(
+            $"  >> Adım {adim}: {islem.Varlik.Sembol} {islem.Adet} adet @ {islem.Fiyat:N2} {islem.Varlik.ParaBirimi} " +
+            $"= {islem.Tutar:N2} {hesap.ParaBirimi} (komisyon {islem.Komisyon:N2})");
 }
 
-// 4) Sonuç özeti.
-Console.WriteLine();
-if (emir.Durum == EmirDurumu.Gerceklesti)
-{
-    var pozisyon = hesap.PozisyonBul(varlik)!;
-    Console.WriteLine($"Kalan bakiye       : {hesap.Bakiye:N2} TL");
-    Console.WriteLine($"Pozisyon           : {pozisyon.Adet} adet THYAO, ortalama maliyet {pozisyon.OrtalamaMaliyet:N2} TL");
-}
-else
-{
-    Console.WriteLine($"{enFazlaAdim} adımda fiyat limite inmedi, emir hâlâ bekliyor.");
-}
+if (aaplEmri.Durum == EmirDurumu.Bekliyor)
+    Console.WriteLine($"\n{enFazlaAdim} adımda AAPL limite inmedi, emir hâlâ bekliyor.");
 
-foreach (var uyari in motor.Uyarilar)
+// 5) Portföy özeti, hepsi hesap para biriminde.
+var ozet = await hesaplayici.HesaplaAsync(hesap);
+Console.WriteLine($"\n--- Portföy ({ozet.ParaBirimi}) ---");
+foreach (var p in ozet.Pozisyonlar)
+    Console.WriteLine(
+        $"{p.Sembol,-6} {p.Adet,6} adet | fiyat {p.GuncelFiyat,9:N2} {p.FiyatParaBirimi} | " +
+        $"değer {p.GuncelDeger,12:N2} | K/Z {p.KarZarar,10:N2} (%{p.KarZararYuzdesi:N2})");
+Console.WriteLine($"Nakit           : {ozet.Nakit,12:N2}");
+Console.WriteLine($"Pozisyon değeri : {ozet.ToplamPozisyonDegeri,12:N2}");
+Console.WriteLine($"Toplam değer    : {ozet.ToplamDeger,12:N2}");
+Console.WriteLine($"Toplam K/Z      : {ozet.ToplamKarZarar,12:N2}");
+
+foreach (var uyari in motor.Uyarilar.Concat(fiyatlar.Uyarilar))
     Console.WriteLine($"Uyarı: {uyari}");
