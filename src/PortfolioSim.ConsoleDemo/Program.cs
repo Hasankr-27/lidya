@@ -35,13 +35,13 @@ Console.WriteLine($"Hesap: {hesap.Ad}, bakiye {hesap.Bakiye:N2} {hesap.ParaBirim
 // 3) Emirler: THYAO piyasa alışı (hemen) ve AAPL için mevcut fiyatın %3 altına limit alış.
 decimal aaplFiyat = await fiyatlar.GuncelFiyatAlAsync(aapl);
 decimal limit = Math.Round(aaplFiyat * 0.97m, 2);
-var aaplEmri = new LimitEmri(hesap, aapl, EmirYonu.Al, adet: 20, limitFiyati: limit);
+var aaplEmri = new LimitEmri(hesap, aapl, EmirYonu.Al, adet: 5, limitFiyati: limit);
 
 motor.EmirEkle(new PiyasaEmri(hesap, thyao, EmirYonu.Al, adet: 50));
 motor.EmirEkle(aaplEmri);
 
 Console.WriteLine($"AAPL şu an {aaplFiyat:N2} USD (USDTRY {piyasa.MevcutFiyat("USDTRY"):N4})");
-Console.WriteLine($"Emir: 20 adet AAPL limit ALIŞ @ {limit:N2} USD (fiyat bu seviyeye inince alınır)\n");
+Console.WriteLine($"Emir: 5 adet AAPL limit ALIŞ @ {limit:N2} USD (fiyat bu seviyeye inince alınır)\n");
 
 // 4) Piyasayı adım adım ilerlet, AAPL emri gerçekleşene kadar (en fazla 500 adım).
 const int enFazlaAdim = 500;
