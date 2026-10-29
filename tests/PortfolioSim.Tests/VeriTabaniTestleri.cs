@@ -1,14 +1,14 @@
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
+using PortfolioSim.Business.Fiyat;
 using PortfolioSim.Business.Motor;
 using PortfolioSim.Data.Baglam;
 using PortfolioSim.Domain.Emirler;
 using PortfolioSim.Domain.Enums;
-using PortfolioSim.Domain.Modeller;
 
 namespace PortfolioSim.Tests;
 
-/// <summary>Gerçek dosya yerine bellekteki SQLite ile eşlemeyi doğrular.</summary>
+/// <summary>Gerçek dosya yerine bellekteki SQLite ile EF eşlemesini doğrular.</summary>
 public class VeriTabaniTestleri
 {
     private static DbContextOptions<PortfolioSimContext> BellekAyarlari(SqliteConnection baglanti) =>
@@ -24,22 +24,22 @@ public class VeriTabaniTestleri
         using (var baglam = new PortfolioSimContext(ayarlar))
         {
             baglam.Database.EnsureCreated();
-            var hesap = new Hesap("Ali", 10_000m);
-            var varlik = new Varlik("THYAO", "Türk Hava Yolları", VarlikTuru.Hisse, 200m);
-            baglam.Emirler.Add(new LimitEmri(hesap, varlik, EmirYonu.Alis, 10, 185m));
+            baglam.Emirler.Add(new LimitEmri(Ornek.TryHesap(10_000m), Ornek.Aapl(), EmirYonu.Al, 10, 185m));
             baglam.SaveChanges();
         }
 
         using (var baglam = new PortfolioSimContext(ayarlar))
         {
-            var emir = Assert.IsType<LimitEmri>(baglam.Emirler.Single());
+            var emir = Assert.IsType<LimitEmri>(baglam.Emirler.Include(e => e.Varlik).Single());
             Assert.Equal(185m, emir.LimitFiyati);
             Assert.Equal(EmirDurumu.Bekliyor, emir.Durum);
+            Assert.Equal(ParaBirimi.USD, emir.Varlik.ParaBirimi);
+            Assert.Equal(Piyasa.ABD, emir.Varlik.Piyasa);
         }
     }
 
     [Fact]
-    public void EmirGerceklesince_PozisyonVeBakiyeVeritabaninaYazilir()
+    public void EmirGerceklesince_PozisyonBakiyeVeIslemVeritabaninaYazilir()
     {
         using var baglanti = new SqliteConnection("DataSource=:memory:");
         baglanti.Open();
@@ -48,16 +48,14 @@ public class VeriTabaniTestleri
         using (var baglam = new PortfolioSimContext(ayarlar))
         {
             baglam.Database.EnsureCreated();
-            var hesap = new Hesap("Ali", 10_000m);
-            var varlik = new Varlik("THYAO", "Türk Hava Yolları", VarlikTuru.Hisse, 200m);
-            var emir = new PiyasaEmri(hesap, varlik, EmirYonu.Alis, 5);
+            var hesap = Ornek.TryHesap(10_000m);
+            var emir = new PiyasaEmri(hesap, Ornek.Thyao(), EmirYonu.Al, 5);
             baglam.Emirler.Add(emir);
             baglam.SaveChanges();
 
-            var motor = new EmirMotoru();
+            var motor = new EmirMotoru(new SimuleFiyatSaglayici(seed: 1), Ornek.Kur());
             motor.EmirEkle(emir);
-            var islemler = motor.FiyatIleIsle(varlik, 200m);
-            baglam.Islemler.AddRange(islemler);
+            baglam.Islemler.AddRange(motor.FiyatIleIsle(emir.Varlik, 200m));
             baglam.SaveChanges();
         }
 
@@ -65,9 +63,10 @@ public class VeriTabaniTestleri
         {
             var hesap = baglam.Hesaplar.Include(h => h.Pozisyonlar).Single();
             Assert.Equal(9_000m, hesap.Bakiye);
+            Assert.Equal(ParaBirimi.TRY, hesap.ParaBirimi);
             Assert.Equal(5m, Assert.Single(hesap.Pozisyonlar).Adet);
             Assert.Equal(EmirDurumu.Gerceklesti, baglam.Emirler.Single().Durum);
-            Assert.Single(baglam.Islemler);
+            Assert.Equal(1_000m, baglam.Islemler.Single().Tutar);
         }
     }
 }
