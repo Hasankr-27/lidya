@@ -33,6 +33,13 @@ public class Hesap
         ParaBirimi = paraBirimi;
     }
 
+    public void AdDegistir(string yeniAd)
+    {
+        if (string.IsNullOrWhiteSpace(yeniAd))
+            throw new ArgumentException("Hesap adı boş olamaz.", nameof(yeniAd));
+        Ad = yeniAd.Trim();
+    }
+
     public void ParaYatir(decimal tutar)
     {
         if (tutar <= 0)
