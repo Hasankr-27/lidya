@@ -1,0 +1,8 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <ProjectReference Include="..\PortfolioSim.Domain\PortfolioSim.Domain.csproj" />
+    <ProjectReference Include="..\PortfolioSim.Data\PortfolioSim.Data.csproj" />
+  </ItemGroup>
+
+</Project>
