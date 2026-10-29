@@ -65,17 +65,40 @@ PortfolioSim.Tests ────────▶ Business, Data, Domain
 
 ## Veritabanı
 
-SQLite tabloları: **Hesaplar**, **Varliklar**, **Pozisyonlar**, **Emirler**, **Islemler**.
+SQLite + Entity Framework Core. Uygulama açılışında (`PortfoySimOturumu`) `VeriTabaniBaslatici`
+çalışır: bekleyen migration'ları uygular ve `VarlikKatalogu`'ndaki 15 varlıktan eksik olanları ekler
+(tekrar çalıştırınca çoğaltmaz). Veritabanı dosyası `portfoysim.db`'dir ve repoya girmez.
+
+### Tablolar
+
+| Tablo | Önemli sütunlar | Not |
+|---|---|---|
+| **Hesaplar** | `Ad`, `ParaBirimi` (varsayılan TRY), `Bakiye` | Bakiye hesap para birimindedir |
+| **Varliklar** | `Sembol` (benzersiz), `Ad`, `Tur`, `Piyasa`, `ParaBirimi` | Fiyat saklanmaz, sağlayıcıdan gelir |
+| **Pozisyonlar** | `HesapId`, `VarlikId`, `Adet`, `OrtalamaMaliyet` | Maliyet hesap para biriminde; (HesapId, VarlikId) benzersiz |
+| **Emirler** | `HesapId`, `VarlikId`, `Yon`, `Adet`, `Durum`, `OlusturmaZamani`, `EmirTuru`, `LimitFiyati`, `StopFiyati` | Üç emir türü tek tabloda (TPH), `EmirTuru`: Piyasa / Limit / Stop |
+| **Islemler** | `EmirId`, `HesapId`, `VarlikId`, `Yon`, `Adet`, `Fiyat`, `Tutar`, `Komisyon`, `Zaman` | `Fiyat` varlığın, `Tutar` ve `Komisyon` hesabın para biriminde |
+
+### İlişkiler
 
 ```
 Hesaplar 1───* Pozisyonlar *───1 Varliklar
 Hesaplar 1───* Emirler     *───1 Varliklar
 Hesaplar 1───* Islemler    *───1 Varliklar
+Emirler  1───* Islemler
 ```
 
-- Üç emir türü tek `Emirler` tablosunda tutulur (`EmirTuru` sütunu: Piyasa / Limit / Stop).
-- Bir hesapta bir varlık için tek pozisyon olabilir.
-- Para ve fiyat alanları `decimal` (18,4).
+- Hesap silinirse pozisyonları da silinir; ama açık pozisyonu veya emir geçmişi olan hesabı servis silmez.
+- Emir, işlem veya pozisyonda kullanılan varlık ve gerçekleşmiş emir silinemez (geçmiş korunur).
+- Enum'lar okunabilir metin, para/fiyat alanları `decimal` (18,4), zamanlar UTC saklanır.
+- Bir emrin gerçekleşmesi (emir durumu, bakiye, pozisyon, işlem kaydı) tek transaction'da yazılır.
+
+### Migration'lar (2 adet)
+
+| Migration | İçerik |
+|---|---|
+| `IlkMigration` | Beş tablonun ilk hâli |
+| `ParaBirimiVePiyasa` | Hesap ve varlığa para birimi, varlığa piyasa, işleme tutar ve komisyon; varlıktan fiyat sütunu kaldırıldı |
 
 ## Kurulum ve çalıştırma
 
@@ -89,8 +112,10 @@ dotnet test
 dotnet run --project src/PortfolioSim.ConsoleDemo
 ```
 
-Demo, 100.000 TRY'lik bir hesap açar, THYAO piyasa alışı ve AAPL için limit alış emri verir.
-Simüle fiyat limite inince emir gerçekleşir; USD tutar TRY'ye çevrilir ve portföy değeri gösterilir.
+Demo veritabanıyla çalışır: ilk çalıştırmada hesap açar, 100.000 TRY yatırır, THYAO piyasa ve AAPL
+limit alış emri verir; simüle fiyat limite inince emir gerçekleşir (USD tutar TRY'ye çevrilir). Sonra
+oturumu kapatıp yeniden açar ve portföyün veritabanından aynen okunduğunu gösterir. Sonraki
+çalıştırmalarda mevcut hesap gösterilir; baştan başlamak için `portfoysim.db` dosyasını silin.
 
 Veritabanı şeması `src/PortfolioSim.Data/Migrations` altındadır. Modelde değişiklik yapınca:
 
