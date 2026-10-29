@@ -5,11 +5,11 @@ using PortfolioSim.Domain.Modeller;
 namespace PortfolioSim.Domain.Emirler;
 
 /// <summary>
-/// Stop emri. Satışta fiyat stopun altına (veya eşitine) düşünce (zarar kes),
-/// alışta stopun üstüne (veya eşitine) çıkınca gerçekleşir.
+/// Stop emri: satışta fiyat stopa veya altına düşünce (zarar kes), alışta stopa veya üstüne çıkınca gerçekleşir.
 /// </summary>
 public class StopEmri : Emir
 {
+    /// <summary>Stop fiyatı, varlığın para biriminde.</summary>
     public decimal StopFiyati { get; private set; }
 
     protected StopEmri()
@@ -25,7 +25,7 @@ public class StopEmri : Emir
     }
 
     public override bool KosulSaglandiMi(decimal guncelFiyat) =>
-        Yon == EmirYonu.Satis
+        Yon == EmirYonu.Sat
             ? guncelFiyat <= StopFiyati
             : guncelFiyat >= StopFiyati;
 }

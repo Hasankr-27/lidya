@@ -5,10 +5,11 @@ using PortfolioSim.Domain.Modeller;
 namespace PortfolioSim.Domain.Emirler;
 
 /// <summary>
-/// Limit emri. Alışta fiyat limitin altına (veya eşitine) inince, satışta limitin üstüne (veya eşitine) çıkınca gerçekleşir.
+/// Limit emri: alışta fiyat limite veya altına inince, satışta limite veya üstüne çıkınca gerçekleşir.
 /// </summary>
 public class LimitEmri : Emir
 {
+    /// <summary>Limit fiyatı, varlığın para biriminde.</summary>
     public decimal LimitFiyati { get; private set; }
 
     protected LimitEmri()
@@ -24,7 +25,7 @@ public class LimitEmri : Emir
     }
 
     public override bool KosulSaglandiMi(decimal guncelFiyat) =>
-        Yon == EmirYonu.Alis
+        Yon == EmirYonu.Al
             ? guncelFiyat <= LimitFiyati
             : guncelFiyat >= LimitFiyati;
 }

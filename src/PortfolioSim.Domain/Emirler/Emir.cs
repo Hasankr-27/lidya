@@ -5,8 +5,8 @@ using PortfolioSim.Domain.Modeller;
 namespace PortfolioSim.Domain.Emirler;
 
 /// <summary>
-/// Tüm emir türlerinin ortak atası (soyut sınıf). Ortak alanlar ve durum geçişleri burada,
-/// "koşul ne zaman sağlanır?" sorusu alt sınıflarda cevaplanır (çok biçimlilik).
+/// Tüm emir türlerinin ortak atası (soyut sınıf). Ortak alanlar ve durum geçişleri burada;
+/// "koşul ne zaman sağlanır?" sorusunu her alt sınıf kendi cevaplar (çok biçimlilik).
 /// </summary>
 public abstract class Emir
 {
@@ -27,6 +27,8 @@ public abstract class Emir
 
     protected Emir(Hesap hesap, Varlik varlik, EmirYonu yon, decimal adet)
     {
+        ArgumentNullException.ThrowIfNull(hesap);
+        ArgumentNullException.ThrowIfNull(varlik);
         if (adet <= 0)
             throw new GecersizEmirException("Emir adedi sıfırdan büyük olmalı.");
 
@@ -37,7 +39,7 @@ public abstract class Emir
         OlusturmaZamani = DateTime.Now;
     }
 
-    /// <summary>Güncel fiyata göre emrin gerçekleşme koşulu sağlandı mı? Her emir türü kendi kuralını yazar.</summary>
+    /// <summary>Güncel fiyata (varlığın para biriminde) göre emrin gerçekleşme koşulu sağlandı mı?</summary>
     public abstract bool KosulSaglandiMi(decimal guncelFiyat);
 
     /// <summary>Emri gerçekleşti olarak işaretler. Sadece bekleyen emirde çalışır.</summary>

@@ -3,7 +3,7 @@ using PortfolioSim.Domain.Modeller;
 
 namespace PortfolioSim.Domain.Emirler;
 
-/// <summary>Piyasa emri: güncel fiyattan hemen gerçekleşir.</summary>
+/// <summary>Piyasa emri: koşul her zaman doğrudur, ilk fiyatta gerçekleşir.</summary>
 public class PiyasaEmri : Emir
 {
     protected PiyasaEmri()
