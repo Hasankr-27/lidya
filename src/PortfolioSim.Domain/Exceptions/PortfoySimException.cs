@@ -9,4 +9,9 @@ public abstract class PortfoySimException : Exception
     protected PortfoySimException(string mesaj) : base(mesaj)
     {
     }
+
+    /// <summary>Asıl hatayı (örn. ağ hatası) içeride saklamak için.</summary>
+    protected PortfoySimException(string mesaj, Exception? icHata) : base(mesaj, icHata)
+    {
+    }
 }

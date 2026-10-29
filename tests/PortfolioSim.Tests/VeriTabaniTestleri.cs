@@ -55,7 +55,8 @@ public class VeriTabaniTestleri
 
             var motor = new EmirMotoru(new SimuleFiyatSaglayici(seed: 1), Ornek.Kur());
             motor.EmirEkle(emir);
-            baglam.Islemler.AddRange(motor.FiyatIleIsle(emir.Varlik, 200m));
+            var sonuc = Assert.Single(motor.FiyatIleIsle(emir.Varlik, 200m));
+            baglam.Islemler.Add(sonuc.Islem!);
             baglam.SaveChanges();
         }
 

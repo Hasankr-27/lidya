@@ -85,10 +85,11 @@ public class EmirMotoruTestleri
         var motor = YeniMotor(komisyonOrani: 0.001m);   // binde 1
         motor.EmirEkle(emir);
 
-        var islemler = motor.FiyatIleIsle(thyao, 200m);
+        var sonuc = Assert.Single(motor.FiyatIleIsle(thyao, 200m));
 
         Assert.Equal(EmirDurumu.Gerceklesti, emir.Durum);
-        var islem = Assert.Single(islemler);
+        Assert.Equal(IsleyisDurumu.Gerceklesti, sonuc.Durum);
+        var islem = sonuc.Islem!;
         Assert.Equal(1_000m, islem.Tutar);
         Assert.Equal(1m, islem.Komisyon);
         Assert.Equal(10_000m - 1_001m, hesap.Bakiye);
@@ -110,12 +111,13 @@ public class EmirMotoruTestleri
         var motor = YeniMotor();
         motor.EmirEkle(emir);
 
-        var islemler = motor.FiyatIleIsle(thyao, 200m);
+        var sonuc = Assert.Single(motor.FiyatIleIsle(thyao, 200m));
 
-        Assert.Empty(islemler);
+        Assert.Equal(IsleyisDurumu.IptalEdildi, sonuc.Durum);
+        Assert.Null(sonuc.Islem);
+        Assert.NotNull(sonuc.HataMesaji);
         Assert.Equal(EmirDurumu.IptalEdildi, emir.Durum);
         Assert.Equal(100m, hesap.Bakiye);
-        Assert.Single(motor.Uyarilar);
     }
 
     [Fact]
@@ -151,7 +153,7 @@ public class EmirMotoruTestleri
         var motor = new EmirMotoru(new SimuleFiyatSaglayici(seed: 1), Ornek.Kur(usdTry: 40m));
         motor.EmirEkle(emir);
 
-        var islem = Assert.Single(motor.FiyatIleIsle(aapl, 190m));
+        var islem = Assert.Single(motor.FiyatIleIsle(aapl, 190m)).Islem!;
 
         // 10 adet × 190 USD × 40 TL = 76.000 TL
         Assert.Equal(190m, islem.Fiyat);          // fiyat USD olarak saklanır

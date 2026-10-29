@@ -23,7 +23,7 @@ public class SimuleKurServisi : KurServisiTemel
         {
             return _piyasa.MevcutFiyat($"{paraBirimi}TRY");
         }
-        catch (ArgumentException)
+        catch (FiyatAlinamadiException)
         {
             throw new KurBulunamadiException(paraBirimi);
         }

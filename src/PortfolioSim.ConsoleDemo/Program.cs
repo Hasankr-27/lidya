@@ -48,7 +48,8 @@ const int enFazlaAdim = 500;
 for (int adim = 1; adim <= enFazlaAdim && aaplEmri.Durum == EmirDurumu.Bekliyor; adim++)
 {
     piyasa.AdimIlerle();
-    var islemler = await motor.BekleyenleriIsleAsync();
+    var sonuclar = await motor.BekleyenleriIsleAsync();
+    var islemler = sonuclar.Where(s => s.Islem is not null).Select(s => s.Islem!);
 
     if (adim % 10 == 0)   // ekranı doldurmamak için her 10 adımda bir yaz
         Console.WriteLine($"Adım {adim,3}: AAPL = {piyasa.MevcutFiyat("AAPL"),8:N2} USD");
@@ -74,5 +75,5 @@ Console.WriteLine($"Pozisyon değeri : {ozet.ToplamPozisyonDegeri,12:N2}");
 Console.WriteLine($"Toplam değer    : {ozet.ToplamDeger,12:N2}");
 Console.WriteLine($"Toplam K/Z      : {ozet.ToplamKarZarar,12:N2}");
 
-foreach (var uyari in motor.Uyarilar.Concat(fiyatlar.Uyarilar))
+foreach (var uyari in fiyatlar.Uyarilar)
     Console.WriteLine($"Uyarı: {uyari}");

@@ -1,3 +1,4 @@
+using PortfolioSim.Domain.Exceptions;
 using PortfolioSim.Domain.Modeller;
 
 namespace PortfolioSim.Business.Fiyat;
@@ -44,7 +45,7 @@ public class SimuleFiyatSaglayici : IFiyatSaglayici
     public decimal MevcutFiyat(string sembol)
     {
         if (!_fiyatlar.TryGetValue(sembol, out var fiyat))
-            throw new ArgumentException($"'{sembol}' için simüle fiyat tanımlı değil.", nameof(sembol));
+            throw new FiyatAlinamadiException(sembol, "simüle fiyat tanımlı değil (katalog dışı sembol)");
         return fiyat;
     }
 
