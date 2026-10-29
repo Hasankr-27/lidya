@@ -1,0 +1,41 @@
+using Microsoft.EntityFrameworkCore;
+using PortfolioSim.Business.Motor;
+using PortfolioSim.Data.Baglam;
+using PortfolioSim.Data.Depolar;
+
+namespace PortfolioSim.Business.Servisler;
+
+/// <summary>
+/// Uygulamanın açılış noktası: veritabanı bağlantısını açar, VeriTabaniBaslatici'yı çalıştırır
+/// (migration + katalog) ve tüm servisleri aynı bağlam üzerinde kurar.
+/// Arayüz (ConsoleDemo, ileride DevExpress formu) sadece bu sınıfı ve servisleri kullanır.
+/// "using" ile açılıp kapatılır; kapatınca bağlantı serbest kalır.
+/// </summary>
+public sealed class PortfoySimOturumu : IDisposable
+{
+    private readonly PortfolioSimContext _baglam;
+
+    public HesapServisi Hesaplar { get; }
+    public VarlikServisi Varliklar { get; }
+    public EmirServisi Emirler { get; }
+    public IslemServisi Islemler { get; }
+
+    public PortfoySimOturumu(DbContextOptions<PortfolioSimContext> ayarlar, EmirMotoru motor)
+    {
+        _baglam = new PortfolioSimContext(ayarlar);
+        VeriTabaniBaslatici.Hazirla(_baglam);
+
+        var kayitBirimi = new KayitBirimi(_baglam);
+        var emirDeposu = new EmirDeposu(_baglam);
+        Hesaplar = new HesapServisi(new HesapDeposu(_baglam), emirDeposu, kayitBirimi);
+        Varliklar = new VarlikServisi(new VarlikDeposu(_baglam), kayitBirimi);
+        Emirler = new EmirServisi(emirDeposu, new IslemDeposu(_baglam), kayitBirimi, motor);
+        Islemler = new IslemServisi(new IslemDeposu(_baglam), kayitBirimi);
+    }
+
+    /// <summary>Yerel SQLite dosyasıyla oturum açar (varsayılan: portfoysim.db).</summary>
+    public static PortfoySimOturumu DosyaIleAc(EmirMotoru motor, string dosyaYolu = BaglamAyarlari.VarsayilanDosya) =>
+        new(BaglamAyarlari.SqliteDosyasi(dosyaYolu), motor);
+
+    public void Dispose() => _baglam.Dispose();
+}
