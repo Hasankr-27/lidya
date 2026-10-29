@@ -1,5 +1,8 @@
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
+using PortfolioSim.Business.Fiyat;
+using PortfolioSim.Business.Motor;
 using PortfolioSim.Business.Servisler;
 using PortfolioSim.Data.Baglam;
 using PortfolioSim.Data.Depolar;
@@ -32,6 +35,10 @@ public sealed class BellekVeriTabani : IDisposable
 
     public PortfolioSimContext YeniBaglam() => new(Ayarlar);
 
+    /// <summary>Aynı veritabanına, araya yakalayıcı (interceptor) eklenmiş bir bağlam; hata senaryoları için.</summary>
+    public PortfolioSimContext YakalayiciliBaglam(params IInterceptor[] yakalayicilar) =>
+        new(new DbContextOptionsBuilder<PortfolioSimContext>().UseSqlite(_baglanti).AddInterceptors(yakalayicilar).Options);
+
     public void Dispose() => _baglanti.Dispose();
 }
 
@@ -43,13 +50,22 @@ public class TestServisleri
     public EmirServisi Emirler { get; }
     public IslemServisi Islemler { get; }
 
-    public TestServisleri(PortfolioSimContext baglam)
+    /// <param name="motor">Verilmezse simüle fiyat ve 1 USD = 40 TL sabit kurla bir motor kurulur.</param>
+    public TestServisleri(PortfolioSimContext baglam, EmirMotoru? motor = null)
     {
         var kayitBirimi = new KayitBirimi(baglam);
         var emirDeposu = new EmirDeposu(baglam);
         Hesaplar = new HesapServisi(new HesapDeposu(baglam), emirDeposu, kayitBirimi);
         Varliklar = new VarlikServisi(new VarlikDeposu(baglam), kayitBirimi);
-        Emirler = new EmirServisi(emirDeposu, kayitBirimi);
+        Emirler = new EmirServisi(emirDeposu, new IslemDeposu(baglam), kayitBirimi,
+            motor ?? new EmirMotoru(new SimuleFiyatSaglayici(seed: 1), Ornek.Kur()));
         Islemler = new IslemServisi(new IslemDeposu(baglam), kayitBirimi);
     }
+}
+
+/// <summary>Her SaveChanges'te yazma hatası verir; transaction'ın geri alındığını test etmek için.</summary>
+public class HataVerenKayitYakalayici : SaveChangesInterceptor
+{
+    public override InterceptionResult<int> SavingChanges(DbContextEventData eventData, InterceptionResult<int> result) =>
+        throw new DbUpdateException("Test: yazma sırasında hata (disk dolu gibi)");
 }
