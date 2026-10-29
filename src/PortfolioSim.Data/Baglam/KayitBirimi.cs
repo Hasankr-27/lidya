@@ -30,8 +30,10 @@ public class KayitBirimi
             _baglam.SaveChanges();
             veritabaniIslemi.Commit();
         }
-        catch (DbUpdateException ex)
+        catch (Exception ex) when (ex is DbUpdateException or InvalidOperationException)
         {
+            // DbUpdateException: veritabanı yazmayı reddetti (örn. ilişki kuralı).
+            // InvalidOperationException: EF kaydetmeden önce tutarsızlık gördü (örn. silinen kayda bağlı izlenen nesne).
             // Veritabanı değişmedi ama EF'nin bellekteki takibi yarım kaldı; temizliyoruz ki
             // sonraki işlemler kayıtları veritabanından yeniden okusun.
             _baglam.ChangeTracker.Clear();

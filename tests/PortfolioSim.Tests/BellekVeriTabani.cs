@@ -48,7 +48,7 @@ public class TestServisleri
         var kayitBirimi = new KayitBirimi(baglam);
         var emirDeposu = new EmirDeposu(baglam);
         Hesaplar = new HesapServisi(new HesapDeposu(baglam), emirDeposu, kayitBirimi);
-        Varliklar = new VarlikServisi(new VeriDeposu<Domain.Modeller.Varlik>(baglam), kayitBirimi);
+        Varliklar = new VarlikServisi(new VarlikDeposu(baglam), kayitBirimi);
         Emirler = new EmirServisi(emirDeposu, kayitBirimi);
         Islemler = new IslemServisi(new IslemDeposu(baglam), kayitBirimi);
     }

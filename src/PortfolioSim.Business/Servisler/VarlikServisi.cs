@@ -8,10 +8,10 @@ namespace PortfolioSim.Business.Servisler;
 /// <summary>Alınıp satılabilen varlıklar için CRUD.</summary>
 public class VarlikServisi
 {
-    private readonly IVeriDeposu<Varlik> _varliklar;
+    private readonly VarlikDeposu _varliklar;
     private readonly KayitBirimi _kayitBirimi;
 
-    public VarlikServisi(IVeriDeposu<Varlik> varliklar, KayitBirimi kayitBirimi)
+    public VarlikServisi(VarlikDeposu varliklar, KayitBirimi kayitBirimi)
     {
         _varliklar = varliklar;
         _kayitBirimi = kayitBirimi;
@@ -36,14 +36,12 @@ public class VarlikServisi
     public Varlik SembolIleGetir(string sembol)
     {
         string aranan = sembol.Trim().ToUpperInvariant();
-        return _varliklar.Listele().FirstOrDefault(v => v.Sembol == aranan)
-            ?? throw new KayitBulunamadiException("Varlık", aranan);
+        return _varliklar.SembolIleGetir(aranan) ?? throw new KayitBulunamadiException("Varlık", aranan);
     }
 
     public bool SembolVarMi(string sembol)
     {
-        string aranan = sembol.Trim().ToUpperInvariant();
-        return _varliklar.Listele().Any(v => v.Sembol == aranan);
+        return _varliklar.SembolIleGetir(sembol.Trim().ToUpperInvariant()) is not null;
     }
 
     // ---- Güncelle ----
@@ -60,17 +58,13 @@ public class VarlikServisi
 
     // ---- Sil ----
 
-    /// <summary>Emir veya pozisyonlarda kullanılan varlık silinemez (veritabanı ilişkisi bunu engeller).</summary>
+    /// <summary>Emir, işlem veya pozisyonlarda kullanılan varlık silinemez; geçmiş kayıtlar bozulmasın.</summary>
     public void Sil(string sembol)
     {
         var varlik = SembolIleGetir(sembol);
-        try
-        {
-            _kayitBirimi.TekSeferdeKaydet(() => _varliklar.Sil(varlik));
-        }
-        catch (VeriKaydedilemediException ex)
-        {
-            throw new IslemReddedildiException($"{varlik.Sembol} emir, işlem veya pozisyonlarda kullanıldığı için silinemez. ({ex.Message})");
-        }
+        if (_varliklar.KullaniliyorMu(varlik.Id))
+            throw new IslemReddedildiException($"{varlik.Sembol} emir, işlem veya pozisyonlarda kullanıldığı için silinemez.");
+
+        _kayitBirimi.TekSeferdeKaydet(() => _varliklar.Sil(varlik));
     }
 }
