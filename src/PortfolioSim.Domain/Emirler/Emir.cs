@@ -18,6 +18,7 @@ public abstract class Emir
     public EmirYonu Yon { get; private set; }
     public decimal Adet { get; private set; }
     public EmirDurumu Durum { get; private set; } = EmirDurumu.Bekliyor;
+    /// <summary>Oluşturma zamanı, UTC. Ekranda göstermek için ToLocalTime() kullanılır.</summary>
     public DateTime OlusturmaZamani { get; private set; }
 
     // EF Core için parametresiz constructor.
@@ -40,7 +41,7 @@ public abstract class Emir
         Varlik = varlik;
         Yon = yon;
         Adet = adet;
-        OlusturmaZamani = DateTime.Now;
+        OlusturmaZamani = DateTime.UtcNow;
     }
 
     /// <summary>Güncel fiyata (varlığın para biriminde) göre emrin gerçekleşme koşulu sağlandı mı?</summary>

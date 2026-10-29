@@ -31,6 +31,9 @@ public class PortfolioSimContext : DbContext
         yapilandirma.Properties<VarlikTuru>().HaveConversion<string>();
         yapilandirma.Properties<Piyasa>().HaveConversion<string>();
         yapilandirma.Properties<ParaBirimi>().HaveConversion<string>();
+
+        // SQLite tarihin UTC olduğunu saklamaz; okurken "bu UTC'dir" diye işaretliyoruz.
+        yapilandirma.Properties<DateTime>().HaveConversion<UtcZamanDonusturucu>();
     }
 
     protected override void OnModelCreating(ModelBuilder model)
