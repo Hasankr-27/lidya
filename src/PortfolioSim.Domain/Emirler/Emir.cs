@@ -32,6 +32,10 @@ public abstract class Emir
         if (adet <= 0)
             throw new GecersizEmirException("Emir adedi sıfırdan büyük olmalı.");
 
+        // Hisseler (ABD ve BIST) tam adet işlem görür; döviz çiftlerinde kesirli miktar serbesttir (örn. 150,5 USD).
+        if (varlik.Tur == VarlikTuru.Hisse && adet != decimal.Truncate(adet))
+            throw new GecersizEmirException($"{varlik.Sembol} bir hisse; adet tam sayı olmalı (girilen: {adet}).");
+
         Hesap = hesap;
         Varlik = varlik;
         Yon = yon;

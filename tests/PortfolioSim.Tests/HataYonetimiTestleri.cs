@@ -81,4 +81,17 @@ public class HataYonetimiTestleri
         Assert.Equal(10m, hesap.PozisyonBul(thyao)!.Adet);
         Assert.Equal(8_000m, hesap.Bakiye);
     }
+
+    [Fact]
+    public void HisseIcinKesirliAdet_GecersizEmirException_DovizIcinSerbest()
+    {
+        var hesap = Ornek.TryHesap(10_000m);
+
+        Assert.Throws<GecersizEmirException>(() => new PiyasaEmri(hesap, Ornek.Thyao(), EmirYonu.Al, 1.5m));   // BIST
+        Assert.Throws<GecersizEmirException>(() => new LimitEmri(hesap, Ornek.Aapl(), EmirYonu.Al, 0.25m, 100m)); // ABD
+
+        var usdTry = new Varlik("USDTRY", "ABD Doları / Türk Lirası", VarlikTuru.Doviz, Piyasa.Doviz, ParaBirimi.TRY);
+        var dovizEmri = new PiyasaEmri(hesap, usdTry, EmirYonu.Al, 150.5m);
+        Assert.Equal(150.5m, dovizEmri.Adet);
+    }
 }
