@@ -1,4 +1,5 @@
 using PortfolioSim.Business.Fiyat;
+using PortfolioSim.Business.Kur;
 using PortfolioSim.Domain.Emirler;
 using PortfolioSim.Domain.Enums;
 using PortfolioSim.Domain.Exceptions;
@@ -7,11 +8,15 @@ using PortfolioSim.Domain.Modeller;
 namespace PortfolioSim.Business.Motor;
 
 /// <summary>
-/// Bekleyen emirleri güncel fiyatla kontrol eder; koşulu sağlayanı gerçekleştirir,
-/// hesap bakiyesini ve pozisyonu günceller, Islem kaydı üretir.
+/// Bekleyen emirleri güncel fiyatla kontrol eder; koşulu sağlayanı gerçekleştirir.
+/// Tutarı hesap para birimine çevirir, bakiyeyi ve pozisyonu günceller, Islem kaydı üretir.
 /// </summary>
 public class EmirMotoru
 {
+    private readonly IFiyatSaglayici _fiyatSaglayici;
+    private readonly IKurServisi _kurServisi;
+    private readonly decimal _komisyonOrani;
+
     private readonly List<Emir> _bekleyenEmirler = new();
     private readonly List<Islem> _islemler = new();
     private readonly List<string> _uyarilar = new();
@@ -19,8 +24,19 @@ public class EmirMotoru
     public IReadOnlyList<Emir> BekleyenEmirler => _bekleyenEmirler;
     public IReadOnlyList<Islem> Islemler => _islemler;
 
-    /// <summary>Gerçekleştirilemeyip iptal edilen emirlerin nedenleri (örn. yetersiz bakiye).</summary>
+    /// <summary>Gerçekleştirilemeyip iptal edilen emirlerin nedenleri.</summary>
     public IReadOnlyList<string> Uyarilar => _uyarilar;
+
+    /// <param name="komisyonOrani">İşlem tutarının yüzde kaçı komisyon (0.001 = binde 1). Varsayılan komisyonsuz.</param>
+    public EmirMotoru(IFiyatSaglayici fiyatSaglayici, IKurServisi kurServisi, decimal komisyonOrani = 0m)
+    {
+        if (komisyonOrani < 0 || komisyonOrani >= 1)
+            throw new ArgumentOutOfRangeException(nameof(komisyonOrani), "Komisyon oranı 0 ile 1 arasında olmalı.");
+
+        _fiyatSaglayici = fiyatSaglayici;
+        _kurServisi = kurServisi;
+        _komisyonOrani = komisyonOrani;
+    }
 
     /// <summary>Emri bekleyenler listesine ekler. Zaten sonuçlanmış emir eklenemez.</summary>
     public void EmirEkle(Emir emir)
@@ -30,15 +46,22 @@ public class EmirMotoru
         _bekleyenEmirler.Add(emir);
     }
 
+    /// <summary>Kullanıcının bekleyen bir emri iptal etmesi.</summary>
+    public void EmirIptalEt(Emir emir)
+    {
+        emir.IptalEt();
+        _bekleyenEmirler.Remove(emir);
+    }
+
     /// <summary>
-    /// Sağlayıcıdan her varlık için bir adım yeni fiyat alır ve o fiyatla emirleri işler.
+    /// Her varlık için fiyat sağlayıcıdan güncel fiyatı alır ve bekleyen emirleri işler.
     /// Gerçekleşen işlemleri döndürür.
     /// </summary>
-    public IReadOnlyList<Islem> Isle(IFiyatSaglayici fiyatSaglayici)
+    public async Task<IReadOnlyList<Islem>> BekleyenleriIsleAsync()
     {
         var yeniIslemler = new List<Islem>();
 
-        // Aynı varlık için birden fazla emir olsa da fiyat adımı tek sefer ilerlesin diye sembollere göre grupluyoruz.
+        // Aynı varlık için birden çok emir olsa da fiyatı bir kez istiyoruz (API çağrısı tasarrufu).
         var varliklar = _bekleyenEmirler
             .GroupBy(e => e.Varlik.Sembol)
             .Select(g => g.First().Varlik)
@@ -46,23 +69,23 @@ public class EmirMotoru
 
         foreach (var varlik in varliklar)
         {
-            decimal fiyat = fiyatSaglayici.SonrakiFiyat(varlik.Sembol);
+            decimal fiyat = await _fiyatSaglayici.GuncelFiyatAlAsync(varlik);
             yeniIslemler.AddRange(FiyatIleIsle(varlik, fiyat));
         }
 
         return yeniIslemler;
     }
 
-    /// <summary>Verilen güncel fiyatla, o varlığa ait bekleyen emirleri kontrol edip koşulu sağlayanları gerçekleştirir.</summary>
+    /// <summary>
+    /// Verilen fiyatla (varlığın para biriminde) o varlığa ait bekleyen emirleri işler.
+    /// Testler fiyatı doğrudan verebilsin diye ayrı ve public.
+    /// </summary>
     public IReadOnlyList<Islem> FiyatIleIsle(Varlik varlik, decimal guncelFiyat)
     {
-        varlik.FiyatGuncelle(guncelFiyat);
         var yeniIslemler = new List<Islem>();
 
-        // ToList(): döngü sırasında asıl listeden emir sildiğimiz için kopya üzerinde dönüyoruz.
-        var adaylar = _bekleyenEmirler
-            .Where(e => e.Varlik.Sembol == varlik.Sembol)
-            .ToList();
+        // ToList(): döngüde asıl listeden sildiğimiz için kopya üzerinde dönüyoruz.
+        var adaylar = _bekleyenEmirler.Where(e => e.Varlik.Sembol == varlik.Sembol).ToList();
 
         foreach (var emir in adaylar)
         {
@@ -75,9 +98,12 @@ public class EmirMotoru
                 yeniIslemler.Add(islem);
                 _islemler.Add(islem);
             }
-            catch (Exception ex) when (ex is YetersizBakiyeException or GecersizEmirException)
+            catch (Exception ex) when (ex is YetersizBakiyeException or YetersizPozisyonException)
             {
-                // Bakiye veya adet yetmiyorsa emir iptal edilir; diğer emirlerin işlenmesi durmaz.
+                // KARAR: Bakiye veya pozisyon yetmeyen emir İPTAL edilir, beklemede bırakılmaz.
+                // Gerçek aracı kurumlar da karşılığı olmayan emri reddeder; beklemede kalsaydı her fiyat
+                // adımında aynı hatayı tekrar üretirdi. Hesap hiç değişmez (Hesap önce kontrol edip sonra değiştirir),
+                // nedeni Uyarilar listesine yazılır ve diğer emirlerin işlenmesi durmaz.
                 emir.IptalEt();
                 _uyarilar.Add($"{emir.Varlik.Sembol} {emir.Yon} emri iptal edildi: {ex.Message}");
             }
@@ -88,15 +114,23 @@ public class EmirMotoru
         return yeniIslemler;
     }
 
-    /// <summary>Emri güncel fiyattan uygular: önce hesap güncellenir, hata yoksa emir gerçekleşti işaretlenir.</summary>
-    private static Islem EmriGerceklestir(Emir emir, decimal fiyat)
+    /// <summary>Emri uygular: tutarı hesap para birimine çevirir, hesabı günceller, emri gerçekleşti işaretler.</summary>
+    private Islem EmriGerceklestir(Emir emir, decimal fiyat)
     {
-        if (emir.Yon == EmirYonu.Alis)
-            emir.Hesap.AlisUygula(emir.Varlik, emir.Adet, fiyat);
+        var hesap = emir.Hesap;
+
+        // Fiyat varlığın para biriminde; hesap başka para birimindeyse çeviriyoruz (örn. AAPL USD → TRY hesap).
+        decimal tutar = ParaYuvarla(_kurServisi.Cevir(emir.Adet * fiyat, emir.Varlik.ParaBirimi, hesap.ParaBirimi));
+        decimal komisyon = ParaYuvarla(tutar * _komisyonOrani);
+
+        if (emir.Yon == EmirYonu.Al)
+            hesap.AlisUygula(emir.Varlik, emir.Adet, tutar + komisyon);
         else
-            emir.Hesap.SatisUygula(emir.Varlik, emir.Adet, fiyat);
+            hesap.SatisUygula(emir.Varlik, emir.Adet, tutar - komisyon);
 
         emir.Gerceklestir();
-        return new Islem(emir.Hesap, emir.Varlik, emir.Yon, emir.Adet, fiyat);
+        return new Islem(emir, fiyat, tutar, komisyon);
     }
+
+    private static decimal ParaYuvarla(decimal tutar) => Math.Round(tutar, 2, MidpointRounding.AwayFromZero);
 }

@@ -1,36 +1,51 @@
 # PortfolioSim — CLAUDE.md
 
 Nesne Tabanlı Programlama (2. sınıf) bireysel dönem projesi. Portföy ve emir **simülatörü**
-(C#, .NET, EF Core + SQLite, katmanlı mimari). Sonradan DevExpress'li Windows Forms arayüzü eklenecek.
+(C#, .NET 10, EF Core + SQLite, katmanlı mimari). Uygulama **gerçek alım-satım yapmaz**, tamamen simülasyondur.
 
 ## Dönem projesi yönergesinden zorunlu kurallar
 - Visual Studio + C#, masaüstü (Windows Forms) uygulaması.
 - Arayüzde **DevExpress** bileşenleri (GridControl vb.) kullanılacak; standart WinForms tek başına yetmez.
-- Veritabanı zorunlu, **Access hariç** herhangi biri. Bizde: SQLite + Entity Framework Core. En az birden fazla ilişkili tablo, CRUD, girdi doğrulama ve anlamlı hata mesajları.
-- **GitHub** zorunlu: süreç içinde oluşmuş, düzenli ve anlamlı commit geçmişi (tek seferde yükleme yok) + açıklayıcı README.
-- **API anahtarı, parola, connection string repoya girmez** (`.gitignore` ile hariç tutulur: `.env`, `appsettings.Development.json`).
-- **Yapay zeka özelliği zorunlu** (+10 puan). Yapay zeka araçları kullanıldıysa (kod yardımı veya uygulama özelliği) **raporda belirtilir**.
-- OOP beklentisi: sınıflar/nesneler, kapsülleme, kalıtım/çok biçimlilik, interface/soyut sınıf, koleksiyon ve generic yapılar, try/catch istisna yönetimi, katmanlı mimari.
-- Teslim: GitHub reposu + yazılı rapor (kapak, özet, teknolojiler, veritabanı/ER, sınıf yapısı ve OOP kavramları, ekran görüntüleri, zorluklar, sonuç) + sunum/canlı demo.
+- Veritabanı zorunlu, **Access hariç** (bizde SQLite + EF Core). Birden fazla ilişkili tablo, CRUD, girdi doğrulama, anlamlı hata mesajları.
+- **GitHub** zorunlu: süreç içinde oluşmuş, düzenli ve anlamlı commit geçmişi + açıklayıcı README.
+- **API anahtarı, parola, connection string repoya girmez** (`.env`, `appsettings.Development.json` `.gitignore`'da).
+- **Yapay zeka özelliği zorunlu** (+10). Yapay zeka araçları kullanıldıysa (kod yardımı veya özellik) **raporda belirtilir**.
+- OOP: sınıf/nesne, kapsülleme, kalıtım/çok biçimlilik, interface/soyut sınıf, koleksiyon ve generic, try/catch, katmanlı mimari.
+- Teslim: GitHub reposu + yazılı rapor + sunum/canlı demo.
 - Rubrik: işlevsellik 25, OOP ve kod kalitesi 20, veritabanı 15, DevExpress arayüz 10, GitHub 10, rapor 10, sunum 10 (+10 yapay zeka).
 
+## Kapsam dışı (şimdilik)
+- **DevExpress ve arayüz (UI) bu aşamada kapsam dışı.** DevExpress deneme sürümü sunumdan ~1 ay önce, **Kasım ortasında** kurulacak (30 günlük deneme). O zamana kadar `PortfolioSim.UI` projesi oluşturulmaz, DevExpress paketi eklenmez.
+- Gerçek fiyat/kur API'leri (Finnhub, Frankfurter) ve yapay zeka sonra eklenecek; `IFiyatSaglayici`, `IKurServisi` ve `BilesikFiyatSaglayici` bunlara göre tasarlandı.
+
 ## Katmanlar
-- `PortfolioSim.Domain` — varlık sınıfları, enum'lar, özel exception'lar (başka katmana bağımlı değil)
-- `PortfolioSim.Data` — EF Core + SQLite, DbContext, repository'ler (Domain'e bağlı)
-- `PortfolioSim.Business` — iş mantığı: fiyat sağlayıcı, emir motoru (Domain, Data'ya bağlı)
-- `PortfolioSim.Tests` — xUnit testleri (Domain, Business'a bağlı)
+- `PortfolioSim.Domain` — sınıflar, enum'lar, özel exception'lar (başka katmana bağımlı değil)
+- `PortfolioSim.Data` — EF Core + SQLite, DbContext, depolar, migration'lar (Domain'e bağlı)
+- `PortfolioSim.Business` — fiyat sağlayıcılar, kur servisi, emir motoru, portföy hesaplayıcı (Domain, Data'ya bağlı)
+- `PortfolioSim.Tests` — xUnit testleri
 - `PortfolioSim.ConsoleDemo` — konsol demosu (Business'a bağlı)
-- `PortfolioSim.UI` — DevExpress WinForms; **daha sonra eklenecek, şimdilik çözümde yok**
+- `PortfolioSim.UI` — DevExpress WinForms; **Kasım ortasında eklenecek**
+
+## Varlık kapsamı
+Kripto **yok**.
+- ABD hisseleri (USD): AAPL, MSFT, NVDA, TSLA, AMZN
+- BIST hisseleri (TRY): THYAO, GARAN, ASELS, EREGL, BIMAS
+- Döviz çiftleri, TL karşısında (TRY): USDTRY, EURTRY, GBPTRY, CHFTRY, JPYTRY
+
+## Hesap para birimi kuralı
+- Her hesabın tek para birimi var, varsayılan **TRY**.
+- Varlık fiyatı kendi para biriminde gelir; emir maliyeti ve portföy değeri `IKurServisi` ile **hesap para birimine** çevrilir.
+- Pozisyonun ortalama maliyeti hesap para biriminde tutulur (kur farkı kâr/zarara yansır).
 
 ## Kodlama kuralları
-- Para ve fiyat için her yerde `decimal`.
-- İş mantığı arayüze (UI) yazılmaz; arayüz yalnızca Business katmanını çağırır.
+- Para, fiyat ve kur için her yerde `decimal`.
+- İş mantığı arayüze yazılmaz; arayüz yalnızca Business katmanını çağırır.
 - Soyut sınıf, interface, kapsülleme (private set), generic ve özel exception kullanılır.
-- Kod sade olsun, yorumlar öğrencinin sunumda anlatabileceği kadar açıklayıcı olsun.
+- Kod sade, yorumlar öğrencinin sunumda anlatabileceği kadar açıklayıcı.
 - Sınıf ve metod adları Türkçe.
-- Küçük ve anlamlı commit'ler (adım başına en az bir).
+- Küçük ve anlamlı commit'ler; gizli anahtarlar repoya girmez.
 - Her değişiklikten sonra `dotnet build` ve `dotnet test`.
 
 ## Ürün kuralları
-- Uygulama **gerçek alım-satım yapmaz**, simülasyondur. Arayüzde "yatırım tavsiyesi değildir" notu bulunur.
+- Arayüzde "**yatırım tavsiyesi değildir**" notu bulunur.
 - Yapay zeka **alım-satım tavsiyesi vermez**; yalnızca özetler ve açıklar.

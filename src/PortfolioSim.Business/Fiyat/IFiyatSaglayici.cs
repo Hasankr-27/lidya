@@ -1,14 +1,14 @@
+using PortfolioSim.Domain.Modeller;
+
 namespace PortfolioSim.Business.Fiyat;
 
 /// <summary>
-/// Fiyat kaynağının sözleşmesi. Bugün simüle fiyat üretiyoruz; yarın gerçek bir API
-/// aynı arayüzü uygularsa EmirMotoru'nda tek satır değişmez (arayüz sayesinde esneklik).
+/// Fiyat kaynağının sözleşmesi. Bugün simüle fiyat, ileride gerçek API (Finnhub vb.) aynı arayüzü uygular;
+/// EmirMotoru ve PortfoyHesaplayici hangi kaynağın kullanıldığını bilmez.
+/// Asenkron (Task) çünkü gerçek kaynaklar internetten veri çeker.
 /// </summary>
 public interface IFiyatSaglayici
 {
-    /// <summary>Sembolün şu anki fiyatını, zamanı ilerletmeden verir.</summary>
-    decimal MevcutFiyat(string sembol);
-
-    /// <summary>Piyasayı bir adım ilerletir ve sembolün yeni fiyatını verir.</summary>
-    decimal SonrakiFiyat(string sembol);
+    /// <summary>Varlığın güncel fiyatı, VARLIĞIN para biriminde (AAPL için USD, THYAO için TRY).</summary>
+    Task<decimal> GuncelFiyatAlAsync(Varlik varlik);
 }
