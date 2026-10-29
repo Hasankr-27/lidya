@@ -11,14 +11,17 @@ bakiye ve portföy güncellenir.
 ## Özellikler
 
 - Üç emir türü: **piyasa** (hemen), **limit** (alışta fiyat limite inince, satışta limite çıkınca), **stop** (satışta fiyat stopun altına düşünce, alışta stopun üstüne çıkınca).
-- Hesap bakiyesi ve pozisyon (adet, ortalama maliyet) takibi; yetersiz bakiye veya adette emir iptal edilir.
-- Fiyat kaynağı değiştirilebilir: şimdilik rastgele yürüyüşle üretilen **simüle fiyat** (seed ile tekrarlanabilir).
+- Varlıklar (kripto yok): **ABD hisseleri** (AAPL, MSFT, NVDA, TSLA, AMZN — USD), **BIST hisseleri** (THYAO, GARAN, ASELS, EREGL, BIMAS — TRY) ve **döviz çiftleri** (USDTRY, EURTRY, GBPTRY, CHFTRY, JPYTRY).
+- Her hesabın tek para birimi var (varsayılan TRY); emir maliyeti ve portföy değeri kur servisiyle hesap para birimine çevrilir.
+- Hesap bakiyesi ve pozisyon (adet, ortalama maliyet) takibi, isteğe bağlı komisyon; yetersiz bakiye veya pozisyonda emir iptal edilir.
+- Portföy özeti: pozisyonların güncel değeri ve kâr/zararı.
+- Fiyat kaynağı değiştirilebilir: şimdilik rastgele yürüyüşle üretilen **simüle fiyat** (seed ile tekrarlanabilir); gerçek kaynak hata verirse simülasyona düşen bileşik sağlayıcı.
 - SQLite veritabanında hesap, varlık, pozisyon, emir ve işlem kayıtları.
 - xUnit ile otomatik testler ve konsol demosu.
 
 ### Yol haritası
-- [ ] Gerçek fiyat kaynağı (döviz, altın, hisse için ücretsiz API)
-- [ ] DevExpress Windows Forms arayüzü
+- [ ] Gerçek fiyat ve kur kaynakları (Finnhub, Frankfurter)
+- [ ] DevExpress Windows Forms arayüzü (deneme sürümü Kasım ortasında kurulacak)
 - [ ] Yapay zeka özeti/açıklaması (alım-satım tavsiyesi vermez)
 
 ## Teknolojiler
@@ -43,7 +46,7 @@ PortfolioSim.Tests ────────▶ Business, Data, Domain
 |---|---|
 | `PortfolioSim.Domain` | Sınıflar, enum'lar, özel exception'lar. Başka katmana bağımlı değil. |
 | `PortfolioSim.Data` | EF Core `PortfolioSimContext`, migration'lar, generic depo (repository) sınıfları. |
-| `PortfolioSim.Business` | İş mantığı: fiyat sağlayıcılar, `EmirMotoru`. |
+| `PortfolioSim.Business` | İş mantığı: fiyat sağlayıcılar, kur servisleri, `EmirMotoru`, `PortfoyHesaplayici`. |
 | `PortfolioSim.Tests` | xUnit testleri (emir koşulları, bakiye, veritabanı eşlemesi). |
 | `PortfolioSim.ConsoleDemo` | Konsolda kısa demo akışı. |
 
@@ -51,12 +54,12 @@ PortfolioSim.Tests ────────▶ Business, Data, Domain
 
 | Kavram | Nerede |
 |---|---|
-| Soyut sınıf | `Emir` |
-| Kalıtım ve çok biçimlilik | `PiyasaEmri`, `LimitEmri`, `StopEmri`; her biri `KosulSaglandiMi` metodunu kendi kuralıyla yazar |
-| Arayüz (interface) | `IFiyatSaglayici` ve `SimuleFiyatSaglayici`; `IVeriDeposu<T>` |
-| Generic yapılar | `IVeriDeposu<T>`, `VeriDeposu<T>`, `List<T>`, `Dictionary<K,V>` |
+| Soyut sınıf | `Emir`, `KurServisiTemel` (şablon metod), `PortfoySimException` |
+| Kalıtım ve çok biçimlilik | `PiyasaEmri`, `LimitEmri`, `StopEmri`; her biri `KosulSaglandiMi` metodunu kendi kuralıyla yazar. `SabitKurServisi` ve `SimuleKurServisi` kuru farklı yerden alır |
+| Arayüz (interface) | `IFiyatSaglayici` (`SimuleFiyatSaglayici`, `BilesikFiyatSaglayici`), `IKurServisi`, `IVeriDeposu<T>` |
+| Generic yapılar | `IVeriDeposu<T>`, `VeriDeposu<T>`, `List<T>`, `Dictionary<K,V>`, `Task<T>` |
 | Kapsülleme | `private set` property'ler; `Hesap.Bakiye` yalnızca `ParaYatir`/`ParaCek` ile değişir; pozisyon listesi `IReadOnlyList` olarak açılır |
-| Özel exception | `YetersizBakiyeException`, `GecersizEmirException` |
+| Özel exception | Ortak atası `PortfoySimException` olan `YetersizBakiyeException`, `YetersizPozisyonException`, `GecersizEmirException`, `KurBulunamadiException` |
 | İstisna yönetimi | `EmirMotoru` içinde `try/catch`; hatalı emir iptal edilir, diğerleri işlenmeye devam eder |
 | Katmanlı mimari | Domain / Data / Business ayrımı |
 
@@ -86,8 +89,8 @@ dotnet test
 dotnet run --project src/PortfolioSim.ConsoleDemo
 ```
 
-Demo, 185 TL'ye 10 adet limit alış emri verir ve simüle fiyat bu seviyeye inince emrin
-gerçekleştiğini gösterir.
+Demo, 100.000 TRY'lik bir hesap açar, THYAO piyasa alışı ve AAPL için limit alış emri verir.
+Simüle fiyat limite inince emir gerçekleşir; USD tutar TRY'ye çevrilir ve portföy değeri gösterilir.
 
 Veritabanı şeması `src/PortfolioSim.Data/Migrations` altındadır. Modelde değişiklik yapınca:
 
