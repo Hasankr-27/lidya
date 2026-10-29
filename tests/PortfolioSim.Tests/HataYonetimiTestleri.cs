@@ -3,6 +3,7 @@ using PortfolioSim.Business.Kur;
 using PortfolioSim.Business.Motor;
 using PortfolioSim.Domain.Emirler;
 using PortfolioSim.Domain.Enums;
+using PortfolioSim.Domain.Exceptions;
 using PortfolioSim.Domain.Modeller;
 
 namespace PortfolioSim.Tests;
@@ -34,7 +35,7 @@ public class HataYonetimiTestleri
     }
 
     [Fact]
-    public async Task FiyatSaglayiciHatasi_EmirIslenemediOlurDongudevamEder()
+    public async Task FiyatSaglayiciHatasi_EmirIslenemediOlurDonguDevamEder()
     {
         var hesap = Ornek.TryHesap(10_000m);
         var motor = new EmirMotoru(new HataliFiyatSaglayici(), Ornek.Kur());
@@ -65,5 +66,19 @@ public class HataYonetimiTestleri
         Assert.Equal(EmirDurumu.Bekliyor, emir.Durum);
         Assert.Equal(100_000m, hesap.Bakiye);
         Assert.Empty(hesap.Pozisyonlar);
+    }
+
+    [Fact]
+    public void KomisyonSatisTutariniAsarsa_SatisReddedilirPozisyonVeBakiyeDegismez()
+    {
+        var hesap = Ornek.TryHesap(10_000m);
+        var thyao = Ornek.Thyao();
+        hesap.AlisUygula(thyao, 10, 2_000m);   // 10 adet, bakiye 8.000
+
+        // Net tutar negatif: 100 TL satış, 150 TL komisyon.
+        Assert.Throws<GecersizEmirException>(() => hesap.SatisUygula(thyao, 10, -50m));
+
+        Assert.Equal(10m, hesap.PozisyonBul(thyao)!.Adet);
+        Assert.Equal(8_000m, hesap.Bakiye);
     }
 }

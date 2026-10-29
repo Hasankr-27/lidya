@@ -73,9 +73,15 @@ public class Hesap
     /// <summary>
     /// Satış: önce pozisyonu azaltır (yetmezse YetersizPozisyonException, hiçbir şey değişmez), sonra parayı yatırır.
     /// </summary>
-    /// <param name="netTutar">Hesaba geçecek tutar, hesap para biriminde (komisyon düşülmüş).</param>
+    /// <param name="netTutar">Hesaba geçecek tutar, hesap para biriminde (komisyon düşülmüş). Negatif olamaz.</param>
     public void SatisUygula(Varlik varlik, decimal adet, decimal netTutar)
     {
+        // Komisyon satış tutarını aşıyorsa satış hesaptan para götürür; bunu sessizce geçmek yerine reddediyoruz.
+        // Kontrol pozisyona dokunmadan önce yapılır, böylece hata durumunda hiçbir şey değişmez.
+        if (netTutar < 0)
+            throw new GecersizEmirException(
+                $"{varlik.Sembol} satışında komisyon satış tutarını aşıyor (net {netTutar:N2} {ParaBirimi}).");
+
         var pozisyon = PozisyonBul(varlik)
             ?? throw new YetersizPozisyonException(varlik.Sembol, 0, adet);
 
