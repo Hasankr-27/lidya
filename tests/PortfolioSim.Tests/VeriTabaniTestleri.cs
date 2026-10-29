@@ -55,7 +55,8 @@ public class VeriTabaniTestleri
 
             var motor = new EmirMotoru(new SimuleFiyatSaglayici(seed: 1), Ornek.Kur());
             motor.EmirEkle(emir);
-            baglam.Islemler.AddRange(motor.FiyatIleIsle(emir.Varlik, 200m));
+            var sonuc = Assert.Single(motor.FiyatIleIsle(emir.Varlik, 200m));
+            baglam.Islemler.Add(sonuc.Islem!);
             baglam.SaveChanges();
         }
 
@@ -67,6 +68,31 @@ public class VeriTabaniTestleri
             Assert.Equal(5m, Assert.Single(hesap.Pozisyonlar).Adet);
             Assert.Equal(EmirDurumu.Gerceklesti, baglam.Emirler.Single().Durum);
             Assert.Equal(1_000m, baglam.Islemler.Single().Tutar);
+        }
+    }
+
+    [Fact]
+    public void ZamanDamgalari_UtcOlusturulurVeVeritabanindanUtcOkunur()
+    {
+        using var baglanti = new SqliteConnection("DataSource=:memory:");
+        baglanti.Open();
+        var ayarlar = BellekAyarlari(baglanti);
+        var once = DateTime.UtcNow;
+
+        using (var baglam = new PortfolioSimContext(ayarlar))
+        {
+            baglam.Database.EnsureCreated();
+            var emir = new PiyasaEmri(Ornek.TryHesap(10_000m), Ornek.Thyao(), EmirYonu.Al, 1);
+            Assert.Equal(DateTimeKind.Utc, emir.OlusturmaZamani.Kind);
+            baglam.Emirler.Add(emir);
+            baglam.SaveChanges();
+        }
+
+        using (var baglam = new PortfolioSimContext(ayarlar))
+        {
+            var zaman = baglam.Emirler.Single().OlusturmaZamani;
+            Assert.Equal(DateTimeKind.Utc, zaman.Kind);
+            Assert.True(zaman >= once.AddSeconds(-1) && zaman <= DateTime.UtcNow.AddSeconds(1));
         }
     }
 }

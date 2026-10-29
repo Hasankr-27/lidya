@@ -25,6 +25,7 @@ public class Islem
     /// <summary>Komisyon, hesap para biriminde (yoksa 0).</summary>
     public decimal Komisyon { get; private set; }
 
+    /// <summary>Gerçekleşme zamanı, UTC. Ekranda göstermek için ToLocalTime() kullanılır.</summary>
     public DateTime Zaman { get; private set; }
 
     /// <summary>Hesaba etkisi: alışta ödenen (tutar + komisyon), satışta alınan (tutar - komisyon).</summary>
@@ -45,6 +46,6 @@ public class Islem
         Fiyat = fiyat;
         Tutar = tutar;
         Komisyon = komisyon;
-        Zaman = DateTime.Now;
+        Zaman = DateTime.UtcNow;
     }
 }

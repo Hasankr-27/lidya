@@ -3,23 +3,22 @@ using PortfolioSim.Domain.Modeller;
 
 namespace PortfolioSim.Data.Baglam;
 
-/// <summary>Uygulama açılışında veritabanını hazırlar ve boşsa örnek veri koyar.</summary>
+/// <summary>Uygulama açılışında veritabanını hazırlar. Kaç kez çalıştırılırsa çalıştırılsın sonuç aynıdır.</summary>
 public static class VeriTabaniBaslatici
 {
     public static void Hazirla(PortfolioSimContext baglam)
     {
-        baglam.Database.Migrate();   // bekleyen migration'ları uygular
+        // Bekleyen migration'ları uygular; veritabanı yoksa oluşturur.
+        baglam.Database.Migrate();
 
-        if (!baglam.Varliklar.Any())
-            baglam.Varliklar.AddRange(VarlikKatalogu.Olustur());
+        // Katalogdaki varlıklardan veritabanında OLMAYANLARI ekle; var olanlara dokunma (tekrar çalışınca çoğalmaz).
+        var kayitliSemboller = baglam.Varliklar.Select(v => v.Sembol).ToHashSet();
+        var eksikler = VarlikKatalogu.Olustur().Where(v => !kayitliSemboller.Contains(v.Sembol)).ToList();
 
-        if (!baglam.Hesaplar.Any())
+        if (eksikler.Count > 0)
         {
-            var hesap = new Hesap("Demo Hesap");   // varsayılan para birimi TRY
-            hesap.ParaYatir(100_000m);
-            baglam.Hesaplar.Add(hesap);
+            baglam.Varliklar.AddRange(eksikler);
+            baglam.SaveChanges();
         }
-
-        baglam.SaveChanges();
     }
 }

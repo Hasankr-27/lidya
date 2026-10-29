@@ -18,6 +18,7 @@ public abstract class Emir
     public EmirYonu Yon { get; private set; }
     public decimal Adet { get; private set; }
     public EmirDurumu Durum { get; private set; } = EmirDurumu.Bekliyor;
+    /// <summary>Oluşturma zamanı, UTC. Ekranda göstermek için ToLocalTime() kullanılır.</summary>
     public DateTime OlusturmaZamani { get; private set; }
 
     // EF Core için parametresiz constructor.
@@ -32,11 +33,15 @@ public abstract class Emir
         if (adet <= 0)
             throw new GecersizEmirException("Emir adedi sıfırdan büyük olmalı.");
 
+        // Hisseler (ABD ve BIST) tam adet işlem görür; döviz çiftlerinde kesirli miktar serbesttir (örn. 150,5 USD).
+        if (varlik.Tur == VarlikTuru.Hisse && adet != decimal.Truncate(adet))
+            throw new GecersizEmirException($"{varlik.Sembol} bir hisse; adet tam sayı olmalı (girilen: {adet}).");
+
         Hesap = hesap;
         Varlik = varlik;
         Yon = yon;
         Adet = adet;
-        OlusturmaZamani = DateTime.Now;
+        OlusturmaZamani = DateTime.UtcNow;
     }
 
     /// <summary>Güncel fiyata (varlığın para biriminde) göre emrin gerçekleşme koşulu sağlandı mı?</summary>

@@ -33,4 +33,12 @@ public class Varlik
         Piyasa = piyasa;
         ParaBirimi = paraBirimi;
     }
+
+    /// <summary>Görünen adı değiştirir. Sembol, tür, piyasa ve para birimi sonradan değişmez.</summary>
+    public void AdDegistir(string yeniAd)
+    {
+        if (string.IsNullOrWhiteSpace(yeniAd))
+            throw new ArgumentException("Varlık adı boş olamaz.", nameof(yeniAd));
+        Ad = yeniAd.Trim();
+    }
 }

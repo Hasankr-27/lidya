@@ -17,4 +17,12 @@ public class HesapDeposu : VeriDeposu<Hesap>
             .Include(h => h.Pozisyonlar)
             .ThenInclude(p => p.Varlik)
             .FirstOrDefault(h => h.Id == hesapId);
+
+    /// <summary>Tüm hesapları pozisyonlarıyla birlikte listeler.</summary>
+    public IReadOnlyList<Hesap> PozisyonlarlaListele() =>
+        Baglam.Hesaplar
+            .Include(h => h.Pozisyonlar)
+            .ThenInclude(p => p.Varlik)
+            .OrderBy(h => h.Id)
+            .ToList();
 }
