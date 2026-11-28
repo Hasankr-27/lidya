@@ -16,7 +16,9 @@ Nesne Tabanlı Programlama (2. sınıf) bireysel dönem projesi. Portföy ve emi
 
 ## Kapsam dışı (şimdilik)
 - **DevExpress ve arayüz (UI) bu aşamada kapsam dışı.** DevExpress deneme sürümü sunumdan ~1 ay önce, **Kasım ortasında** kurulacak (30 günlük deneme). O zamana kadar `PortfolioSim.UI` projesi oluşturulmaz, DevExpress paketi eklenmez.
-- Gerçek fiyat/kur API'leri (Finnhub, Frankfurter) ve yapay zeka sonra eklenecek; `IFiyatSaglayici`, `IKurServisi` ve `BilesikFiyatSaglayici` bunlara göre tasarlandı.
+- Döviz: Frankfurter (TCMB günlük referans kuru) bağlı; `FrankfurterKurServisi`, `DovizFiyatSaglayici`, `YedekliKurServisi`. Günde bir istek, sonrası önbellek (bellek + `Kurlar` tablosu).
+- ABD (Finnhub) ve BIST gerçek fiyatları şimdilik kapsam dışı; simülasyonda kalır. Yapay zeka sonra eklenecek.
+- Testler gerçek API'ye istek atmaz; HTTP için `SahteHttpIsleyici` kullanılır.
 
 ## Katmanlar
 - `PortfolioSim.Domain` — sınıflar, enum'lar, özel exception'lar (başka katmana bağımlı değil)

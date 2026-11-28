@@ -9,6 +9,9 @@ namespace PortfolioSim.Business.Fiyat;
 /// </summary>
 public interface IFiyatSaglayici
 {
+    /// <summary>Kaynağın okunabilir adı (günlükte ve arayüzde "fiyat nereden geldi?" sorusunun cevabı).</summary>
+    string KaynakAdi { get; }
+
     /// <summary>Varlığın güncel fiyatı, VARLIĞIN para biriminde (AAPL için USD, THYAO için TRY).</summary>
     Task<decimal> GuncelFiyatAlAsync(Varlik varlik);
 }
