@@ -49,6 +49,17 @@ public class SimuleFiyatSaglayici : IFiyatSaglayici
         return fiyat;
     }
 
+    /// <summary>
+    /// Bir sembolün fiyatını verilen değere sabitler; sonraki adımlar bu değerden devam eder.
+    /// DovizFiyatSaglayici günlük gerçek kuru başlangıç noktası yapmak için kullanır.
+    /// </summary>
+    public void FiyatSabitle(string sembol, decimal fiyat)
+    {
+        if (fiyat <= 0)
+            throw new ArgumentOutOfRangeException(nameof(fiyat), "Fiyat sıfırdan büyük olmalı.");
+        _fiyatlar[sembol] = fiyat;
+    }
+
     /// <summary>Piyasayı bir adım ilerletir: her sembolün fiyatı rastgele biraz değişir.</summary>
     public void AdimIlerle()
     {
