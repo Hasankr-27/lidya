@@ -10,6 +10,8 @@ public class SahteFiyatSaglayici : IFiyatSaglayici
 {
     private readonly Dictionary<string, decimal> _fiyatlar = new();
 
+    public string KaynakAdi => "Sahte";
+
     public void FiyatBelirle(string sembol, decimal fiyat) => _fiyatlar[sembol] = fiyat;
 
     public Task<decimal> GuncelFiyatAlAsync(Varlik varlik) => Task.FromResult(_fiyatlar[varlik.Sembol]);
@@ -18,6 +20,8 @@ public class SahteFiyatSaglayici : IFiyatSaglayici
 /// <summary>Hep hata veren sağlayıcı: BilesikFiyatSaglayici'nin yedeğe düşmesini test etmek için.</summary>
 public class HataliFiyatSaglayici : IFiyatSaglayici
 {
+    public string KaynakAdi => "Hatalı";
+
     public Task<decimal> GuncelFiyatAlAsync(Varlik varlik) => throw new HttpRequestException("Bağlantı kurulamadı");
 }
 

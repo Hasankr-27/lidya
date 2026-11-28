@@ -72,3 +72,50 @@ public class DovizFiyatSaglayiciTestleri
         await Assert.ThrowsAsync<KurBulunamadiException>(() => doviz.GuncelFiyatAlAsync(UsdTry()));
     }
 }
+
+public class BilesikDovizTestleri
+{
+    private static readonly DateTimeOffset Cumartesi = new(2026, 11, 28, 9, 0, 0, TimeSpan.Zero);
+    private static Varlik UsdTry() => new("USDTRY", "ABD Doları / Türk Lirası", VarlikTuru.Doviz, Piyasa.Doviz, ParaBirimi.TRY);
+
+    private static (BilesikFiyatSaglayici Bilesik, SimuleFiyatSaglayici Piyasa) Kur(SahteHttpIsleyici isleyici)
+    {
+        var piyasa = new SimuleFiyatSaglayici(seed: 1);   // örnek başlangıç USDTRY = 41, AAPL = 230
+        var kurlar = new FrankfurterKurServisi(new HttpClient(isleyici), zaman: new SabitZaman(Cumartesi));
+        var bilesik = new BilesikFiyatSaglayici(piyasa);
+        bilesik.SaglayiciKaydet(Piyasa.Doviz, new DovizFiyatSaglayici(kurlar, piyasa));
+        return (bilesik, piyasa);
+    }
+
+    [Fact]
+    public async Task Doviz_FrankfurterdenGelir_AbdHissesiSimulasyondanGelir_KaynakGunlugeYazilir()
+    {
+        var (bilesik, _) = Kur(SahteHttpIsleyici.BasariliFrankfurter());
+
+        Assert.Equal(50.63215m, await bilesik.GuncelFiyatAlAsync(UsdTry()));
+        Assert.Equal(230m, await bilesik.GuncelFiyatAlAsync(Ornek.Aapl()));
+
+        Assert.StartsWith(FrankfurterKurServisi.KaynakAdi, bilesik.KullanilanKaynaklar["USDTRY"]);
+        Assert.Equal("Simülasyon", bilesik.KullanilanKaynaklar["AAPL"]);
+        Assert.Equal(2, bilesik.Gunluk.Count);
+        Assert.Empty(bilesik.Uyarilar);
+
+        await bilesik.GuncelFiyatAlAsync(UsdTry());   // aynı kaynak: günlük büyümez
+        Assert.Equal(2, bilesik.Gunluk.Count);
+    }
+
+    [Fact]
+    public async Task FrankfurterHataVerirse_DovizSimulasyonaDuser_VeUyariYazilir()
+    {
+        var hataVeren = new SahteHttpIsleyici((_, _) =>
+            Task.FromResult(SahteHttpIsleyici.Json("hata", System.Net.HttpStatusCode.InternalServerError)));
+        var (bilesik, _) = Kur(hataVeren);
+
+        decimal fiyat = await bilesik.GuncelFiyatAlAsync(UsdTry());
+
+        Assert.Equal(41m, fiyat);   // simülasyonun örnek başlangıç değeri
+        Assert.Equal("Simülasyon", bilesik.KullanilanKaynaklar["USDTRY"]);
+        var uyari = Assert.Single(bilesik.Uyarilar);
+        Assert.Contains("500", uyari);
+    }
+}

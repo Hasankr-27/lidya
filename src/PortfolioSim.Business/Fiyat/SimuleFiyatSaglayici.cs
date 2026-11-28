@@ -39,6 +39,8 @@ public class SimuleFiyatSaglayici : IFiyatSaglayici
         _oynaklik = oynaklik;
     }
 
+    public string KaynakAdi => "Simülasyon";
+
     public Task<decimal> GuncelFiyatAlAsync(Varlik varlik) => Task.FromResult(MevcutFiyat(varlik.Sembol));
 
     /// <summary>Sembolün şu anki fiyatı; zamanı ilerletmez. Kur servisi de bunu kullanır.</summary>
