@@ -15,13 +15,14 @@ bakiye ve portföy güncellenir.
 - Her hesabın tek para birimi var (varsayılan TRY); emir maliyeti ve portföy değeri kur servisiyle hesap para birimine çevrilir.
 - Hesap bakiyesi ve pozisyon (adet, ortalama maliyet) takibi, isteğe bağlı komisyon; yetersiz bakiye veya pozisyonda emir iptal edilir.
 - Portföy özeti: pozisyonların güncel değeri ve kâr/zararı.
-- Fiyat kaynağı değiştirilebilir: şimdilik rastgele yürüyüşle üretilen **simüle fiyat** (seed ile tekrarlanabilir); gerçek kaynak hata verirse simülasyona düşen bileşik sağlayıcı.
+- Döviz kurları **Frankfurter** üzerinden TCMB'nin günlük referans kurlarından gelir; hisseler simülasyondur (bkz. [Veri kaynakları](#veri-kaynakları)). Gerçek kaynak hata verirse uygulama simülasyona düşer.
 - SQLite veritabanında hesap, varlık, pozisyon, emir ve işlem kayıtları.
 - xUnit ile otomatik testler ve konsol demosu.
 
 ### Yol haritası
-- [ ] Gerçek fiyat ve kur kaynakları (Finnhub, Frankfurter)
-- [ ] DevExpress Windows Forms arayüzü (deneme sürümü Kasım ortasında kurulacak)
+- [x] Gerçek döviz kurları (Frankfurter / TCMB günlük referans kuru)
+- [ ] Gerçek hisse fiyatları (ABD ve BIST şimdilik simülasyon)
+- [ ] DevExpress Windows Forms arayüzü
 - [ ] Yapay zeka özeti/açıklaması (alım-satım tavsiyesi vermez)
 
 ## Teknolojiler
@@ -33,6 +34,32 @@ bakiye ve portföy güncellenir.
 | Test | xUnit |
 | Arayüz (planlanan) | DevExpress WinForms |
 | Sürüm kontrolü | Git, GitHub |
+
+## Veri kaynakları
+
+> ⚠️ Uygulama **gerçek alım-satım yapmaz**; emirler, bakiye ve portföy tamamen sanaldır. Gösterilen fiyatlar
+> yatırım kararı için kullanılmamalıdır ve **yatırım tavsiyesi değildir**.
+
+| Varlık | Kaynak | Açıklama |
+|---|---|---|
+| **Döviz** (USDTRY, EURTRY, GBPTRY, CHFTRY, JPYTRY) | **Frankfurter** günlük referans kuru + **simüle gün içi hareket** | Kur, Türkiye Cumhuriyet Merkez Bankası'nın (TCMB) günlük gösterge kurudur. Bu kur simülasyonun başlangıç fiyatı yapılır; gün içindeki dalgalanma rastgele yürüyüşle bu kurun etrafında üretilir. |
+| **ABD hisseleri** (AAPL, MSFT, NVDA, TSLA, AMZN) | Tamamen **simülasyon** | Örnek başlangıç değerlerinden rastgele yürüyüş; gerçek fiyat değildir. |
+| **BIST hisseleri** (THYAO, GARAN, ASELS, EREGL, BIMAS) | Tamamen **simülasyon** | Örnek başlangıç değerlerinden rastgele yürüyüş; gerçek fiyat değildir. |
+| **Kur çevirisi** (örn. AAPL USD → TRY hesap) | Önce Frankfurter günlük kuru, alınamazsa simülasyon | `YedekliKurServisi` |
+
+**Frankfurter ayrıntıları**
+
+- Ücretsiz, API anahtarı gerekmez: `https://api.frankfurter.dev`.
+- Kullanılan uç: `GET /v2/providers/tcmb/rate/{birim}/try` (USD, EUR, GBP, CHF, JPY için birer istek).
+  Örnek yanıt: `{"date":"2026-11-27","base":"USD","quote":"TRY","rate":50.63215}`.
+- **TCMB sağlayıcısı** Frankfurter dokümanından doğrulandı ([frankfurter.dev/providers/tcmb](https://frankfurter.dev/providers/tcmb/)).
+  Sağlayıcı seçimi yalnızca **v2** API'de var; v1 `latest` ucu (`?base=` / `?symbols=`) sağlayıcı seçemez ve ECB'nin harmanlanmış kurunu verir.
+- JPY kuru **1 JPY** başınadır.
+- Bunlar **anlık değil, günlük referans kurlarıdır**. TCMB iş günlerinde yayınlar; hafta sonu ve tatilde son iş gününün kuru döner.
+- Bu yüzden kurlar **günde bir kez** çekilir: bellekte ve veritabanındaki `Kurlar` tablosunda saklanır, aynı gün tekrar istek atılmaz
+  (uygulama gün içinde kapatılıp açılsa da). Gün, UTC tarihine göre belirlenir.
+- Ağ hatası, zaman aşımı (10 sn), HTTP hatası veya bozuk yanıtta `KurBulunamadiException` fırlar; döviz fiyatı ve kur çevirisi
+  simülasyona düşer. Hangi sembolün hangi kaynaktan geldiği `BilesikFiyatSaglayici.Gunluk` / `KullanilanKaynaklar`'da görülür.
 
 ## Mimari (katmanlı)
 
@@ -46,7 +73,7 @@ PortfolioSim.Tests ────────▶ Business, Data, Domain
 |---|---|
 | `PortfolioSim.Domain` | Sınıflar, enum'lar, özel exception'lar. Başka katmana bağımlı değil. |
 | `PortfolioSim.Data` | EF Core `PortfolioSimContext`, migration'lar, generic depo (repository) sınıfları. |
-| `PortfolioSim.Business` | İş mantığı: fiyat sağlayıcılar, kur servisleri, `EmirMotoru`, `PortfoyHesaplayici`. |
+| `PortfolioSim.Business` | İş mantığı: fiyat sağlayıcılar (simüle, döviz, bileşik), kur servisleri (Frankfurter, yedekli, simüle), `EmirMotoru`, `PortfoyHesaplayici`, CRUD servisleri. |
 | `PortfolioSim.Tests` | xUnit testleri (emir koşulları, bakiye, veritabanı eşlemesi). |
 | `PortfolioSim.ConsoleDemo` | Konsolda kısa demo akışı. |
 
@@ -77,6 +104,7 @@ SQLite + Entity Framework Core. Uygulama açılışında (`PortfoySimOturumu`) `
 | **Varliklar** | `Sembol` (benzersiz), `Ad`, `Tur`, `Piyasa`, `ParaBirimi` | Fiyat saklanmaz, sağlayıcıdan gelir |
 | **Pozisyonlar** | `HesapId`, `VarlikId`, `Adet`, `OrtalamaMaliyet` | Maliyet hesap para biriminde; (HesapId, VarlikId) benzersiz |
 | **Emirler** | `HesapId`, `VarlikId`, `Yon`, `Adet`, `Durum`, `OlusturmaZamani`, `EmirTuru`, `LimitFiyati`, `StopFiyati` | Üç emir türü tek tabloda (TPH), `EmirTuru`: Piyasa / Limit / Stop |
+| **Kurlar** | `ParaBirimi` (benzersiz), `TlKarsiligi`, `KurTarihi`, `CekilmeZamani`, `Kaynak` | Günlük kur önbelleği; her para birimi için tek kayıt, her gün güncellenir |
 | **Islemler** | `EmirId`, `HesapId`, `VarlikId`, `Yon`, `Adet`, `Fiyat`, `Tutar`, `Komisyon`, `Zaman` | `Fiyat` varlığın, `Tutar` ve `Komisyon` hesabın para biriminde |
 
 ### İlişkiler
@@ -93,12 +121,13 @@ Emirler  1───* Islemler
 - Enum'lar okunabilir metin, para/fiyat alanları `decimal` (18,4), zamanlar UTC saklanır.
 - Bir emrin gerçekleşmesi (emir durumu, bakiye, pozisyon, işlem kaydı) tek transaction'da yazılır.
 
-### Migration'lar (2 adet)
+### Migration'lar (3 adet)
 
 | Migration | İçerik |
 |---|---|
 | `IlkMigration` | Beş tablonun ilk hâli |
 | `ParaBirimiVePiyasa` | Hesap ve varlığa para birimi, varlığa piyasa, işleme tutar ve komisyon; varlıktan fiyat sütunu kaldırıldı |
+| `KurOnbellegi` | Günlük kurlar için `Kurlar` tablosu |
 
 ## Kurulum ve çalıştırma
 
