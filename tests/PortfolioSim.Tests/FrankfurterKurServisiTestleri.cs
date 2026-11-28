@@ -122,3 +122,34 @@ public class FrankfurterKurServisiTestleri
         Assert.Single(yedekli.Gunluk);
     }
 }
+
+/// <summary>Kurların veritabanı önbelleğine yazılıp okunduğunu bellekteki SQLite ile doğrular.</summary>
+public class KurVeritabaniOnbellegiTestleri
+{
+    [Fact]
+    public async Task KurlarVeritabaninaYazilir_UygulamaYenidenAcilincaIstekAtilmaz()
+    {
+        using var vt = new BellekVeriTabani();
+        var zaman = new SabitZaman(new DateTimeOffset(2026, 11, 28, 9, 0, 0, TimeSpan.Zero));
+
+        var ilk = SahteHttpIsleyici.BasariliFrankfurter();
+        await new FrankfurterKurServisi(new HttpClient(ilk), new VeritabaniKurOnbellegi(vt.Ayarlar), zaman).KurlariGetirAsync();
+        Assert.Equal(5, ilk.Istekler.Count);
+
+        // Aynı gün yeni bir servis (uygulama yeniden açıldı): kurlar veritabanından gelir.
+        var ikinci = SahteHttpIsleyici.BasariliFrankfurter();
+        var kurlar = await new FrankfurterKurServisi(new HttpClient(ikinci), new VeritabaniKurOnbellegi(vt.Ayarlar), zaman)
+            .KurlariGetirAsync();
+        Assert.Empty(ikinci.Istekler);
+        Assert.Equal(50.63215m, kurlar.TlKarsiliklari[ParaBirimi.USD]);
+        Assert.Equal(new DateOnly(2026, 11, 27), kurlar.KurTarihi);
+
+        // Ertesi gün: yeniden çekilir ve kayıtlar çoğalmaz, güncellenir.
+        zaman.Simdi = zaman.Simdi.AddDays(1);
+        var ucuncu = SahteHttpIsleyici.BasariliFrankfurter(tarih: "2026-11-27");
+        await new FrankfurterKurServisi(new HttpClient(ucuncu), new VeritabaniKurOnbellegi(vt.Ayarlar), zaman).KurlariGetirAsync();
+        Assert.Equal(5, ucuncu.Istekler.Count);
+        using var baglam = vt.YeniBaglam();
+        Assert.Equal(5, baglam.Kurlar.Count());
+    }
+}

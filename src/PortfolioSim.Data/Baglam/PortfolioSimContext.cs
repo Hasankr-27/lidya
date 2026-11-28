@@ -20,6 +20,7 @@ public class PortfolioSimContext : DbContext
     public DbSet<Pozisyon> Pozisyonlar => Set<Pozisyon>();
     public DbSet<Emir> Emirler => Set<Emir>();
     public DbSet<Islem> Islemler => Set<Islem>();
+    public DbSet<KurKaydi> Kurlar => Set<KurKaydi>();
 
     // Tüm tablolar için ortak kurallar tek yerden:
     // para/fiyat alanları aynı hassasiyette, enum'lar okunabilir metin olarak saklanır.
@@ -69,6 +70,14 @@ public class PortfolioSimContext : DbContext
                 .HasValue<StopEmri>("Stop");
             e.HasOne(x => x.Hesap).WithMany().HasForeignKey(x => x.HesapId).OnDelete(DeleteBehavior.Restrict);
             e.HasOne(x => x.Varlik).WithMany().HasForeignKey(x => x.VarlikId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        // Günlük kur önbelleği: her para birimi için tek kayıt, her gün güncellenir.
+        model.Entity<KurKaydi>(k =>
+        {
+            k.ToTable("Kurlar");
+            k.Property(x => x.Kaynak).IsRequired().HasMaxLength(50);
+            k.HasIndex(x => x.ParaBirimi).IsUnique();
         });
 
         model.Entity<Islem>(i =>
