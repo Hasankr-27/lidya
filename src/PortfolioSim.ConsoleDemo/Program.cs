@@ -16,11 +16,16 @@ Console.WriteLine("Bu bir simülasyondur, gerçek alım-satım yapılmaz. Yatır
 
 const string demoHesapAdi = "Demo Hesap";
 
-// Simüle piyasa ve kurlar. Fiyatlar her çalıştırmada aynı örnek değerlerden başlar (seed sabit);
-// veritabanında saklanan şey hesap, pozisyon, emir ve işlemlerdir.
+// Veri kaynakları:
+// - Döviz (USDTRY...): Frankfurter'den TCMB günlük referans kuru + simüle gün içi hareket.
+// - ABD ve BIST hisseleri: tamamen simülasyon (her çalıştırmada aynı örnek değerlerden başlar, seed sabit).
+// - Kur çevirisi (örn. AAPL USD → TRY hesap): önce Frankfurter günlük kuru, alınamazsa simülasyon.
+using var http = new HttpClient();
 var piyasa = new SimuleFiyatSaglayici(seed: 7, oynaklik: 0.02m);
-var kurServisi = new SimuleKurServisi(piyasa);
-var fiyatlar = new BilesikFiyatSaglayici(piyasa);   // gerçek API'ler ileride SaglayiciKaydet ile bağlanacak
+var frankfurter = new FrankfurterKurServisi(http, VeritabaniKurOnbellegi.DosyaIle());   // günde bir istek, sonrası önbellek
+var kurServisi = new YedekliKurServisi(frankfurter, new SimuleKurServisi(piyasa));
+var fiyatlar = new BilesikFiyatSaglayici(piyasa);
+fiyatlar.SaglayiciKaydet(Piyasa.Doviz, new DovizFiyatSaglayici(frankfurter, piyasa));
 var motor = new EmirMotoru(fiyatlar, kurServisi, komisyonOrani: 0.001m);
 var hesaplayici = new PortfoyHesaplayici(fiyatlar, kurServisi);
 
@@ -31,6 +36,23 @@ try
     // ---- 1. açılış: veritabanını hazırla, hesap yoksa oluştur, emir ver ve işle ----
     using (var oturum = PortfoySimOturumu.DosyaIleAc(motor))
     {
+        // Günlük kurları yükle (veritabanı açıldıktan sonra, çünkü önbellek tablosu orada).
+        try
+        {
+            var kurlar = await frankfurter.KurlariGetirAsync();
+            Console.WriteLine($"Günlük referans kurları ({kurlar.Kaynak}, {kurlar.KurTarihi:dd.MM.yyyy}): " +
+                string.Join(", ", kurlar.TlKarsiliklari.Select(k => $"{k.Key} {k.Value:N4}")));
+            Console.WriteLine("Not: Bunlar anlık değil günlük kurlardır; döviz fiyatları gün içinde bu kurun etrafında simüle edilir.\n");
+        }
+        catch (KurBulunamadiException ex)
+        {
+            Console.WriteLine($"Gerçek kur alınamadı, döviz ve çeviriler simülasyondan gelecek: {ex.Message}\n");
+        }
+
+        // Döviz örneği: ilk fiyat isteği simülasyonu günlük kura sabitler; sonraki adımlar bunun etrafında dalgalanır.
+        var usdTry = oturum.Varliklar.SembolIleGetir("USDTRY");
+        decimal usdTryBaslangic = await fiyatlar.GuncelFiyatAlAsync(usdTry);
+
         var hesap = oturum.Hesaplar.Listele().FirstOrDefault(h => h.Ad == demoHesapAdi);
 
         if (hesap is null)
@@ -66,11 +88,14 @@ try
                     continue;   // sadece bir şey olan emirleri yazdır
 
                 string ayrinti = sonuc.Islem is { } islem
-                    ? $"{islem.Adet} adet @ {islem.Fiyat:N2} {islem.Varlik.ParaBirimi} = {islem.Tutar:N2} TRY (komisyon {islem.Komisyon:N2})"
+                    ? $"{islem.Adet:0.####} adet @ {islem.Fiyat:N2} {islem.Varlik.ParaBirimi} = {islem.Tutar:N2} TRY (komisyon {islem.Komisyon:N2})"
                     : sonuc.HataMesaji ?? "";
                 Console.WriteLine($"  Adım {adim,3}: {sonuc.Emir.Varlik.Sembol} {sonuc.Emir.Yon} → {sonuc.Durum}. {ayrinti}");
             }
         }
+
+        Console.WriteLine($"\nUSDTRY: başlangıç {usdTryBaslangic:N4}, şimdi {await fiyatlar.GuncelFiyatAlAsync(usdTry):N4} TRY " +
+            $"(kaynak: {fiyatlar.KullanilanKaynaklar["USDTRY"]})");
 
         await PortfoyuYazdir(oturum, "1. açılış sonunda");
     }   // oturum kapandı: bağlantı serbest, bellekteki her şey gitti
@@ -83,7 +108,7 @@ try
 
         Console.WriteLine("\nSon işlemler (yerel saat):");
         foreach (var islem in oturum.Islemler.HesabinIslemleri(hesapId).Take(5))
-            Console.WriteLine($"  {islem.Zaman.ToLocalTime():dd.MM.yyyy HH:mm:ss}  {islem.Varlik.Sembol,-6} {islem.Yon} {islem.Adet} adet, {islem.NetTutar:N2} TRY");
+            Console.WriteLine($"  {islem.Zaman.ToLocalTime():dd.MM.yyyy HH:mm:ss}  {islem.Varlik.Sembol,-6} {islem.Yon} {islem.Adet:0.####} adet, {islem.NetTutar:N2} TRY");
     }
 }
 catch (PortfoySimException ex)
@@ -92,8 +117,10 @@ catch (PortfoySimException ex)
     Console.WriteLine($"Hata: {ex.Message}");
 }
 
-foreach (var uyari in fiyatlar.Uyarilar)
-    Console.WriteLine($"Uyarı: {uyari}");
+// Hangi verinin nereden geldiği (günlük).
+Console.WriteLine("\nVeri kaynakları:");
+foreach (var satir in fiyatlar.Gunluk.Concat(kurServisi.Gunluk))
+    Console.WriteLine($"  {satir}");
 
 // Portföy özetini hesap para biriminde yazdırır.
 async Task PortfoyuYazdir(PortfoySimOturumu oturum, string baslik)
@@ -104,7 +131,7 @@ async Task PortfoyuYazdir(PortfoySimOturumu oturum, string baslik)
     Console.WriteLine($"\n--- Portföy: {hesap.Ad} ({ozet.ParaBirimi}) — {baslik} ---");
     foreach (var p in ozet.Pozisyonlar)
         Console.WriteLine(
-            $"{p.Sembol,-6} {p.Adet,6} adet | fiyat {p.GuncelFiyat,9:N2} {p.FiyatParaBirimi} | " +
+            $"{p.Sembol,-6} {p.Adet.ToString("0.####"),6} adet | fiyat {p.GuncelFiyat,9:N2} {p.FiyatParaBirimi} | " +
             $"değer {p.GuncelDeger,12:N2} | K/Z {p.KarZarar,10:N2} (%{p.KarZararYuzdesi:N2})");
     Console.WriteLine($"Nakit           : {ozet.Nakit,12:N2}");
     Console.WriteLine($"Pozisyon değeri : {ozet.ToplamPozisyonDegeri,12:N2}");
