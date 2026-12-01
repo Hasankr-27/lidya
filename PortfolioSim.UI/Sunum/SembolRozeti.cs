@@ -21,7 +21,7 @@ public static class SembolRozeti
 {
     public const string Kolon = "Sembol";
 
-    private static readonly Font RozetYazisi = new("Segoe UI", 9.5f, FontStyle.Bold);
+    private static readonly Font RozetYazisi = new("Segoe UI", 10.5f, FontStyle.Bold);
 
     public static Color Renk(Piyasa piyasa) => piyasa switch
     {

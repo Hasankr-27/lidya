@@ -52,7 +52,7 @@ namespace PortfolioSim.UI
         // Renkler temadan (koyu zeminde okunur, açık tonlar); bkz. Sunum/Tema.cs
         private static Color KarRengi => Tema.Kar;
         private static Color ZararRengi => Tema.Zarar;
-        private static readonly Font KalinSatirYazisi = new("Segoe UI", 10f, FontStyle.Bold);
+        private static readonly Font KalinSatirYazisi = new("Segoe UI", 11f, FontStyle.Bold);   // grid hücre yazısıyla aynı boy
 
         // ---- Business katmanı nesneleri (ConsoleDemo ile aynı kurulum) ----
         // Kaynakların kurulumu Business katmanında (VeriKaynaklari): ABD → Finnhub, Döviz → TCMB, BIST → simülasyon.

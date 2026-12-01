@@ -571,13 +571,8 @@ namespace PortfolioSim.UI
             gorunum.OptionsSelection.EnableAppearanceFocusedCell = false;
             gorunum.OptionsFind.AlwaysVisible = false;
 
-            // Okunabilirlik: 10pt satır yazısı, kalın başlıklar, daha yüksek satırlar.
-            gorunum.Appearance.Row.Font = new Font("Segoe UI", 10f);
-            gorunum.Appearance.Row.Options.UseFont = true;
-            gorunum.Appearance.HeaderPanel.Font = new Font("Segoe UI", 10f, FontStyle.Bold);
-            gorunum.Appearance.HeaderPanel.Options.UseFont = true;
-            gorunum.RowHeight = 30;
-            gorunum.ColumnPanelRowHeight = 32;
+            // Okunabilirlik (dört grid için ortak): büyük yazı, kalın başlıklar, ferah satırlar, genişliğe oturan kolonlar.
+            GridOkunabilirligi.Uygula(gorunum);
 
             // Sembol kolonu piyasa renginde rozet olarak çizilir (ABD mavi, BIST yeşil, Döviz turuncu).
             gorunum.CustomDrawCell += (_, e) => SembolRozeti.Ciz(gorunum, e);
