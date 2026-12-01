@@ -27,7 +27,7 @@ namespace PortfolioSim.UI
     /// Donmama kuralı: veritabanı ve fiyat işleri Task.Run ile arka planda yapılır, "await" sonrası
     /// UI thread'ine dönülür ve kontroller SADECE orada güncellenir. Arka plan kodu hiçbir kontrole dokunmaz.
     /// </summary>
-    public partial class AnaForm : XtraForm
+    public partial class AnaForm : XtraForm, ISimulasyonIslemleri
     {
         private const string EmirTuruPiyasa = "Piyasa";
         private const string EmirTuruLimit = "Limit";
@@ -165,6 +165,13 @@ namespace PortfolioSim.UI
             btnParaYatir.Click += async (_, _) => await ParaIslemiAsync(yatir: true);
             btnParaCek.Click += async (_, _) => await ParaIslemiAsync(yatir: false);
             btnYeniSimulasyon.Click += async (_, _) => await YeniSimulasyonAsync();
+            btnSimulasyonlar.Click += async (_, _) => await SimulasyonlariGosterAsync();
+            lueSimulasyon.EditValueChanged += async (_, _) =>
+            {
+                // Yalnızca kullanıcının seçimi geçiş başlatır; kodun listeyi doldururken yaptığı değişiklik değil.
+                if (!_seciciDolduruluyor && lueSimulasyon.EditValue is int id && id != _hesapId)
+                    await SimulasyonaGecAsync(id);
+            };
             tmrAkis.Tick += async (_, _) => await AkisTuruAsync();
             rgGrafikAraligi.SelectedIndexChanged += (_, _) => GrafikleriCiz();
             FormClosing += (_, _) => { tmrAkis.Stop(); tmrVurgu.Stop(); _kapanis.Cancel(); };
@@ -214,8 +221,9 @@ namespace PortfolioSim.UI
                         uyari = $"Gerçek kur alınamadı, döviz fiyatları simülasyondan gelecek. ({ex.Message})";
                     }
 
-                    // En son başlatılan simülasyon açılır (eski simülasyonlar veritabanında kalır).
-                    return (_oturum.Hesaplar.Listele().OrderByDescending(h => h.Id).FirstOrDefault(), uyari, gecmis);
+                    // En son kullanılan simülasyon açılır (diğerleri veritabanında kalır, üstteki seçiciden geçilir).
+                    var son = _oturum.Hesaplar.SonKullanilaniGetir();
+                    return (son is null ? null : _oturum.Hesaplar.Ac(son.Id), uyari, gecmis);
                 });
 
                 foreach (var kayit in fiyatGecmisi)
@@ -233,6 +241,7 @@ namespace PortfolioSim.UI
                 }
 
                 HesabiGoster(hesap);
+                await SeciciyiTazeleAsync();
                 await TumunuYenileAsync();
                 BilgiYaz(kurUyarisi ?? "Hazır. Emir verebilir veya fiyat akışını başlatabilirsiniz.");
                 KontrolleriEtkinlestir(true);
@@ -332,16 +341,18 @@ namespace PortfolioSim.UI
             return diyalog.ShowDialog(this) == DialogResult.OK ? diyalog.Tutar : null;
         }
 
-        /// <summary>Verilen başlangıç tutarıyla yeni bir hesap açar (Business: HesapServisi.Olustur + ParaYatir).</summary>
+        /// <summary>
+        /// Verilen başlangıç tutarıyla yeni bir simülasyon açar (Business: HesapServisi.Olustur + ParaYatir + Ac).
+        /// Ad, kullanılmayan ilk "Simülasyon N" olur; sonradan "Simülasyonlar" penceresinden değiştirilebilir.
+        /// </summary>
         private Task<Hesap> YeniHesapAcAsync(decimal baslangic)
         {
             var oturum = _oturum!;
             return Task.Run(() =>
             {
-                int sira = oturum.Hesaplar.Listele().Count + 1;
-                var h = oturum.Hesaplar.Olustur($"Simülasyon {sira}");   // varsayılan para birimi TRY
+                var h = oturum.Hesaplar.Olustur(oturum.Hesaplar.YeniAdOner());   // varsayılan para birimi TRY
                 oturum.Hesaplar.ParaYatir(h.Id, baslangic);
-                return oturum.Hesaplar.Getir(h.Id);
+                return oturum.Hesaplar.Ac(h.Id);   // en son kullanılan: uygulama yeniden açılınca bu gelir
             });
         }
 
@@ -352,6 +363,19 @@ namespace PortfolioSim.UI
             _hesapParaBirimi = hesap.ParaBirimi;
             MiktarAlaniniAyarla();
             Text = $"PortfolioSim — Portföy ve Emir Simülatörü  [{hesap.Ad}, {hesap.ParaBirimi}]";
+        }
+
+        /// <summary>
+        /// Önceki simülasyonun yalnızca ekranda tutulan durumu (yön okları, portföy değeri grafiği) yenisine taşınmasın.
+        /// Varlık fiyatları ve fiyat grafiği varlığa ait olduğu için korunur.
+        /// </summary>
+        private void HesapEkranDurumunuSifirla()
+        {
+            _grafik.PortfoyuTemizle();
+            _oncekiPortfoyDegeri = null;
+            _oncekiKarZarar = null;
+            _portfoyYonu = 0;
+            _karZararYonu = 0;
         }
 
         /// <summary>
@@ -368,15 +392,9 @@ namespace PortfolioSim.UI
             try
             {
                 var hesap = await YeniHesapAcAsync(baslangic);
-
-                // Önceki hesabın ekran durumu (yön okları, portföy grafiği) yeni hesaba taşınmasın.
-                _grafik.PortfoyuTemizle();
-                _oncekiPortfoyDegeri = null;
-                _oncekiKarZarar = null;
-                _portfoyYonu = 0;
-                _karZararYonu = 0;
-
+                HesapEkranDurumunuSifirla();
                 HesabiGoster(hesap);
+                await SeciciyiTazeleAsync();
                 await TumunuYenileAsync();
                 BasariYaz($"{hesap.Ad} {SatirDonusturucu.Para(baslangic, hesap.ParaBirimi)} ile başladı.");
             }
@@ -388,6 +406,165 @@ namespace PortfolioSim.UI
             {
                 _kilit.Release();
                 KontrolleriEtkinlestir(true);
+            }
+        }
+
+        // ================= Simülasyonlar arası geçiş ve yönetim =================
+
+        /// <summary>Seçici listesi kod tarafından doldurulurken EditValueChanged geçiş başlatmasın.</summary>
+        private bool _seciciDolduruluyor;
+
+        /// <summary>
+        /// Kayıtlı simülasyona geçer: Business'ta "en son kullanılan" olarak işaretlenir, ekran (portföy, emirler,
+        /// yatırımlar, grafik, özet kartları) yeni hesaba göre tazelenir. Fiyat akışı açıksa durmaz: geçiş sırasında
+        /// veritabanı kilidi tutulduğu için akış turu o an atlanır, sonraki tur yeni hesapla çalışır.
+        /// </summary>
+        private async Task SimulasyonaGecAsync(int hesapId)
+        {
+            if (_oturum is null)
+                return;
+
+            KontrolleriEtkinlestir(false);
+            await _kilit.WaitAsync();
+            try
+            {
+                await SimulasyonuAcAsync(hesapId);
+                BasariYaz($"\"{lueSimulasyon.Text}\" simülasyonuna geçildi.");
+            }
+            catch (Exception ex)
+            {
+                HataYaz(KullaniciMesaji(ex));
+                await SeciciyiTazeleAsync();   // seçici açık olan simülasyonu göstermeye devam etsin
+            }
+            finally
+            {
+                _kilit.Release();
+                KontrolleriEtkinlestir(true);
+            }
+        }
+
+        /// <summary>Geçişin kendisi. Çağıran taraf _kilit'i tutuyor olmalıdır.</summary>
+        private async Task SimulasyonuAcAsync(int hesapId)
+        {
+            var oturum = _oturum!;
+            var hesap = await Task.Run(() => oturum.Hesaplar.Ac(hesapId));
+            HesapEkranDurumunuSifirla();
+            HesabiGoster(hesap);
+            await SeciciyiTazeleAsync();
+            await TumunuYenileAsync();
+        }
+
+        /// <summary>Üstteki seçiciyi kayıtlı simülasyonlarla doldurur ve açık olanı seçili gösterir. Kilit çağıranda.</summary>
+        private async Task SeciciyiTazeleAsync()
+        {
+            var oturum = _oturum!;
+            var secenekler = await Task.Run(() =>
+                oturum.Hesaplar.Listele().Select(h => new SimulasyonSecenegi(h.Id, h.Ad)).ToList());
+
+            _seciciDolduruluyor = true;
+            try
+            {
+                lueSimulasyon.Properties.DataSource = secenekler;
+                lueSimulasyon.Properties.DropDownRows = Math.Clamp(secenekler.Count, 1, 12);
+                lueSimulasyon.EditValue = _hesapId;
+            }
+            finally
+            {
+                _seciciDolduruluyor = false;
+            }
+        }
+
+        /// <summary>
+        /// "Simülasyonlar" penceresi. Yeniden adlandırma ve silme pencere açıkken yapılır (ISimulasyonIslemleri);
+        /// "Aç" veya "Yeni simülasyon" ile kapanırsa o iş burada yapılır.
+        /// </summary>
+        private async Task SimulasyonlariGosterAsync()
+        {
+            if (_oturum is null)
+                return;
+
+            using var diyalog = new SimulasyonlarDiyalogu(this);
+            if (diyalog.ShowDialog(this) != DialogResult.OK)
+                return;
+
+            if (diyalog.YeniSimulasyonIstendi)
+                await YeniSimulasyonAsync();
+            else if (diyalog.AcilacakHesapId is { } id && id != _hesapId)
+                await SimulasyonaGecAsync(id);
+        }
+
+        // ---- ISimulasyonIslemleri: Simülasyonlar penceresinin istekleri (her biri veritabanı kilidini alır) ----
+
+        int ISimulasyonIslemleri.AcikHesapId => _hesapId;
+
+        async Task<IReadOnlyList<SimulasyonOzeti>> ISimulasyonIslemleri.OzetleriGetirAsync()
+        {
+            var oturum = _oturum!;
+            await _kilit.WaitAsync();
+            try
+            {
+                return await Task.Run(() => oturum.Hesaplar.OzetleriListeleAsync(_hesaplayici));
+            }
+            finally
+            {
+                _kilit.Release();
+            }
+        }
+
+        async Task ISimulasyonIslemleri.AdDegistirAsync(int hesapId, string yeniAd)
+        {
+            var oturum = _oturum!;
+            await _kilit.WaitAsync();
+            try
+            {
+                await Task.Run(() => oturum.Hesaplar.AdDegistir(hesapId, yeniAd));
+                if (hesapId == _hesapId)
+                    HesabiGoster(await Task.Run(() => oturum.Hesaplar.Getir(hesapId)));   // pencere başlığı
+                await SeciciyiTazeleAsync();
+            }
+            finally
+            {
+                _kilit.Release();
+            }
+        }
+
+        async Task<string?> ISimulasyonIslemleri.SilmeEngeliAsync(int hesapId)
+        {
+            var oturum = _oturum!;
+            await _kilit.WaitAsync();
+            try
+            {
+                return await Task.Run(() => oturum.Hesaplar.SilmeEngeli(hesapId));
+            }
+            finally
+            {
+                _kilit.Release();
+            }
+        }
+
+        async Task ISimulasyonIslemleri.SilAsync(int hesapId)
+        {
+            var oturum = _oturum!;
+            await _kilit.WaitAsync();
+            try
+            {
+                await Task.Run(() => oturum.Hesaplar.Sil(hesapId));
+
+                // Açık olan simülasyon silindiyse ana ekran kalanlardan en son kullanılana geçer.
+                if (hesapId == _hesapId)
+                {
+                    var siradaki = await Task.Run(() => oturum.Hesaplar.SonKullanilaniGetir())
+                        ?? throw new KayitBulunamadiException("Hesap", hesapId);   // olmaz: son simülasyon silinemez
+                    await SimulasyonuAcAsync(siradaki.Id);
+                }
+                else
+                {
+                    await SeciciyiTazeleAsync();
+                }
+            }
+            finally
+            {
+                _kilit.Release();
             }
         }
 
@@ -1471,6 +1648,8 @@ namespace PortfolioSim.UI
             btnParaYatir.Enabled = etkin;
             btnParaCek.Enabled = etkin;
             btnYeniSimulasyon.Enabled = etkin;
+            lueSimulasyon.Enabled = etkin;
+            btnSimulasyonlar.Enabled = etkin;
         }
 
         private void HataYaz(string mesaj)

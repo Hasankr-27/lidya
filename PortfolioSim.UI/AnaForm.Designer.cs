@@ -38,6 +38,8 @@ namespace PortfolioSim.UI
         private LabelControl lblBekleyenEmir = null!;
         private SimpleButton btnParaYatir = null!;
         private SimpleButton btnParaCek = null!;
+        private LookUpEdit lueSimulasyon = null!;          // kayıtlı simülasyonlar; seçilince ona geçilir
+        private SimpleButton btnSimulasyonlar = null!;     // "Simülasyonlar" yönetim penceresi
 
         // ---- Sağ panel: emir formu ----
         private XtraScrollableControl panelSag = null!;   // pencere kısaysa kayar, hiçbir şey kesilmez
@@ -137,7 +139,7 @@ namespace PortfolioSim.UI
 
         private void UstPaneliOlustur()
         {
-            panelUst = new PanelControl { Dock = DockStyle.Top, Height = 104 };
+            panelUst = new PanelControl { Dock = DockStyle.Top, Height = 140 };
 
             var tablo = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 5, RowCount = 1, Padding = new Padding(8, 4, 8, 4) };
             // Tutar kutuları geniş, "Bekleyen emir" (tek sayı) dar.
@@ -152,7 +154,43 @@ namespace PortfolioSim.UI
             tablo.Controls.Add(OzetKutusu("Bekleyen emir", out lblBekleyenEmir), 3, 0);
             tablo.Controls.Add(ParaDugmeleri(), 4, 0);
 
+            // Dock sırası: önce Fill (tablo), sonra Top (seçici şeridi) eklenir; şerit üstte yerini alır.
             panelUst.Controls.Add(tablo);
+            panelUst.Controls.Add(SimulasyonSeridi());
+        }
+
+        /// <summary>Üst panelin en üstündeki şerit: "Simülasyon: [liste] [Simülasyonlar…]".</summary>
+        private Control SimulasyonSeridi()
+        {
+            var serit = new FlowLayoutPanel
+            {
+                Dock = DockStyle.Top,
+                Height = 38,
+                Padding = new Padding(10, 6, 8, 0),
+                WrapContents = false,
+            };
+
+            var baslik = new LabelControl { Text = "Simülasyon:", Margin = new Padding(0, 6, 8, 0) };
+            baslik.Appearance.Font = new Font("Segoe UI", 10f);
+            baslik.Appearance.ForeColor = Tema.IkincilMetin;
+
+            lueSimulasyon = new LookUpEdit { Width = 280, Margin = new Padding(0, 0, 8, 0) };
+            lueSimulasyon.Properties.DisplayMember = nameof(SimulasyonSecenegi.Ad);
+            lueSimulasyon.Properties.ValueMember = nameof(SimulasyonSecenegi.Id);
+            lueSimulasyon.Properties.Columns.Add(new LookUpColumnInfo(nameof(SimulasyonSecenegi.Ad), "Ad"));
+            lueSimulasyon.Properties.ShowHeader = false;
+            lueSimulasyon.Properties.ShowFooter = false;
+            lueSimulasyon.Properties.NullText = "—";
+            lueSimulasyon.Properties.TextEditStyle = TextEditStyles.DisableTextEditor;   // yalnızca listeden seçilir
+            lueSimulasyon.Properties.Appearance.Font = new Font("Segoe UI", 10.5f, FontStyle.Bold);
+            lueSimulasyon.Properties.AppearanceDropDown.Font = new Font("Segoe UI", 10.5f);
+            lueSimulasyon.ToolTip = "Kayıtlı simülasyonlar. Seçtiğinizde o simülasyona geçilir.";
+
+            btnSimulasyonlar = new SimpleButton { Text = "Simülasyonlar…", Width = 130, Height = 26, Margin = new Padding(0) };
+            btnSimulasyonlar.ToolTip = "Tüm simülasyonları listele: aç, yeniden adlandır, sil, yeni başlat.";
+
+            serit.Controls.AddRange(new Control[] { baslik, lueSimulasyon, btnSimulasyonlar });
+            return serit;
         }
 
         /// <summary>Üst panelin sağındaki "Para yatır" ve "Para çek" düğmeleri (alt alta).</summary>
@@ -654,8 +692,8 @@ namespace PortfolioSim.UI
             return grafik;
         }
 
-        /// <summary>Salt okunur, satır ekleme/silme kapalı bir grid oluşturup sekmeye yerleştirir.</summary>
-        private static (GridControl grid, GridView gorunum) GridOlustur(XtraTabPage sekme, string bosMesaj)
+        /// <summary>Salt okunur, satır ekleme/silme kapalı bir grid oluşturup kapsayıcıya (sekme, diyalog) yerleştirir.</summary>
+        internal static (GridControl grid, GridView gorunum) GridOlustur(Control kap, string bosMesaj)
         {
             var grid = new GridControl { Dock = DockStyle.Fill };
             var gorunum = new GridView(grid);
@@ -680,7 +718,7 @@ namespace PortfolioSim.UI
             // Sembol kolonu piyasa renginde rozet olarak çizilir (ABD mavi, BIST yeşil, Döviz turuncu).
             gorunum.CustomDrawCell += (_, e) => SembolRozeti.Ciz(gorunum, e);
 
-            sekme.Controls.Add(grid);
+            kap.Controls.Add(grid);
             return (grid, gorunum);
         }
 
@@ -688,7 +726,7 @@ namespace PortfolioSim.UI
         /// Kolon metin gösteriyorsa sıralama bu ham sayı alanına göre yapılır (yoksa "1.000" &lt; "200" olurdu).
         /// Verilirse kolon sayısal kabul edilip sağa yaslanır.
         /// </param>
-        private static void KolonEkle(GridView gorunum, string alan, string baslik, int genislik,
+        internal static void KolonEkle(GridView gorunum, string alan, string baslik, int genislik,
             string? siralamaAlani = null, bool? sagaYasla = null)
         {
             var kolon = new GridColumn

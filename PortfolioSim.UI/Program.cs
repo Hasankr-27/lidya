@@ -12,6 +12,7 @@ namespace PortfolioSim.UI
             // see https://aka.ms/applicationconfiguration.
             ApplicationConfiguration.Initialize();
             Sunum.Tema.Uygula();   // koyu lacivert DevExpress skin'i (The Bezier / Blue Velvet), formdan önce
+            DevExpress.XtraEditors.Controls.Localizer.Active = new Sunum.TurkceMetinler();   // "Evet/Hayır" düğmeleri
             Application.Run(new AnaForm());
         }
     }
