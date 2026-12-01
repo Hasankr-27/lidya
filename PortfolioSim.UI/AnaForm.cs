@@ -784,6 +784,13 @@ namespace PortfolioSim.UI
                 }
             }
 
+            // Bekleyen limit/stop emirleri (fiyatları zaten varlığın biriminde). Gerçekleşen veya iptal olan emir
+            // "Bekliyor" olmaktan çıktığı için bir sonraki tazelemede listeden, dolayısıyla grafikten düşer.
+            seviyeler.AddRange(emirler
+                .Where(e => e.Durum == EmirDurumu.Bekliyor)
+                .Select(SatirDonusturucu.EmirSeviyesi)
+                .OfType<GrafikSeviyesi>());
+
             return new EkranVerisi(ozet, pozisyonSatirlari, emirSatirlari, islemSatirlari, varlikSatirlari, seviyeler,
                 emirler.Count(e => e.Durum == EmirDurumu.Bekliyor), kaynakMetni, kaynakAyrintisi);
         }
