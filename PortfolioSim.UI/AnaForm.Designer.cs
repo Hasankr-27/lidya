@@ -79,6 +79,10 @@ namespace PortfolioSim.UI
         private XtraTabPage tabYatirimlar = null!;
         private GridControl gridYatirimlar = null!;
         private GridView gvYatirimlar = null!;
+        // Portföy, Emirler ve Varlıklar sekmelerinin koşullu özet şeritlerindeki değer etiketleri.
+        private LabelControl[] ozetPortfoy = null!;
+        private LabelControl[] ozetEmirler = null!;
+        private LabelControl[] ozetVarliklar = null!;
         private LabelControl lblToplamAlis = null!;
         private LabelControl lblToplamSatis = null!;
         private LabelControl lblToplamKomisyon = null!;
@@ -388,7 +392,7 @@ namespace PortfolioSim.UI
             tabAna.TabPages.AddRange(new[] { tabPortfoy, tabEmirler, tabYatirimlar, tabVarliklar, tabGrafik });
 
             // Portföy
-            (gridPortfoy, gvPortfoy) = GridOlustur(tabPortfoy);
+            (gridPortfoy, gvPortfoy) = GridOlustur(tabPortfoy, "Henüz pozisyonunuz yok. Emir vererek başlayabilirsiniz.");
             KolonEkle(gvPortfoy, "Sembol", "Sembol", 95);
             KolonEkle(gvPortfoy, "Adet", "Adet", 80, siralamaAlani: "AdetSayi");
             KolonEkle(gvPortfoy, "GuncelFiyat", "Güncel fiyat", 110, siralamaAlani: "GuncelFiyatSayi");
@@ -399,7 +403,7 @@ namespace PortfolioSim.UI
             KolonEkle(gvPortfoy, "KarZararYuzdesi", "K/Z %", 95, siralamaAlani: "KarZararYuzdesiSayi");
 
             // Emirler
-            (gridEmirler, gvEmirler) = GridOlustur(tabEmirler);
+            (gridEmirler, gvEmirler) = GridOlustur(tabEmirler, "Henüz emir yok. Emir vererek başlayabilirsiniz.");
             KolonEkle(gvEmirler, "No", "No", 50, sagaYasla: true);
             KolonEkle(gvEmirler, "Tarih", "Tarih", 140, siralamaAlani: "Zaman", sagaYasla: false);
             KolonEkle(gvEmirler, "Sembol", "Sembol", 95);
@@ -412,7 +416,7 @@ namespace PortfolioSim.UI
             KolonEkle(gvEmirler, "NetTutar", "Net tutar", 120, siralamaAlani: "NetTutarSayi");
 
             // Varlıklar
-            (gridVarliklar, gvVarliklar) = GridOlustur(tabVarliklar);
+            (gridVarliklar, gvVarliklar) = GridOlustur(tabVarliklar, "Varlıklar yükleniyor…");
             KolonEkle(gvVarliklar, "Sembol", "Sembol", 95);
             KolonEkle(gvVarliklar, "Ad", "Ad", 170);
             KolonEkle(gvVarliklar, "Piyasa", "Piyasa", 60);
@@ -421,6 +425,11 @@ namespace PortfolioSim.UI
             KolonEkle(gvVarliklar, "GuncelFiyat", "Güncel fiyat", 120, siralamaAlani: "GuncelFiyatSayi");
             KolonEkle(gvVarliklar, "Degisim", "Değişim", 110, siralamaAlani: "DegisimSayi");
             KolonEkle(gvVarliklar, "Kaynak", "Fiyat kaynağı", 250);
+
+            // Özet şeritleri: yalnızca satırlar ferahlayıp altta hâlâ boşluk kaldığında görünür (bkz. GridOkunabilirligi).
+            OzetSeridiEkle(tabPortfoy, gvPortfoy, out ozetPortfoy, "Toplam pozisyon değeri", "Toplam kâr/zarar", "Pozisyon sayısı");
+            OzetSeridiEkle(tabEmirler, gvEmirler, out ozetEmirler, "Bekleyen", "Gerçekleşen", "İptal edilen");
+            OzetSeridiEkle(tabVarliklar, gvVarliklar, out ozetVarliklar, "Bugün yükselen / düşen", "En çok artan", "En çok azalan");
 
             // Yatırımlarım
             YatirimlarSekmesiniOlustur();
@@ -437,7 +446,7 @@ namespace PortfolioSim.UI
         /// </summary>
         private void YatirimlarSekmesiniOlustur()
         {
-            (gridYatirimlar, gvYatirimlar) = GridOlustur(tabYatirimlar);
+            (gridYatirimlar, gvYatirimlar) = GridOlustur(tabYatirimlar, "Henüz işlem yok. Emir vererek başlayabilirsiniz.");
             KolonEkle(gvYatirimlar, "Tarih", "Tarih / saat", 150, siralamaAlani: "Zaman", sagaYasla: false);
             KolonEkle(gvYatirimlar, "Sembol", "Sembol", 95);
             KolonEkle(gvYatirimlar, "Yon", "Yön", 70);
@@ -464,19 +473,38 @@ namespace PortfolioSim.UI
             tabYatirimlar.Controls.Add(IslemOzetSeridi());
         }
 
-        /// <summary>Alt özet şeridi: toplam alış, toplam satış, ödenen komisyon, işlem sayısı.</summary>
+        /// <summary>
+        /// Yatırımlarım alt özet şeridi: toplam alış, toplam satış, ödenen komisyon, işlem sayısı.
+        /// Bu şerit (önceki istekle) her zaman görünür; diğer sekmelerinki yalnızca yer varken.
+        /// </summary>
         private Control IslemOzetSeridi()
         {
+            var serit = OzetSeridiOlustur(out var degerler, "Toplam alış", "Toplam satış", "Ödenen komisyon", "İşlem sayısı");
+            (lblToplamAlis, lblToplamSatis, lblToplamKomisyon, lblIslemSayisi) = (degerler[0], degerler[1], degerler[2], degerler[3]);
+            return serit;
+        }
+
+        /// <summary>Sekmenin altına koşullu özet şeridi ekler ve grid'e bağlar (yalnızca altta yer kalınca görünür).</summary>
+        private static void OzetSeridiEkle(XtraTabPage sekme, GridView gorunum, out LabelControl[] degerler, params string[] basliklar)
+        {
+            var serit = OzetSeridiOlustur(out degerler, basliklar);
+            sekme.Controls.Add(serit);   // grid'den sonra eklenir: önce yerleşir, altta durur
+            GridOkunabilirligi.OzetSeridiBagla(gorunum, serit);
+        }
+
+        /// <summary>Eşit genişlikte "başlık + değer" kutularından oluşan alt şerit.</summary>
+        private static PanelControl OzetSeridiOlustur(out LabelControl[] degerler, params string[] basliklar)
+        {
             var serit = new PanelControl { Dock = DockStyle.Bottom, Height = 64 };
-            var tablo = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 4, RowCount = 1, Padding = new Padding(8, 2, 8, 2) };
-            foreach (float yuzde in new[] { 30f, 30f, 25f, 15f })
-                tablo.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, yuzde));
+            var tablo = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = basliklar.Length, RowCount = 1, Padding = new Padding(8, 2, 8, 2) };
             tablo.RowStyles.Add(new RowStyle(SizeType.Percent, 100f));
 
-            tablo.Controls.Add(SeritKutusu("Toplam alış", out lblToplamAlis), 0, 0);
-            tablo.Controls.Add(SeritKutusu("Toplam satış", out lblToplamSatis), 1, 0);
-            tablo.Controls.Add(SeritKutusu("Ödenen komisyon", out lblToplamKomisyon), 2, 0);
-            tablo.Controls.Add(SeritKutusu("İşlem sayısı", out lblIslemSayisi), 3, 0);
+            degerler = new LabelControl[basliklar.Length];
+            for (int i = 0; i < basliklar.Length; i++)
+            {
+                tablo.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f / basliklar.Length));
+                tablo.Controls.Add(SeritKutusu(basliklar[i], out degerler[i]), i, 0);
+            }
             serit.Controls.Add(tablo);
             return serit;
         }
@@ -619,7 +647,7 @@ namespace PortfolioSim.UI
         }
 
         /// <summary>Salt okunur, satır ekleme/silme kapalı bir grid oluşturup sekmeye yerleştirir.</summary>
-        private static (GridControl grid, GridView gorunum) GridOlustur(XtraTabPage sekme)
+        private static (GridControl grid, GridView gorunum) GridOlustur(XtraTabPage sekme, string bosMesaj)
         {
             var grid = new GridControl { Dock = DockStyle.Fill };
             var gorunum = new GridView(grid);
@@ -639,7 +667,7 @@ namespace PortfolioSim.UI
             gorunum.OptionsFind.AlwaysVisible = false;
 
             // Okunabilirlik (dört grid için ortak): büyük yazı, kalın başlıklar, ferah satırlar, genişliğe oturan kolonlar.
-            GridOkunabilirligi.Uygula(gorunum);
+            GridOkunabilirligi.Uygula(gorunum, bosMesaj);
 
             // Sembol kolonu piyasa renginde rozet olarak çizilir (ABD mavi, BIST yeşil, Döviz turuncu).
             gorunum.CustomDrawCell += (_, e) => SembolRozeti.Ciz(gorunum, e);

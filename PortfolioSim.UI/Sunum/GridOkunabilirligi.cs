@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using DevExpress.Utils;
 using DevExpress.XtraGrid;
 using DevExpress.XtraGrid.Views.Grid;
@@ -5,15 +6,21 @@ using DevExpress.XtraGrid.Views.Grid;
 namespace PortfolioSim.UI.Sunum;
 
 /// <summary>
-/// Dört grid'in (Portföy, Emirler, Yatırımlarım, Varlıklar) ortak okunabilirlik ayarları tek yerde:
-/// ferah satırlar, büyük ve kalın başlıklar, büyük hücre yazısı ve grid genişliğine oturan kolonlar.
+/// Dört grid'in (Portföy, Emirler, Yatırımlarım, Varlıklar) ortak okunabilirlik ve yerleşim ayarları tek yerde:
+///   - büyük ve kalın başlıklar, büyük hücre yazısı;
+///   - kolonlar grid genişliğine yayılır (sığmıyorsa yatay kaydırma, yazı kesilmez);
+///   - satırlar mevcut yüksekliğe yayılır (<see cref="EnAzSatirYuksekligi"/>–<see cref="EnFazlaSatirYuksekligi"/> piksel);
+///   - satırlar üst sınıra dayanıp hâlâ yer kalıyorsa grid'in altındaki özet şeridi görünür;
+///   - hiç satır yokken ortada açıklayıcı bir mesaj yazar.
 /// </summary>
 public static class GridOkunabilirligi
 {
     private static readonly Font HucreYazisi = new("Segoe UI", 11f);
     private static readonly Font BaslikYazisi = new("Segoe UI", 11.5f, FontStyle.Bold);
+    private static readonly Font BosMesajYazisi = new("Segoe UI", 12f);
 
-    public const int SatirYuksekligi = 38;
+    public const int EnAzSatirYuksekligi = 38;
+    public const int EnFazlaSatirYuksekligi = 60;
     public const int BaslikYuksekligi = 42;
 
     /// <summary>Best-fit genişliğine eklenen küçük pay (piksel); sayılar kenara yapışmasın.</summary>
@@ -25,8 +32,21 @@ public static class GridOkunabilirligi
     /// <summary>Sembol rozeti yazının etrafına çerçeve çizdiği için ek pay (piksel).</summary>
     private const int RozetPayi = 18;
 
-    /// <summary>Grid oluşturulurken bir kez çağrılır: yazı tipleri, yükseklikler ve kolon dengeleme olayları.</summary>
-    public static void Uygula(GridView gorunum)
+    /// <summary>Her grid'in yerleşim durumu (grid'e eklenmiş gibi; grid yok olunca kendiliğinden silinir).</summary>
+    private static readonly ConditionalWeakTable<GridView, GridDurumu> Durumlar = new();
+
+    private sealed class GridDurumu
+    {
+        public int SatirSayisi { get; set; } = -1;
+        public bool KolonOlcumuBekliyor { get; set; } = true;
+        public bool Yerlesiyor { get; set; }
+        public string BosMesaj { get; set; } = "";
+        public Control? OzetSeridi { get; set; }
+    }
+
+    /// <summary>Grid oluşturulurken bir kez çağrılır.</summary>
+    /// <param name="bosMesaj">Hiç satır yokken grid'in ortasında yazacak açıklama.</param>
+    public static void Uygula(GridView gorunum, string bosMesaj)
     {
         gorunum.Appearance.Row.Font = HucreYazisi;
         gorunum.Appearance.Row.Options.UseFont = true;
@@ -35,39 +55,111 @@ public static class GridOkunabilirligi
         gorunum.Appearance.HeaderPanel.TextOptions.VAlignment = VertAlignment.Center;
         gorunum.Appearance.HeaderPanel.Options.UseTextOptions = true;
 
-        gorunum.RowHeight = SatirYuksekligi;
+        gorunum.RowHeight = EnAzSatirYuksekligi;
         gorunum.ColumnPanelRowHeight = BaslikYuksekligi;
-        gorunum.OptionsView.BestFitMode = DevExpress.XtraGrid.Views.Grid.GridBestFitMode.Full;   // başlık yazısı da ölçülsün
+        gorunum.OptionsView.BestFitMode = GridBestFitMode.Full;   // başlık yazısı da ölçülsün
 
-        // Kolon genişlikleri: grid boyutu veya satır sayısı değişince yeniden dengelenir (her 3 sn'lik tazelemede değil,
-        // yoksa kolonlar sürekli oynar). Ölçüm, grid bir sonraki kez ÇİZİLDİĞİNDE yapılır: gizli sekmedeki grid hiç
-        // çizilmez ve orada ölçüm yanlış olur; sekme açılıp grid ilk kez çizilince doğru ölçülür.
-        var durum = new DengeDurumu();
+        var durum = Durumlar.GetValue(gorunum, _ => new GridDurumu());
+        durum.BosMesaj = bosMesaj;
         var grid = gorunum.GridControl;
-        grid.Resize += (_, _) => durum.Bekliyor = true;
-        gorunum.DataSourceChanged += (_, _) =>
+
+        // Kolon genişlikleri grid boyutu veya satır sayısı değişince yeniden ölçülür (her 3 sn'lik tazelemede değil,
+        // yoksa kolonlar sürekli oynar). Ölçüm grid bir sonraki kez ÇİZİLDİĞİNDE yapılır: gizli sekmedeki grid hiç
+        // çizilmez ve orada ölçüm yanlış olur; sekme açılıp grid ilk kez çizilince doğru ölçülür.
+        grid.Resize += (_, _) =>
         {
-            if (durum.SatirSayisi != gorunum.DataRowCount)
-            {
-                durum.SatirSayisi = gorunum.DataRowCount;
-                durum.Bekliyor = true;
-                grid.Invalidate();
-            }
+            durum.KolonOlcumuBekliyor = true;
+            SatirlariYay(gorunum);
         };
+        gorunum.DataSourceChanged += (_, _) => SatirSayisiDegistiyse(gorunum, durum);
+        gorunum.ColumnFilterChanged += (_, _) => SatirSayisiDegistiyse(gorunum, durum);   // filtre satır sayısını değiştirir
         grid.Paint += (_, _) =>
         {
-            if (!durum.Bekliyor)
+            if (!durum.KolonOlcumuBekliyor)
                 return;
-            durum.Bekliyor = false;
-            grid.BeginInvoke(() => KolonlariDengele(gorunum));   // çizim bittikten sonra (çizim sırasında düzen değişmesin)
+            durum.KolonOlcumuBekliyor = false;
+            grid.BeginInvoke(() =>   // çizim bittikten sonra (çizim sırasında düzen değişmesin)
+            {
+                KolonlariDengele(gorunum);
+                SatirlariYay(gorunum);   // yatay kaydırma çubuğu çıktıysa satırlara kalan alan değişir
+            });
+        };
+
+        // Hiç satır yokken: ortada açıklayıcı mesaj (filtre yüzünden boşsa farklı mesaj).
+        gorunum.CustomDrawEmptyForeground += (_, e) =>
+        {
+            bool filtreli = gorunum.ActiveFilterEnabled && !string.IsNullOrEmpty(gorunum.ActiveFilterString);
+            string mesaj = filtreli ? "Filtreye uyan kayıt yok." : durum.BosMesaj;
+            using var firca = new SolidBrush(Tema.IkincilMetin);
+            using var bicim = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
+            e.Cache.DrawString(mesaj, BosMesajYazisi, firca, e.Bounds, bicim);
         };
     }
 
-    /// <summary>Bir grid'in kolon dengeleme durumu: son ölçümdeki satır sayısı ve bir sonraki çizimde ölçülmesi gerekip gerekmediği.</summary>
-    private sealed class DengeDurumu
+    /// <summary>
+    /// Grid'in altındaki özet şeridini bağlar. Şerit yalnızca satırlar üst sınıra (60 px) dayanıp hâlâ yer kaldığında
+    /// görünür; kalabalık listede yer kaplamaz.
+    /// </summary>
+    public static void OzetSeridiBagla(GridView gorunum, Control serit)
     {
-        public int SatirSayisi { get; set; } = -1;
-        public bool Bekliyor { get; set; } = true;
+        var durum = Durumlar.GetValue(gorunum, _ => new GridDurumu());
+        durum.OzetSeridi = serit;
+        serit.Visible = false;
+        SatirlariYay(gorunum);
+    }
+
+    private static void SatirSayisiDegistiyse(GridView gorunum, GridDurumu durum)
+    {
+        if (durum.SatirSayisi == gorunum.DataRowCount)
+            return;
+        durum.SatirSayisi = gorunum.DataRowCount;
+        durum.KolonOlcumuBekliyor = true;
+        SatirlariYay(gorunum);
+        gorunum.GridControl.Invalidate();
+    }
+
+    /// <summary>
+    /// Satır yüksekliğini mevcut alana göre ayarlar: alan / satır sayısı, en az 38 en fazla 60 piksel.
+    /// Satırlar 60'a dayanıp altta özet şeridine yetecek kadar yer kalıyorsa şeridi gösterir.
+    /// Şeridin açılıp kapanması grid yüksekliğini değiştirir; karar her zaman şerit dahil toplam yüksekliğe
+    /// göre verildiği için iki durum arasında gidip gelmez.
+    /// </summary>
+    public static void SatirlariYay(GridView gorunum)
+    {
+        if (!Durumlar.TryGetValue(gorunum, out var durum) || durum.Yerlesiyor)
+            return;
+        var grid = gorunum.GridControl;
+        if (grid.Height <= 0)
+            return;
+
+        durum.Yerlesiyor = true;
+        try
+        {
+            int veriSatiri = gorunum.DataRowCount;
+            int satir = veriSatiri + (gorunum.OptionsView.ShowAutoFilterRow ? 1 : 0);   // filtre satırı da bir satır yüksekliğinde
+            int yatayCubuk = gorunum.OptionsView.ColumnAutoWidth ? 0 : SystemInformation.HorizontalScrollBarHeight;
+            int sabit = BaslikYuksekligi + yatayCubuk + 4;   // başlık + kaydırma çubuğu + kenarlıklar
+
+            if (durum.OzetSeridi is { } serit)
+            {
+                int taban = grid.Height + (serit.Visible ? serit.Height : 0);   // şerit dahil toplam
+                bool goster = veriSatiri > 0 && taban - sabit - satir * (EnFazlaSatirYuksekligi + 1) >= serit.Height;
+                if (serit.Visible != goster)
+                    serit.Visible = goster;   // grid hemen yeniden boyutlanır (Dock)
+            }
+
+            // Her satırın altında 1 px ayırıcı çizgi var; onu da düşmezsek son satır taşar ve kaydırma çubuğu çıkar.
+            int alan = grid.ClientSize.Height - sabit - satir;
+            int yukseklik = satir == 0
+                ? EnAzSatirYuksekligi
+                : Math.Clamp(alan / satir, EnAzSatirYuksekligi, EnFazlaSatirYuksekligi);
+            if (gorunum.RowHeight != yukseklik)
+                gorunum.RowHeight = yukseklik;
+        }
+        finally
+        {
+            durum.Yerlesiyor = false;
+        }
     }
 
     /// <summary>
@@ -97,7 +189,9 @@ public static class GridOkunabilirligi
                 toplam += kolon.Width;
             }
 
-            int kullanilabilir = grid.ClientSize.Width - SystemInformation.VerticalScrollBarWidth - 4;
+            // Satırlar alana yayıldığında dikey kaydırma çubuğu yalnızca çok satır varsa çıkar; payını o zaman ayır.
+            bool dikeyCubuk = gorunum.DataRowCount * EnAzSatirYuksekligi > grid.ClientSize.Height - BaslikYuksekligi;
+            int kullanilabilir = grid.ClientSize.Width - (dikeyCubuk ? SystemInformation.VerticalScrollBarWidth : 0) - 4;
             gorunum.OptionsView.ColumnAutoWidth = toplam <= kullanilabilir;
         }
         finally

@@ -805,6 +805,7 @@ namespace PortfolioSim.UI
             Bagla(gridEmirler, gvEmirler, veri.Emirler);
             Bagla(gridYatirimlar, gvYatirimlar, veri.Islemler);
             IslemOzetiniGoster();
+            OzetSeritleriniGoster(veri);
             Bagla(gridVarliklar, gvVarliklar, veri.Varliklar);
             if (!lueVarlik.IsPopupOpen)
                 lueVarlik.Properties.DataSource = veri.Varliklar;
@@ -979,6 +980,49 @@ namespace PortfolioSim.UI
             lblIslemSayisi.Text = gvYatirimlar.ActiveFilterEnabled && !string.IsNullOrEmpty(gvYatirimlar.ActiveFilterString)
                 ? $"{ozet.IslemSayisi} (filtreli)"
                 : ozet.IslemSayisi.ToString();
+        }
+
+        /// <summary>
+        /// Portföy, Emirler ve Varlıklar sekmelerinin alt özet şeritleri (yalnızca altta yer kalınca görünürler).
+        /// Değerler ekrandaki satırlardan toplanır; Varlıklar'daki değişim önceki günün kapanışına göredir.
+        /// </summary>
+        private void OzetSeritleriniGoster(EkranVerisi veri)
+        {
+            string P(decimal t) => SatirDonusturucu.Para(t, _hesapParaBirimi);
+
+            // Portföy: toplam pozisyon değeri, toplam kâr/zarar, pozisyon sayısı.
+            decimal karZarar = veri.Pozisyonlar.Sum(p => p.KarZararSayi);
+            ozetPortfoy[0].Text = P(veri.Pozisyonlar.Sum(p => p.GuncelDegerSayi));
+            ozetPortfoy[1].Text = SatirDonusturucu.IsaretliPara(karZarar, _hesapParaBirimi);
+            ozetPortfoy[1].Appearance.ForeColor = IsaretRengi(karZarar) ?? Color.Empty;
+            ozetPortfoy[2].Text = veri.Pozisyonlar.Count.ToString();
+
+            // Emirler: duruma göre sayılar.
+            int Say(EmirDurumu d) => veri.Emirler.Count(e => e.Durum == SatirDonusturucu.DurumAdi(d));
+            ozetEmirler[0].Text = Say(EmirDurumu.Bekliyor).ToString();
+            ozetEmirler[1].Text = Say(EmirDurumu.Gerceklesti).ToString();
+            ozetEmirler[2].Text = Say(EmirDurumu.IptalEdildi).ToString();
+
+            // Varlıklar: bugün (önceki kapanışa göre) yükselen/düşen ve en çok artan/azalan.
+            var degisimler = new List<(string Sembol, decimal Yuzde)>();
+            foreach (var v in veri.Varliklar.Where(v => v.GuncelFiyatSayi > 0))
+            {
+                if (_grafik.OncekiKapanis(v.Sembol, DateTime.Now) is { } onceki && onceki > 0)
+                    degisimler.Add((v.Sembol, Math.Round((v.GuncelFiyatSayi - onceki) / onceki * 100m, 2)));
+            }
+            if (degisimler.Count == 0)
+            {
+                foreach (var etiket in ozetVarliklar)
+                    etiket.Text = "—";
+                return;
+            }
+            ozetVarliklar[0].Text = $"▲ {degisimler.Count(d => d.Yuzde > 0)}  /  ▼ {degisimler.Count(d => d.Yuzde < 0)}";
+            var enCok = degisimler.MaxBy(d => d.Yuzde);
+            var enAz = degisimler.MinBy(d => d.Yuzde);
+            ozetVarliklar[1].Text = $"{enCok.Sembol}  {SatirDonusturucu.Yuzde(enCok.Yuzde)}";
+            ozetVarliklar[1].Appearance.ForeColor = IsaretRengi(enCok.Yuzde) ?? Color.Empty;
+            ozetVarliklar[2].Text = $"{enAz.Sembol}  {SatirDonusturucu.Yuzde(enAz.Yuzde)}";
+            ozetVarliklar[2].Appearance.ForeColor = IsaretRengi(enAz.Yuzde) ?? Color.Empty;
         }
 
         /// <summary>Yön kolonu: Alış yeşil, Satış kırmızı.</summary>
