@@ -24,6 +24,9 @@ public class SahteHttpIsleyici : HttpMessageHandler
         return _yanitla(istek, iptal);
     }
 
+    /// <summary>Bir sahte işleyicinin yanıtını başka bir sahte işleyici içinden kullanmak için.</summary>
+    public Task<HttpResponseMessage> GonderAsync(HttpRequestMessage istek, CancellationToken iptal) => SendAsync(istek, iptal);
+
     /// <summary>Frankfurter'in /v2/providers/tcmb/rate/{birim}/try ucunu taklit eder.</summary>
     public static SahteHttpIsleyici BasariliFrankfurter(string tarih = "2026-11-27") => new((istek, _) =>
     {

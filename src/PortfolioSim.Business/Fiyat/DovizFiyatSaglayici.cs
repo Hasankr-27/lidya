@@ -8,49 +8,36 @@ namespace PortfolioSim.Business.Fiyat;
 /// <summary>
 /// Döviz çiftlerinin (USDTRY, EURTRY, GBPTRY, CHFTRY, JPYTRY) fiyatını verir.
 ///
-/// Nasıl çalışır:
-/// 1. Günlük referans kur alınır (varsayılan TcmbKurServisi; FrankfurterKurServisi de takılabilir). Kur servisi önbellek tutar.
-/// 2. Bu kur, simüle piyasada o sembolün BAŞLANGIÇ fiyatı yapılır (yeni bir gün kuru gelince tekrar).
-/// 3. Gün içi hareket, mevcut simülasyonun rastgele yürüyüşüyle (SimuleFiyatSaglayici.AdimIlerle)
-///    bu gerçek kurun etrafında üretilir.
+/// Referans: günlük resmi kur (varsayılan TcmbKurServisi; FrankfurterKurServisi de takılabilir, ikisi de
+/// GunlukKurServisiTemel). Kur servisi önbellek tutar, her fiyat isteğinde ağa çıkmaz.
+/// Gün içi hareket ReferansliFiyatSaglayiciTemel'deki gibi simülasyonla bu kurun etrafında üretilir;
+/// yeni günün kuru gelince (kur tarihi değişince) simülasyon yeniden o kura sabitlenir.
 /// Yani gördüğünüz fiyat "gerçek günlük kur + simüle gün içi dalgalanma"dır; anlık piyasa fiyatı DEĞİLDİR.
 ///
 /// Kur alınamazsa KurBulunamadiException fırlar; BilesikFiyatSaglayici bunu yakalayıp tamamen simüle fiyata düşer.
 /// </summary>
-public class DovizFiyatSaglayici : IFiyatSaglayici
+public class DovizFiyatSaglayici : ReferansliFiyatSaglayiciTemel
 {
     private readonly GunlukKurServisiTemel _kurServisi;
-    private readonly SimuleFiyatSaglayici _piyasa;
 
-    // Her sembolün hangi günün kuruna sabitlendiği; yeni gün kuru gelince tekrar sabitlenir.
-    private readonly Dictionary<string, DateOnly> _sabitlenenGun = new();
+    public override string KaynakAdi => $"{_kurServisi.KaynakAdi} + simüle gün içi hareket";
 
-    public string KaynakAdi => $"{_kurServisi.KaynakAdi} + simüle gün içi hareket";
-
-    public DovizFiyatSaglayici(GunlukKurServisiTemel kurServisi, SimuleFiyatSaglayici piyasa)
+    public DovizFiyatSaglayici(GunlukKurServisiTemel kurServisi, SimuleFiyatSaglayici piyasa) : base(piyasa)
     {
         _kurServisi = kurServisi;
-        _piyasa = piyasa;
     }
 
-    public async Task<decimal> GuncelFiyatAlAsync(Varlik varlik)
+    protected override async Task<ReferansFiyat> ReferansFiyatAlAsync(Varlik varlik)
     {
         if (varlik.Piyasa != Piyasa.Doviz || !DovizCiftiCoz(varlik.Sembol, out var birim))
             throw new FiyatAlinamadiException(varlik.Sembol, "TL karşısında bir döviz çifti değil (örn. USDTRY)");
 
-        var kurlar = await _kurServisi.KurlariGetirAsync();   // günde bir ağ isteği, sonrası önbellek
+        var kurlar = await _kurServisi.KurlariGetirAsync();   // önbellekli; her çağrıda ağa çıkmaz
         if (!kurlar.TlKarsiliklari.TryGetValue(birim, out var gunlukKur))
             throw new KurBulunamadiException(birim, $"{_kurServisi.KaynakAdi} bu para birimini sağlamıyor");
 
-        // Yeni bir günün kuru geldiyse simülasyonu o kurdan yeniden başlat.
-        if (!_sabitlenenGun.TryGetValue(varlik.Sembol, out var gun) || gun != kurlar.KurTarihi)
-        {
-            _piyasa.FiyatSabitle(varlik.Sembol, gunlukKur);
-            _sabitlenenGun[varlik.Sembol] = kurlar.KurTarihi;
-        }
-
-        // Simüle piyasa AdimIlerle ile ilerledikçe fiyat günlük kurun etrafında dalgalanır.
-        return _piyasa.MevcutFiyat(varlik.Sembol);
+        // Damga = kur tarihi: aynı günün kuru saatte bir tekrar çekilse de simülasyon sıfırlanmaz.
+        return new ReferansFiyat(gunlukKur, kurlar.KurTarihi.ToString("yyyy-MM-dd"));
     }
 
     /// <summary>"USDTRY" → USD. Son üç harf TRY olmalı, ilk üç harf desteklenen bir para birimi olmalı.</summary>
