@@ -115,8 +115,14 @@ namespace PortfolioSim.Data.Migrations
                         .HasPrecision(18, 4)
                         .HasColumnType("TEXT");
 
+                    b.Property<DateTime>("OlusturmaZamani")
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("ParaBirimi")
                         .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime?>("SonKullanimZamani")
                         .HasColumnType("TEXT");
 
                     b.HasKey("Id");

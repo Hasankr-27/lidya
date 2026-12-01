@@ -16,6 +16,12 @@ public class Hesap
     public ParaBirimi ParaBirimi { get; private set; } = ParaBirimi.TRY;
     public decimal Bakiye { get; private set; }
 
+    /// <summary>Simülasyonun başlatıldığı an (UTC).</summary>
+    public DateTime OlusturmaZamani { get; private set; }
+
+    /// <summary>Simülasyonun en son açıldığı an (UTC); hiç açılmadıysa null. Uygulama açılışta en son kullanılanı açar.</summary>
+    public DateTime? SonKullanimZamani { get; private set; }
+
     /// <summary>Dışarıya salt okunur liste verilir; değişiklik sadece hesabın kendi metodlarıyla yapılır.</summary>
     public IReadOnlyList<Pozisyon> Pozisyonlar => _pozisyonlar;
 
@@ -31,7 +37,11 @@ public class Hesap
 
         Ad = ad.Trim();
         ParaBirimi = paraBirimi;
+        OlusturmaZamani = DateTime.UtcNow;
     }
+
+    /// <summary>Simülasyon açıldığında çağrılır; "en son kullanılan" bu zamana göre bulunur.</summary>
+    public void KullanildiOlarakIsaretle(DateTime zamanUtc) => SonKullanimZamani = zamanUtc;
 
     public void AdDegistir(string yeniAd)
     {
