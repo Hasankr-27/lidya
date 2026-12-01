@@ -111,6 +111,27 @@ public static class SatirDonusturucu
         };
     }
 
+    /// <param name="islem">Gerçekleşmiş işlem kaydı (IslemServisi'nden).</param>
+    /// <param name="hesapParaBirimi">İşlemin tutarı ve komisyonu bu para birimindedir.</param>
+    public static IslemSatiri IslemeCevir(Islem islem, ParaBirimi hesapParaBirimi) => new()
+    {
+        Tarih = islem.Zaman.ToLocalTime().ToString("dd.MM.yyyy HH:mm:ss", Tr),   // veritabanında UTC
+        Sembol = islem.Varlik.Sembol,
+        PiyasaDeger = islem.Varlik.Piyasa,
+        Yon = islem.Yon == EmirYonu.Al ? "Alış" : "Satış",
+        Adet = Adet(islem.Adet, islem.Varlik.Tur),
+        Fiyat = Fiyat(islem.Fiyat, islem.Varlik),
+        Tutar = Para(islem.Tutar, hesapParaBirimi),
+        Komisyon = Para(islem.Komisyon, hesapParaBirimi),
+
+        Zaman = islem.Zaman,
+        YonDeger = islem.Yon,
+        AdetSayi = islem.Adet,
+        FiyatSayi = islem.Fiyat,
+        TutarSayi = islem.Tutar,
+        KomisyonSayi = islem.Komisyon,
+    };
+
     /// <param name="fiyat">Güncel fiyat; alınamadıysa null.</param>
     /// <param name="oncekiFiyat">Bir önceki güncellemedeki fiyat; ilk güncellemede null.</param>
     /// <param name="kaynak">Fiyatın geldiği kaynak adı (BilesikFiyatSaglayici.KullanilanKaynaklar).</param>

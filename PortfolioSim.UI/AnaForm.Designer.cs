@@ -71,6 +71,15 @@ namespace PortfolioSim.UI
         private GridControl gridVarliklar = null!;
         private GridView gvVarliklar = null!;
 
+        // ---- Yatırımlarım sekmesi (gerçekleşmiş işlemler, salt okunur) ----
+        private XtraTabPage tabYatirimlar = null!;
+        private GridControl gridYatirimlar = null!;
+        private GridView gvYatirimlar = null!;
+        private LabelControl lblToplamAlis = null!;
+        private LabelControl lblToplamSatis = null!;
+        private LabelControl lblToplamKomisyon = null!;
+        private LabelControl lblIslemSayisi = null!;
+
         // ---- Grafik sekmesi ----
         private XtraTabPage tabGrafik = null!;
         private LookUpEdit lueGrafikVarlik = null!;
@@ -327,8 +336,9 @@ namespace PortfolioSim.UI
             tabPortfoy = new XtraTabPage { Text = "Portföy" };
             tabEmirler = new XtraTabPage { Text = "Emirler" };
             tabVarliklar = new XtraTabPage { Text = "Varlıklar" };
+            tabYatirimlar = new XtraTabPage { Text = "Yatırımlarım" };
             tabGrafik = new XtraTabPage { Text = "Grafik" };
-            tabAna.TabPages.AddRange(new[] { tabPortfoy, tabEmirler, tabVarliklar, tabGrafik });
+            tabAna.TabPages.AddRange(new[] { tabPortfoy, tabEmirler, tabYatirimlar, tabVarliklar, tabGrafik });
 
             // Portföy
             (gridPortfoy, gvPortfoy) = GridOlustur(tabPortfoy);
@@ -365,8 +375,80 @@ namespace PortfolioSim.UI
             KolonEkle(gvVarliklar, "Degisim", "Değişim", 110, siralamaAlani: "DegisimSayi");
             KolonEkle(gvVarliklar, "Kaynak", "Fiyat kaynağı", 250);
 
+            // Yatırımlarım
+            YatirimlarSekmesiniOlustur();
+
             // Grafik
             GrafikSekmesiniOlustur();
+        }
+
+        // ================= Yatırımlarım sekmesi =================
+
+        /// <summary>
+        /// Gerçekleşmiş tüm alış/satış işlemleri. Salt okunur; kullanıcı yalnızca filtre satırından
+        /// sembol ve yöne göre süzebilir. Altta toplamları gösteren özet şeridi vardır.
+        /// </summary>
+        private void YatirimlarSekmesiniOlustur()
+        {
+            (gridYatirimlar, gvYatirimlar) = GridOlustur(tabYatirimlar);
+            KolonEkle(gvYatirimlar, "Tarih", "Tarih / saat", 150, siralamaAlani: "Zaman", sagaYasla: false);
+            KolonEkle(gvYatirimlar, "Sembol", "Sembol", 95);
+            KolonEkle(gvYatirimlar, "Yon", "Yön", 70);
+            KolonEkle(gvYatirimlar, "Adet", "Adet", 80, siralamaAlani: "AdetSayi");
+            KolonEkle(gvYatirimlar, "Fiyat", "İşlem fiyatı", 130, siralamaAlani: "FiyatSayi");
+            KolonEkle(gvYatirimlar, "Tutar", "Toplam tutar", 140, siralamaAlani: "TutarSayi");
+            KolonEkle(gvYatirimlar, "Komisyon", "Komisyon", 110, siralamaAlani: "KomisyonSayi");
+
+            // En yeni işlem en üstte (Tarih kolonu ham "Zaman" alanına göre sıralanır).
+            gvYatirimlar.Columns["Tarih"].SortOrder = DevExpress.Data.ColumnSortOrder.Descending;
+
+            // Filtre satırı: yalnızca Sembol ve Yön kolonlarında; "THY" ya da "Sat" yazınca süzülür.
+            gvYatirimlar.OptionsView.ShowAutoFilterRow = true;
+            gvYatirimlar.OptionsFilter.AllowFilterEditor = false;
+            foreach (GridColumn kolon in gvYatirimlar.Columns)
+            {
+                bool filtreli = kolon.FieldName is "Sembol" or "Yon";
+                kolon.OptionsFilter.AllowAutoFilter = filtreli;
+                kolon.OptionsFilter.AllowFilter = filtreli;
+                if (filtreli)
+                    kolon.OptionsFilter.AutoFilterCondition = AutoFilterCondition.BeginsWith;
+            }
+
+            tabYatirimlar.Controls.Add(IslemOzetSeridi());
+        }
+
+        /// <summary>Alt özet şeridi: toplam alış, toplam satış, ödenen komisyon, işlem sayısı.</summary>
+        private Control IslemOzetSeridi()
+        {
+            var serit = new PanelControl { Dock = DockStyle.Bottom, Height = 64 };
+            var tablo = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 4, RowCount = 1, Padding = new Padding(8, 2, 8, 2) };
+            foreach (float yuzde in new[] { 30f, 30f, 25f, 15f })
+                tablo.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, yuzde));
+            tablo.RowStyles.Add(new RowStyle(SizeType.Percent, 100f));
+
+            tablo.Controls.Add(SeritKutusu("Toplam alış", out lblToplamAlis), 0, 0);
+            tablo.Controls.Add(SeritKutusu("Toplam satış", out lblToplamSatis), 1, 0);
+            tablo.Controls.Add(SeritKutusu("Ödenen komisyon", out lblToplamKomisyon), 2, 0);
+            tablo.Controls.Add(SeritKutusu("İşlem sayısı", out lblIslemSayisi), 3, 0);
+            serit.Controls.Add(tablo);
+            return serit;
+        }
+
+        /// <summary>Özet şeridinde başlık (küçük, gri) + değer (orta boy, kalın) kutusu.</summary>
+        private static Panel SeritKutusu(string baslik, out LabelControl degerEtiketi)
+        {
+            var kutu = new Panel { Dock = DockStyle.Fill, Margin = new Padding(4, 2, 4, 2) };
+            degerEtiketi = new LabelControl { Dock = DockStyle.Fill, AutoSizeMode = LabelAutoSizeMode.None, Text = "—" };
+            degerEtiketi.Appearance.Font = new Font("Segoe UI", 13f, FontStyle.Bold);
+            degerEtiketi.Appearance.TextOptions.VAlignment = VertAlignment.Top;
+
+            var baslikEtiketi = new LabelControl { Dock = DockStyle.Top, AutoSizeMode = LabelAutoSizeMode.None, Height = 20, Text = baslik };
+            baslikEtiketi.Appearance.Font = new Font("Segoe UI", 9f);
+            baslikEtiketi.Appearance.ForeColor = Color.Gray;
+
+            kutu.Controls.Add(degerEtiketi);
+            kutu.Controls.Add(baslikEtiketi);
+            return kutu;
         }
 
         // ================= Grafik sekmesi =================

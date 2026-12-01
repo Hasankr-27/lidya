@@ -46,6 +46,7 @@ namespace PortfolioSim.UI
         private static readonly CultureInfo Tr = CultureInfo.GetCultureInfo("tr-TR");
         private static readonly Color KarRengi = Color.SeaGreen;
         private static readonly Color ZararRengi = Color.Firebrick;
+        private static readonly Font KalinSatirYazisi = new("Segoe UI", 10f, FontStyle.Bold);
 
         // ---- Business katmanı nesneleri (ConsoleDemo ile aynı kurulum) ----
         // Kaynakların kurulumu Business katmanında (VeriKaynaklari): ABD → Finnhub, Döviz → TCMB, BIST → simülasyon.
@@ -95,6 +96,7 @@ namespace PortfolioSim.UI
             PortfoyOzeti Ozet,
             List<PozisyonSatiri> Pozisyonlar,
             List<EmirSatiri> Emirler,
+            List<IslemSatiri> Islemler,
             List<VarlikSatiri> Varliklar,
             int BekleyenEmirSayisi,
             string KaynakMetni,
@@ -125,6 +127,10 @@ namespace PortfolioSim.UI
             // Kâr yeşil, zarar kırmızı (grid hücrelerinde).
             gvPortfoy.RowCellStyle += (_, e) => KarZararRenklendir(gvPortfoy, e, "KarZarar", "KarZararYuzdesi", hamAlan: "KarZararSayi");
             gvVarliklar.RowCellStyle += (_, e) => KarZararRenklendir(gvVarliklar, e, "Degisim", "GuncelFiyat", hamAlan: "DegisimSayi");
+
+            // Yatırımlarım: yön Alış yeşil / Satış kırmızı; filtre değişince özet şeridi süzülen satırlara göre.
+            gvYatirimlar.RowCellStyle += (_, e) => YonRenklendir(e);
+            gvYatirimlar.ColumnFilterChanged += (_, _) => IslemOzetiniGoster();
 
             // Fiyatı yeni değişen satır ~1 sn açık yeşil/kırmızı yanıp normale döner.
             gvVarliklar.RowStyle += (_, e) => SatiriVurgula(gvVarliklar, e);
@@ -638,6 +644,8 @@ namespace PortfolioSim.UI
             DegisenFiyatlariIsaretle(veri.Varliklar);
             Bagla(gridPortfoy, gvPortfoy, veri.Pozisyonlar);
             Bagla(gridEmirler, gvEmirler, veri.Emirler);
+            Bagla(gridYatirimlar, gvYatirimlar, veri.Islemler);
+            IslemOzetiniGoster();
             Bagla(gridVarliklar, gvVarliklar, veri.Varliklar);
             if (!lueVarlik.IsPopupOpen)
                 lueVarlik.Properties.DataSource = veri.Varliklar;
@@ -663,10 +671,16 @@ namespace PortfolioSim.UI
                 .ToList();
 
             // Emirler (gerçekleşenlerin fiyatı ve tutarı işlem kaydından)
-            var islemler = oturum.Islemler.HesabinIslemleri(_hesapId).ToDictionary(i => i.EmirId);
+            var islemListesi = oturum.Islemler.HesabinIslemleri(_hesapId);   // en yeni önce
+            var islemler = islemListesi.ToDictionary(i => i.EmirId);
             var emirler = oturum.Emirler.HesabinEmirleri(_hesapId);
             var emirSatirlari = emirler
                 .Select(e => SatirDonusturucu.EmreCevir(e, islemler.GetValueOrDefault(e.Id), hesap.ParaBirimi))
+                .ToList();
+
+            // Yatırımlarım: gerçekleşmiş tüm alış ve satışlar
+            var islemSatirlari = islemListesi
+                .Select(i => SatirDonusturucu.IslemeCevir(i, hesap.ParaBirimi))
                 .ToList();
 
             // Varlıklar ve güncel fiyatları
@@ -686,7 +700,7 @@ namespace PortfolioSim.UI
 
             var (kaynakMetni, kaynakAyrintisi) = KaynakBilgisi(varliklar);
 
-            return new EkranVerisi(ozet, pozisyonSatirlari, emirSatirlari, varlikSatirlari,
+            return new EkranVerisi(ozet, pozisyonSatirlari, emirSatirlari, islemSatirlari, varlikSatirlari,
                 emirler.Count(e => e.Durum == EmirDurumu.Bekliyor), kaynakMetni, kaynakAyrintisi);
         }
 
@@ -738,6 +752,37 @@ namespace PortfolioSim.UI
             if (odak >= 0 && odak < satirlar.Count)
                 gorunum.FocusedRowHandle = odak;
             gorunum.TopRowIndex = ustSatir;
+        }
+
+        // ================= Yatırımlarım sekmesi =================
+
+        /// <summary>
+        /// Alt özet şeridini grid'de GÖRÜNEN satırlardan doldurur: filtre yoksa tüm işlemler,
+        /// filtre varsa (örn. sadece THYAO satışları) yalnızca süzülenler.
+        /// </summary>
+        private void IslemOzetiniGoster()
+        {
+            var gorunenler = Enumerable.Range(0, gvYatirimlar.DataRowCount)
+                .Select(i => gvYatirimlar.GetRow(gvYatirimlar.GetVisibleRowHandle(i)))
+                .OfType<IslemSatiri>();
+            var ozet = IslemOzeti.Topla(gorunenler);
+
+            lblToplamAlis.Text = SatirDonusturucu.Para(ozet.ToplamAlis, _hesapParaBirimi);
+            lblToplamSatis.Text = SatirDonusturucu.Para(ozet.ToplamSatis, _hesapParaBirimi);
+            lblToplamKomisyon.Text = SatirDonusturucu.Para(ozet.ToplamKomisyon, _hesapParaBirimi);
+            lblIslemSayisi.Text = gvYatirimlar.ActiveFilterEnabled && !string.IsNullOrEmpty(gvYatirimlar.ActiveFilterString)
+                ? $"{ozet.IslemSayisi} (filtreli)"
+                : ozet.IslemSayisi.ToString();
+        }
+
+        /// <summary>Yön kolonu: Alış yeşil, Satış kırmızı.</summary>
+        private void YonRenklendir(RowCellStyleEventArgs e)
+        {
+            if (e.Column.FieldName == "Yon" && gvYatirimlar.GetRow(e.RowHandle) is IslemSatiri satir)
+            {
+                e.Appearance.ForeColor = satir.YonDeger == EmirYonu.Al ? KarRengi : ZararRengi;
+                e.Appearance.Font = KalinSatirYazisi;
+            }
         }
 
         // ================= Grafik sekmesi =================
