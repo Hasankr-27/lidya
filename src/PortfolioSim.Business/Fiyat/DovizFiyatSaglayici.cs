@@ -9,7 +9,7 @@ namespace PortfolioSim.Business.Fiyat;
 /// Döviz çiftlerinin (USDTRY, EURTRY, GBPTRY, CHFTRY, JPYTRY) fiyatını verir.
 ///
 /// Nasıl çalışır:
-/// 1. Frankfurter'den TCMB'nin GÜNLÜK referans kuru alınır (günde bir kez, sonrası önbellek).
+/// 1. Günlük referans kur alınır (varsayılan TcmbKurServisi; FrankfurterKurServisi de takılabilir). Kur servisi önbellek tutar.
 /// 2. Bu kur, simüle piyasada o sembolün BAŞLANGIÇ fiyatı yapılır (yeni bir gün kuru gelince tekrar).
 /// 3. Gün içi hareket, mevcut simülasyonun rastgele yürüyüşüyle (SimuleFiyatSaglayici.AdimIlerle)
 ///    bu gerçek kurun etrafında üretilir.
@@ -19,15 +19,15 @@ namespace PortfolioSim.Business.Fiyat;
 /// </summary>
 public class DovizFiyatSaglayici : IFiyatSaglayici
 {
-    private readonly FrankfurterKurServisi _kurServisi;
+    private readonly GunlukKurServisiTemel _kurServisi;
     private readonly SimuleFiyatSaglayici _piyasa;
 
     // Her sembolün hangi günün kuruna sabitlendiği; yeni gün kuru gelince tekrar sabitlenir.
     private readonly Dictionary<string, DateOnly> _sabitlenenGun = new();
 
-    public string KaynakAdi => $"{FrankfurterKurServisi.KaynakAdi} + simüle gün içi hareket";
+    public string KaynakAdi => $"{_kurServisi.KaynakAdi} + simüle gün içi hareket";
 
-    public DovizFiyatSaglayici(FrankfurterKurServisi kurServisi, SimuleFiyatSaglayici piyasa)
+    public DovizFiyatSaglayici(GunlukKurServisiTemel kurServisi, SimuleFiyatSaglayici piyasa)
     {
         _kurServisi = kurServisi;
         _piyasa = piyasa;
@@ -40,7 +40,7 @@ public class DovizFiyatSaglayici : IFiyatSaglayici
 
         var kurlar = await _kurServisi.KurlariGetirAsync();   // günde bir ağ isteği, sonrası önbellek
         if (!kurlar.TlKarsiliklari.TryGetValue(birim, out var gunlukKur))
-            throw new KurBulunamadiException(birim, $"{FrankfurterKurServisi.KaynakAdi} bu para birimini sağlamıyor");
+            throw new KurBulunamadiException(birim, $"{_kurServisi.KaynakAdi} bu para birimini sağlamıyor");
 
         // Yeni bir günün kuru geldiyse simülasyonu o kurdan yeniden başlat.
         if (!_sabitlenenGun.TryGetValue(varlik.Sembol, out var gun) || gun != kurlar.KurTarihi)
