@@ -79,7 +79,8 @@ namespace PortfolioSim.UI
         private List<VarlikSatiri> _tumVarliklar = new();                        // grafik varlık seçicisinin kaynağı
         private HashSet<string> _portfoySembolleri = new(StringComparer.OrdinalIgnoreCase);   // açık pozisyonlar
         private Dictionary<string, PozisyonSatiri> _pozisyonSatirlari = new(StringComparer.OrdinalIgnoreCase);   // "Seçili varlık" kartı için
-        private List<GrafikSeviyesi> _seviyeler = new();                         // maliyet ve bekleyen emir çizgileri
+        private List<GrafikSeviyesi> _seviyeler = new();
+        private List<IslemSatiri> _islemSatirlari = new();                         // maliyet ve bekleyen emir çizgileri
         private decimal? _oncekiPortfoyDegeri;
         private decimal? _oncekiKarZarar;
         private int _portfoyYonu;    // +1 son değişim artış, -1 düşüş, 0 henüz değişmedi
@@ -810,6 +811,7 @@ namespace PortfolioSim.UI
             OzetiGoster(veri.Ozet, veri.BekleyenEmirSayisi);
             _portfoySembolleri = veri.Pozisyonlar.Select(p => p.Sembol).ToHashSet(StringComparer.OrdinalIgnoreCase);
             _pozisyonSatirlari = veri.Pozisyonlar.ToDictionary(p => p.Sembol, StringComparer.OrdinalIgnoreCase);
+            _islemSatirlari = veri.Islemler;   // grafikteki alış/satış işaretleri için
             _seviyeler = veri.Seviyeler;
             foreach (var kayit in veri.YeniFiyatKayitlari)
                 GrafigeKayitEkle(kayit);
@@ -1057,10 +1059,13 @@ namespace PortfolioSim.UI
                 var seviyeler = _seviyeler.Where(s => s.Sembol == varlik.Sembol).ToList();
                 var noktalar = otuzGun ? _grafik.GunlukFiyatlar(varlik.Sembol) : _grafik.Fiyatlar(varlik.Sembol);
                 string baslik = $"{varlik.Sembol} — {varlik.Ad}" + (otuzGun ? " (son 30 iş günü)" : "");
-                // Seviyeler de Y aralığına katılır ki maliyet/emir çizgisi ekranın dışında kalmasın.
+                var aralikBasi = otuzGun ? (noktalar.Count > 0 ? noktalar[0].Zaman : DateTime.Now) : DateTime.Now.AddHours(-24);
+                var isaretler = GorunenIslemler(varlik.Sembol, noktalar, aralikBasi);
+                // Seviyeler ve işlem işaretleri de Y aralığına katılır ki ekranın dışında kalmasınlar.
                 SeriyiDoldur(chartFiyat, noktalar, baslik,
                     $"Fiyat ({varlik.ParaBirimi})", varlik.TurDeger == VarlikTuru.Doviz ? "N4" : "N2",
-                    seviyeler.Select(s => s.Fiyat), gunluk: otuzGun);
+                    seviyeler.Select(s => s.Fiyat).Concat(isaretler.Select(i => i.FiyatSayi)), gunluk: otuzGun);
+                IslemIsaretleriniCiz(isaretler);
                 SeviyeleriCiz(chartFiyat, seviyeler, varlik.GuncelFiyatSayi);
                 SonFiyatiYaz(noktalar, varlik);
                 KaynakYaz(noktalar);
@@ -1070,6 +1075,7 @@ namespace PortfolioSim.UI
                 SeriyiDoldur(chartFiyat, Array.Empty<GrafikNoktasi>(),
                     chkSadecePortfoy.Checked ? "Portföyünüzde açık pozisyon yok" : "Varlık seçin", "Fiyat", "N2");
                 SeviyeleriCiz(chartFiyat, Array.Empty<GrafikSeviyesi>(), 0);
+                IslemIsaretleriniCiz([]);
                 ttlSonFiyat.Text = "";
                 ttlKaynak.Text = "";
             }
@@ -1093,6 +1099,44 @@ namespace PortfolioSim.UI
 
             ttlSonFiyat.Text = (yon > 0 ? "▲ " : yon < 0 ? "▼ " : "") + fiyat;
             ttlSonFiyat.TextColor = yon > 0 ? Tema.Kar : yon < 0 ? Tema.Zarar : Tema.Metin;
+        }
+
+        /// <summary>
+        /// Seçili varlığın, grafiğin zaman aralığına düşen gerçekleşmiş işlemleri. Aralık: seçili görünümün başı
+        /// (24 saat önce / 30 günlük verinin ilk günü), veri daha eskiden başlıyorsa ilk nokta. Aralık dışındaki işlem
+        /// çizilmez; yoksa eksen o işleme kadar uzar ve fiyat çizgisi sıkışırdı.
+        /// </summary>
+        private List<IslemSatiri> GorunenIslemler(string sembol, IReadOnlyList<GrafikNoktasi> noktalar, DateTime aralikBasi)
+        {
+            if (noktalar.Count == 0)
+                return [];
+            var bas = noktalar[0].Zaman < aralikBasi ? noktalar[0].Zaman : aralikBasi;
+            return _islemSatirlari
+                .Where(i => i.Sembol == sembol && i.Zaman.ToLocalTime() >= bas)
+                .ToList();
+        }
+
+        /// <summary>
+        /// İşlemleri fiyat grafiğine işaret olarak koyar: alış yeşil ▲, satış kırmızı ▼ (işlem zamanı ve fiyatı).
+        /// Üzerine gelince ipucu: "01.12.2026 17:48 — Alış, 15 adet @ 50,8380 TRY". İşlem yoksa işaret çizilmez.
+        /// </summary>
+        private void IslemIsaretleriniCiz(IReadOnlyList<IslemSatiri> islemler)
+        {
+            foreach (var (seri, yon) in new[] { (serAlislar, EmirYonu.Al), (serSatislar, EmirYonu.Sat) })
+            {
+                seri.Points.BeginUpdate();
+                seri.Points.Clear();
+                foreach (var islem in islemler.Where(i => i.YonDeger == yon))
+                {
+                    var zaman = islem.Zaman.ToLocalTime();
+                    seri.Points.Add(new SeriesPoint(zaman, (double)islem.FiyatSayi)
+                    {
+                        ToolTipHint = $"{zaman:dd.MM.yyyy HH:mm} — {islem.Yon}, " +
+                                      $"{islem.AdetSayi.ToString("0.####", Tr)} adet @ {islem.Fiyat}",
+                    });
+                }
+                seri.Points.EndUpdate();
+            }
         }
 
         /// <summary>
@@ -1136,6 +1180,10 @@ namespace PortfolioSim.UI
                 diyagram.AxisX.Title.Text = "Zaman";
                 diyagram.AxisX.Title.Visibility = DefaultBoolean.True;
                 diyagram.AxisX.DateTimeScaleOptions.AggregateFunction = AggregateFunction.None;
+                // Etiketler sığmazsa döndürülmez (dikey etiketler grafiği daraltır), aradakiler gizlenir.
+                diyagram.AxisX.Label.ResolveOverlappingOptions.AllowRotate = false;
+                diyagram.AxisX.Label.ResolveOverlappingOptions.AllowStagger = false;
+                diyagram.AxisX.Label.ResolveOverlappingOptions.AllowHide = true;
                 if (gunluk)
                 {
                     diyagram.AxisX.DateTimeScaleOptions.MeasureUnit = DateTimeMeasureUnit.Hour;

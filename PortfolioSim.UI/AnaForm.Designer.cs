@@ -92,6 +92,8 @@ namespace PortfolioSim.UI
         private ChartControl chartPortfoy = null!;
         private ChartTitle ttlSonFiyat = null!;
         private ChartTitle ttlKaynak = null!;
+        private Series serAlislar = null!;
+        private Series serSatislar = null!;
         private RadioGroup rgGrafikAraligi = null!;
         private LabelControl lblGrafikBilgi = null!;
 
@@ -546,6 +548,14 @@ namespace PortfolioSim.UI
             };
             chartFiyat.Titles.Add(ttlSonFiyat);
 
+            // Gerçekleşmiş işlemler: alış yeşil ▲, satış kırmızı ▼; üzerine gelince ipucu (SeriesPoint.ToolTipHint).
+            serAlislar = IslemSerisiOlustur("Alışlar", MarkerKind.Triangle, Tema.Kar);
+            serSatislar = IslemSerisiOlustur("Satışlar", MarkerKind.InvertedTriangle, Tema.Zarar);
+            chartFiyat.Series.AddRange(new[] { serAlislar, serSatislar });
+            chartFiyat.Series[0].ToolTipEnabled = DefaultBoolean.False;   // ipucu yalnızca işaretlerde
+            chartFiyat.CrosshairEnabled = DefaultBoolean.False;
+            chartFiyat.ToolTipEnabled = DefaultBoolean.True;
+
             // Fiyat grafiğinin altında verinin kaynağı ("Kaynak: TCMB (günlük), TCMB + simüle gün içi hareket").
             ttlKaynak = new ChartTitle
             {
@@ -561,6 +571,27 @@ namespace PortfolioSim.UI
 
             tabGrafik.Controls.Add(bolme);
             tabGrafik.Controls.Add(ust);
+        }
+
+        /// <summary>Yalnızca işaretlerden oluşan (çizgisiz) bir işlem serisi; ipucu metni her noktanın ToolTipHint'idir.</summary>
+        private static Series IslemSerisiOlustur(string ad, MarkerKind isaret, Color renk)
+        {
+            var seri = new Series(ad, ViewType.Point)
+            {
+                ArgumentScaleType = ScaleType.DateTime,
+                ValueScaleType = ScaleType.Numerical,
+                ToolTipEnabled = DefaultBoolean.True,
+                ToolTipPointPattern = "{HINT}",
+                ShowInLegend = false,
+            };
+            if (seri.View is PointSeriesView nokta)
+            {
+                nokta.Color = renk;
+                nokta.PointMarkerOptions.Kind = isaret;
+                nokta.PointMarkerOptions.Size = 14;
+                nokta.PointMarkerOptions.BorderColor = Tema.Zemin;   // koyu kenar: çizginin üstünde de seçilsin
+            }
+            return seri;
         }
 
         /// <summary>Tek seri içeren, zaman eksenli bir çizgi grafik (DevExpress ChartControl).</summary>
