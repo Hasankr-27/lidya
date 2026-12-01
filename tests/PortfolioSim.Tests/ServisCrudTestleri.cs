@@ -22,18 +22,20 @@ public class ServisCrudTestleri
             servis.ParaYatir(hesapId, 5_000m);
             servis.ParaCek(hesapId, 1_000m);
             servis.AdDegistir(hesapId, "Birikim Hesabı");
+            servis.Olustur("Yedek");   // son kalan simülasyon silinemez; silme için ikinci bir hesap gerekir
         }
 
         using (var baglam = vt.YeniBaglam())   // "uygulamayı yeniden açtık"
         {
             var servis = new TestServisleri(baglam).Hesaplar;
-            var hesap = Assert.Single(servis.Listele());
+            Assert.Equal(2, servis.Listele().Count);
+            var hesap = servis.Getir(hesapId);
             Assert.Equal("Birikim Hesabı", hesap.Ad);
             Assert.Equal(4_000m, hesap.Bakiye);
             Assert.Equal(ParaBirimi.TRY, hesap.ParaBirimi);
 
             servis.Sil(hesapId);
-            Assert.Empty(servis.Listele());
+            Assert.Equal("Yedek", Assert.Single(servis.Listele()).Ad);
             Assert.Throws<KayitBulunamadiException>(() => servis.Getir(hesapId));
         }
     }
@@ -51,20 +53,6 @@ public class ServisCrudTestleri
 
         using var yeniBaglam = vt.YeniBaglam();
         Assert.Equal(100m, new TestServisleri(yeniBaglam).Hesaplar.Getir(hesap.Id).Bakiye);
-    }
-
-    [Fact]
-    public void Hesap_EmirGecmisiVarsaSilinemez()
-    {
-        using var vt = new BellekVeriTabani();
-        using var baglam = vt.YeniBaglam();
-        var s = new TestServisleri(baglam);
-        var thyao = s.Varliklar.Ekle(Ornek.Thyao());
-        var hesap = s.Hesaplar.Olustur("Ali");
-        s.Hesaplar.ParaYatir(hesap.Id, 1_000m);
-        s.Emirler.EmirVer(new LimitEmri(hesap, thyao, EmirYonu.Al, 1, 100m));
-
-        Assert.Throws<IslemReddedildiException>(() => s.Hesaplar.Sil(hesap.Id));
     }
 
     [Fact]

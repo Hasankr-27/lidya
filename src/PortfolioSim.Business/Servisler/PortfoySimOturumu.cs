@@ -28,10 +28,11 @@ public sealed class PortfoySimOturumu : IDisposable
 
         var kayitBirimi = new KayitBirimi(_baglam);
         var emirDeposu = new EmirDeposu(_baglam);
-        Hesaplar = new HesapServisi(new HesapDeposu(_baglam), emirDeposu, kayitBirimi);
+        var islemDeposu = new IslemDeposu(_baglam);
+        Hesaplar = new HesapServisi(new HesapDeposu(_baglam), emirDeposu, islemDeposu, kayitBirimi);
         Varliklar = new VarlikServisi(new VarlikDeposu(_baglam), kayitBirimi);
-        Emirler = new EmirServisi(emirDeposu, new IslemDeposu(_baglam), kayitBirimi, motor);
-        Islemler = new IslemServisi(new IslemDeposu(_baglam), kayitBirimi);
+        Emirler = new EmirServisi(emirDeposu, islemDeposu, kayitBirimi, motor);
+        Islemler = new IslemServisi(islemDeposu, kayitBirimi);
         FiyatGecmisi = new FiyatGecmisiServisi(new FiyatGecmisiDeposu(_baglam));
     }
 
