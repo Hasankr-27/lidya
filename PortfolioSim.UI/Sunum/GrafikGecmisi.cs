@@ -126,6 +126,21 @@ public sealed class GrafikGecmisi
         return liste;
     }
 
+    /// <summary>
+    /// "Alımdan beri" görünümü: <paramref name="baslangic"/>'tan bugüne. Ayrıntılı (dakikalık + canlı) verinin başladığı
+    /// ana kadar günlük kapanışlar, sonrası ayrıntılı veri; eskiden yeniye.
+    /// </summary>
+    public IReadOnlyList<GrafikNoktasi> AraliktakiFiyatlar(string sembol, DateTime baslangic)
+    {
+        var ayrintili = Fiyatlar(sembol).Where(n => n.Zaman >= baslangic).ToList();
+        var ayrintiliBasi = ayrintili.Count > 0 ? ayrintili[0].Zaman : DateTime.MaxValue;
+
+        var gunluk = _gunluk.TryGetValue(sembol, out var liste)
+            ? liste.Values.Where(n => n.Zaman >= baslangic.Date && n.Zaman < ayrintiliBasi)
+            : [];
+        return gunluk.Concat(ayrintili).ToList();
+    }
+
     /// <summary>Bugünden önceki son günlük kapanış (günlük değişimi hesaplamak için); bilinmiyorsa null.</summary>
     public decimal? OncekiKapanis(string sembol, DateTime bugun)
     {

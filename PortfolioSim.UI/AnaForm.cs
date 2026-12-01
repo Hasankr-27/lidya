@@ -40,6 +40,7 @@ namespace PortfolioSim.UI
         // Fiyat grafiğinin zaman aralığı.
         private const string GrafikAraligi24Saat = "24saat";
         private const string GrafikAraligi30Gun = "30gun";
+        private const string GrafikAraligiAlimdanBeri = "alimdanberi";
 
         /// <summary>Form kapanırken arka plandaki geçmiş doldurmayı durdurur.</summary>
         private readonly CancellationTokenSource _kapanis = new();
@@ -1052,19 +1053,53 @@ namespace PortfolioSim.UI
             if (tabAna.SelectedTabPage != tabGrafik)
                 return;   // görünmeyen grafiği boşuna çizmeyelim; sekmeye geçilince çizilir
 
-            bool otuzGun = rgGrafikAraligi.EditValue as string == GrafikAraligi30Gun;
+            string aralik = rgGrafikAraligi.EditValue as string ?? GrafikAraligi24Saat;
+            var seciliVarlik = lueGrafikVarlik.GetSelectedDataRow() as VarlikSatiri;
 
-            if (lueGrafikVarlik.GetSelectedDataRow() is VarlikSatiri varlik)
+            // "Alımdan beri": seçili varlıkta alış yoksa seçenek pasif; seçiliyse 30 güne düşer.
+            DateTime? ilkAlim = seciliVarlik is null ? null : IlkAlimZamani(seciliVarlik.Sembol);
+            rgGrafikAraligi.Properties.Items[2].Enabled = ilkAlim is not null;
+            if (aralik == GrafikAraligiAlimdanBeri && ilkAlim is null)
+            {
+                rgGrafikAraligi.EditValue = GrafikAraligi30Gun;   // SelectedIndexChanged grafiği yeniden çizer
+                return;
+            }
+
+            if (seciliVarlik is { } varlik)
             {
                 var seviyeler = _seviyeler.Where(s => s.Sembol == varlik.Sembol).ToList();
-                var noktalar = otuzGun ? _grafik.GunlukFiyatlar(varlik.Sembol) : _grafik.Fiyatlar(varlik.Sembol);
-                string baslik = $"{varlik.Sembol} — {varlik.Ad}" + (otuzGun ? " (son 30 iş günü)" : "");
-                var aralikBasi = otuzGun ? (noktalar.Count > 0 ? noktalar[0].Zaman : DateTime.Now) : DateTime.Now.AddHours(-24);
+                IReadOnlyList<GrafikNoktasi> noktalar;
+                DateTime aralikBasi;
+                string baslik = $"{varlik.Sembol} — {varlik.Ad}";
+                bool gunlukEksen;
+                switch (aralik)
+                {
+                    case GrafikAraligi30Gun:
+                        noktalar = _grafik.GunlukFiyatlar(varlik.Sembol);
+                        aralikBasi = noktalar.Count > 0 ? noktalar[0].Zaman : DateTime.Now;
+                        baslik += " (son 30 iş günü)";
+                        gunlukEksen = true;
+                        break;
+                    case GrafikAraligiAlimdanBeri:
+                        aralikBasi = ilkAlim!.Value;
+                        noktalar = _grafik.AraliktakiFiyatlar(varlik.Sembol, aralikBasi);
+                        baslik += $" · Alımdan beri ({aralikBasi:dd.MM.yyyy}'dan itibaren)";
+                        gunlukEksen = DateTime.Now - aralikBasi > TimeSpan.FromDays(2);   // birkaç saatse saat:dakika
+                        break;
+                    default:
+                        noktalar = _grafik.Fiyatlar(varlik.Sembol);
+                        aralikBasi = DateTime.Now.AddHours(-24);
+                        gunlukEksen = false;
+                        break;
+                }
+
                 var isaretler = GorunenIslemler(varlik.Sembol, noktalar, aralikBasi);
                 // Seviyeler ve işlem işaretleri de Y aralığına katılır ki ekranın dışında kalmasınlar.
+                // Nokta işaretleri yalnızca saf günlük veride (30 gün): sık dakikalık veride kalabalık olurdu.
                 SeriyiDoldur(chartFiyat, noktalar, baslik,
                     $"Fiyat ({varlik.ParaBirimi})", varlik.TurDeger == VarlikTuru.Doviz ? "N4" : "N2",
-                    seviyeler.Select(s => s.Fiyat).Concat(isaretler.Select(i => i.FiyatSayi)), gunluk: otuzGun);
+                    seviyeler.Select(s => s.Fiyat).Concat(isaretler.Select(i => i.FiyatSayi)),
+                    gunluk: gunlukEksen, noktaIsaretli: aralik == GrafikAraligi30Gun);
                 IslemIsaretleriniCiz(isaretler);
                 SeviyeleriCiz(chartFiyat, seviyeler, varlik.GuncelFiyatSayi);
                 SonFiyatiYaz(noktalar, varlik);
@@ -1099,6 +1134,13 @@ namespace PortfolioSim.UI
 
             ttlSonFiyat.Text = (yon > 0 ? "▲ " : yon < 0 ? "▼ " : "") + fiyat;
             ttlSonFiyat.TextColor = yon > 0 ? Tema.Kar : yon < 0 ? Tema.Zarar : Tema.Metin;
+        }
+
+        /// <summary>Varlıktaki ilk alışın zamanı (yerel saat); hiç alış yoksa null ("Alımdan beri" seçeneği pasif olur).</summary>
+        private DateTime? IlkAlimZamani(string sembol)
+        {
+            var alislar = _islemSatirlari.Where(i => i.Sembol == sembol && i.YonDeger == EmirYonu.Al).ToList();
+            return alislar.Count == 0 ? null : alislar.Min(i => i.Zaman).ToLocalTime();
         }
 
         /// <summary>
@@ -1162,11 +1204,12 @@ namespace PortfolioSim.UI
         /// </summary>
         /// <param name="gunluk">true: 30 günlük görünüm (eksen gün.ay, noktalar işaretli); false: 24 saat (saat:dakika).</param>
         private static void SeriyiDoldur(ChartControl grafik, IReadOnlyList<GrafikNoktasi> noktalar,
-            string baslik, string yEkseni, string sayiBicimi, IEnumerable<decimal>? ekDegerler = null, bool gunluk = false)
+            string baslik, string yEkseni, string sayiBicimi, IEnumerable<decimal>? ekDegerler = null, bool gunluk = false,
+            bool? noktaIsaretli = null)
         {
             var seri = grafik.Series[0];
-            if (seri.View is LineSeriesView cizgi)
-                cizgi.MarkerVisibility = gunluk ? DefaultBoolean.True : DefaultBoolean.False;   // günlük kapanışlar nokta nokta görünsün
+            if (seri.View is LineSeriesView cizgi)   // günlük kapanışlar nokta nokta görünsün
+                cizgi.MarkerVisibility = (noktaIsaretli ?? gunluk) ? DefaultBoolean.True : DefaultBoolean.False;
             seri.Points.BeginUpdate();
             seri.Points.Clear();
             foreach (var nokta in noktalar)

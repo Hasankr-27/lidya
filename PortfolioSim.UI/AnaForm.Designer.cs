@@ -518,17 +518,19 @@ namespace PortfolioSim.UI
             chkSadecePortfoy.Properties.Caption = "Sadece portföyümdekiler";
 
             // Fiyat grafiğinin zaman aralığı: son 24 saat (dakikalık + canlı) veya son 30 iş günü (günlük kapanış).
-            rgGrafikAraligi = new RadioGroup { Location = new Point(530, 8), Size = new Size(180, 28) };
-            rgGrafikAraligi.Properties.Columns = 2;
+            rgGrafikAraligi = new RadioGroup { Location = new Point(530, 8), Size = new Size(310, 28) };
+            rgGrafikAraligi.Properties.Columns = 3;
             rgGrafikAraligi.Properties.Items.Add(new RadioGroupItem(GrafikAraligi24Saat, "24 saat"));
             rgGrafikAraligi.Properties.Items.Add(new RadioGroupItem(GrafikAraligi30Gun, "30 gün"));
+            // Seçili varlıkta hiç alış yoksa pasif olur (bkz. GrafikleriCiz).
+            rgGrafikAraligi.Properties.Items.Add(new RadioGroupItem(GrafikAraligiAlimdanBeri, "Alımdan beri"));
             rgGrafikAraligi.SelectedIndex = 0;
 
             // Geçmiş doldurmanın durumu ("Fiyat geçmişi tamamlanıyor...", sonra özet); ayrıntılı günlük tooltip'te.
             lblGrafikBilgi = new LabelControl
             {
                 Text = "",
-                Location = new Point(722, 14),
+                Location = new Point(852, 14),
             };
             lblGrafikBilgi.Appearance.ForeColor = Tema.IkincilMetin;
             ust.Controls.AddRange(new Control[] { lblSecim, lueGrafikVarlik, chkSadecePortfoy, rgGrafikAraligi, lblGrafikBilgi });
