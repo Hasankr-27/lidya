@@ -87,6 +87,7 @@ namespace PortfolioSim.UI
         private CheckEdit chkSadecePortfoy = null!;
         private ChartControl chartFiyat = null!;
         private ChartControl chartPortfoy = null!;
+        private ChartTitle ttlSonFiyat = null!;
 
         private System.Windows.Forms.Timer tmrAkis = null!;
         private System.Windows.Forms.Timer tmrVurgu = null!;
@@ -489,6 +490,16 @@ namespace PortfolioSim.UI
             var bolme = new SplitContainerControl { Dock = DockStyle.Fill, Horizontal = false, SplitterPosition = 300 };
             chartFiyat = CizgiGrafigiOlustur("Fiyat", Tema.Vurgu);
             chartPortfoy = CizgiGrafigiOlustur("Portföy toplam değeri", Tema.Kar);
+
+            // Fiyat grafiğinin sağ üstünde son değer: büyük punto, yönüne göre ▲ yeşil / ▼ kırmızı.
+            ttlSonFiyat = new ChartTitle
+            {
+                Text = "",
+                Alignment = StringAlignment.Far,
+                Dock = ChartTitleDockStyle.Top,
+                Font = new Font("Segoe UI", 18f, FontStyle.Bold),
+            };
+            chartFiyat.Titles.Add(ttlSonFiyat);
             bolme.Panel1.Controls.Add(chartFiyat);
             bolme.Panel2.Controls.Add(chartPortfoy);
 

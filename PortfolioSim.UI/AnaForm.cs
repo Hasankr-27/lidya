@@ -941,24 +941,49 @@ namespace PortfolioSim.UI
             if (lueGrafikVarlik.GetSelectedDataRow() is VarlikSatiri varlik)
             {
                 var seviyeler = _seviyeler.Where(s => s.Sembol == varlik.Sembol).ToList();
-                SeriyiDoldur(chartFiyat, _grafik.Fiyatlar(varlik.Sembol), $"{varlik.Sembol} — {varlik.Ad}",
-                    $"Fiyat ({varlik.ParaBirimi})", varlik.TurDeger == VarlikTuru.Doviz ? "N4" : "N2");
+                var noktalar = _grafik.Fiyatlar(varlik.Sembol);
+                // Seviyeler de Y aralığına katılır ki maliyet/emir çizgisi ekranın dışında kalmasın.
+                SeriyiDoldur(chartFiyat, noktalar, $"{varlik.Sembol} — {varlik.Ad}",
+                    $"Fiyat ({varlik.ParaBirimi})", varlik.TurDeger == VarlikTuru.Doviz ? "N4" : "N2",
+                    seviyeler.Select(s => s.Fiyat));
                 SeviyeleriCiz(chartFiyat, seviyeler, varlik.GuncelFiyatSayi);
+                SonFiyatiYaz(noktalar, varlik);
             }
             else
             {
                 SeriyiDoldur(chartFiyat, Array.Empty<GrafikNoktasi>(),
                     chkSadecePortfoy.Checked ? "Portföyünüzde açık pozisyon yok" : "Varlık seçin", "Fiyat", "N2");
                 SeviyeleriCiz(chartFiyat, Array.Empty<GrafikSeviyesi>(), 0);
+                ttlSonFiyat.Text = "";
             }
 
             SeriyiDoldur(chartPortfoy, _grafik.Portfoy(), "Portföy toplam değeri",
                 $"Değer ({_hesapParaBirimi})", "N2");
         }
 
-        /// <summary>Grafiğin tek serisini noktalarla doldurur; eksenleri etiketler (X zaman, Y fiyat/değer).</summary>
+        /// <summary>Sağ üstteki son fiyat: son iki noktaya göre ▲ yeşil, ▼ kırmızı, değişmediyse nötr.</summary>
+        private void SonFiyatiYaz(IReadOnlyList<GrafikNoktasi> noktalar, VarlikSatiri varlik)
+        {
+            if (noktalar.Count == 0)
+            {
+                ttlSonFiyat.Text = "";
+                return;
+            }
+
+            decimal son = noktalar[^1].Deger;
+            int yon = noktalar.Count > 1 ? Math.Sign(son - noktalar[^2].Deger) : 0;
+            string fiyat = $"{son.ToString(varlik.TurDeger == VarlikTuru.Doviz ? "N4" : "N2", Tr)} {varlik.ParaBirimi}";
+
+            ttlSonFiyat.Text = (yon > 0 ? "▲ " : yon < 0 ? "▼ " : "") + fiyat;
+            ttlSonFiyat.TextColor = yon > 0 ? Tema.Kar : yon < 0 ? Tema.Zarar : Tema.Metin;
+        }
+
+        /// <summary>
+        /// Grafiğin tek serisini noktalarla doldurur; eksenleri etiketler (X saat:dakika, Y fiyat/değer).
+        /// Y aralığı veriye (ve varsa <paramref name="ekDegerler"/> seviyelerine) göre ayarlanır, kenarda pay bırakılır.
+        /// </summary>
         private static void SeriyiDoldur(ChartControl grafik, IReadOnlyList<GrafikNoktasi> noktalar,
-            string baslik, string yEkseni, string sayiBicimi)
+            string baslik, string yEkseni, string sayiBicimi, IEnumerable<decimal>? ekDegerler = null)
         {
             var seri = grafik.Series[0];
             seri.Points.BeginUpdate();
@@ -975,13 +1000,39 @@ namespace PortfolioSim.UI
                 diyagram.AxisX.Title.Visibility = DefaultBoolean.True;
                 diyagram.AxisX.DateTimeScaleOptions.MeasureUnit = DateTimeMeasureUnit.Second;
                 diyagram.AxisX.DateTimeScaleOptions.AggregateFunction = AggregateFunction.None;
-                diyagram.AxisX.Label.TextPattern = "{A:HH:mm:ss}";
+                diyagram.AxisX.DateTimeScaleOptions.GridAlignment = DateTimeGridAlignment.Minute;   // etiketler dakikaya oturur
+                diyagram.AxisX.Label.TextPattern = "{A:HH:mm}";                                      // saniye gösterilmez
 
                 diyagram.AxisY.Title.Text = yEkseni;
                 diyagram.AxisY.Title.Visibility = DefaultBoolean.True;
                 diyagram.AxisY.WholeRange.AlwaysShowZeroLevel = false;   // küçük hareketler görünsün
                 diyagram.AxisY.Label.TextPattern = "{V:" + sayiBicimi + "}";
+                YAraliginiAyarla(diyagram.AxisY, noktalar.Select(n => n.Deger).Concat(ekDegerler ?? []));
             }
+        }
+
+        /// <summary>
+        /// Y eksenini verinin en küçük ve en büyük değerine göre ayarlar, üstte ve altta aralığın %15'i kadar pay
+        /// bırakır. Tüm değerler aynıysa (tek nokta, hareketsiz fiyat) değerin binde 2'si kadar pay verilir;
+        /// böylece çizgi ne kenara yapışır ne de kocaman bir aralıkta düz görünür.
+        /// </summary>
+        private static void YAraliginiAyarla(AxisY eksen, IEnumerable<decimal> degerler)
+        {
+            var liste = degerler.ToList();
+            if (liste.Count == 0)
+            {
+                eksen.WholeRange.Auto = true;
+                eksen.VisualRange.Auto = true;
+                return;
+            }
+
+            double enKucuk = (double)liste.Min();
+            double enBuyuk = (double)liste.Max();
+            double aralik = enBuyuk - enKucuk;
+            double pay = aralik > 0 ? aralik * 0.15 : Math.Max(Math.Abs(enBuyuk) * 0.002, 0.0001);
+
+            eksen.WholeRange.SetMinMaxValues(enKucuk - pay, enBuyuk + pay);
+            eksen.VisualRange.SetMinMaxValues(enKucuk - pay, enBuyuk + pay);
         }
 
         /// <summary>
@@ -1023,7 +1074,7 @@ namespace PortfolioSim.UI
                         (double)Math.Min(guncelFiyat, seviye.Fiyat),
                         (double)Math.Max(guncelFiyat, seviye.Fiyat))
                     {
-                        Color = Color.FromArgb(40, kardaMi ? Tema.Kar : Tema.Zarar),   // hafif: %16 opaklık
+                        Color = Color.FromArgb(32, kardaMi ? Tema.Kar : Tema.Zarar),   // hafif: ~%12 opaklık
                         ShowInLegend = false,
                         ShowAxisLabel = false,
                     };
