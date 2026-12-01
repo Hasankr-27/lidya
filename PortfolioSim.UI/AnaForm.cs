@@ -29,7 +29,8 @@ namespace PortfolioSim.UI
         private const string EmirTuruStop = "Stop";
 
         private const string DemoHesapAdi = "Demo Hesap";
-        private const decimal DemoBaslangicBakiyesi = 100_000m;
+        /// <summary>Yeni hesap açılırken diyalogda önerilen başlangıç bakiyesi (kullanıcı değiştirebilir).</summary>
+        private const decimal OnerilenBaslangicBakiyesi = 100_000m;
 
         private static readonly CultureInfo Tr = CultureInfo.GetCultureInfo("tr-TR");
         private static readonly Color KarRengi = Color.SeaGreen;
@@ -49,6 +50,7 @@ namespace PortfolioSim.UI
         /// <summary>Veritabanı oturumu; form açılınca kurulur, kapanınca bırakılır.</summary>
         private PortfoySimOturumu? _oturum;
         private int _hesapId;
+        private ParaBirimi _hesapParaBirimi = ParaBirimi.TRY;
 
         /// <summary>
         /// Veritabanı bağlamı (DbContext) aynı anda iki iş tarafından kullanılamaz. Açılış, fiyat akışı turu ve
@@ -95,6 +97,8 @@ namespace PortfolioSim.UI
 
             btnEmirVer.Click += async (_, _) => await EmirVerAsync();
             btnAkis.Click += (_, _) => AkisiAcKapat();
+            btnParaYatir.Click += async (_, _) => await ParaIslemiAsync(yatir: true);
+            btnParaCek.Click += async (_, _) => await ParaIslemiAsync(yatir: false);
             tmrAkis.Tick += async (_, _) => await AkisTuruAsync();
             FormClosing += (_, _) => tmrAkis.Stop();
 
@@ -130,16 +134,24 @@ namespace PortfolioSim.UI
                         uyari = $"Gerçek kur alınamadı, döviz fiyatları simülasyondan gelecek. ({ex.Message})";
                     }
 
-                    var h = _oturum.Hesaplar.Listele().FirstOrDefault();
-                    if (h is null)
-                    {
-                        h = _oturum.Hesaplar.Olustur(DemoHesapAdi);   // varsayılan para birimi TRY
-                        _oturum.Hesaplar.ParaYatir(h.Id, DemoBaslangicBakiyesi);
-                    }
-                    return (h, uyari);
+                    return (_oturum.Hesaplar.Listele().FirstOrDefault(), uyari);
                 });
 
+                // Hesap yoksa yeni hesap aç: başlangıç bakiyesi kullanıcıya sorulur (diyalog UI thread'inde).
+                if (hesap is null)
+                {
+                    decimal baslangic = BaslangicBakiyesiSor();
+                    var oturum = _oturum!;
+                    hesap = await Task.Run(() =>
+                    {
+                        var h = oturum.Hesaplar.Olustur(DemoHesapAdi);   // varsayılan para birimi TRY
+                        oturum.Hesaplar.ParaYatir(h.Id, baslangic);
+                        return oturum.Hesaplar.Getir(h.Id);
+                    });
+                }
+
                 _hesapId = hesap.Id;
+                _hesapParaBirimi = hesap.ParaBirimi;
                 Text = $"PortfolioSim — Portföy ve Emir Simülatörü  [{hesap.Ad}, {hesap.ParaBirimi}]";
 
                 await TumunuYenileAsync();
@@ -154,6 +166,76 @@ namespace PortfolioSim.UI
             finally
             {
                 _kilit.Release();
+            }
+        }
+
+        /// <summary>
+        /// İlk açılışta yeni hesabın başlangıç bakiyesini sorar. Kullanıcı vazgeçerse önerilen tutarla açılır
+        /// (hesapsız çalışmak anlamsız; bakiye sonradan "Para yatır/çek" ile değiştirilebilir).
+        /// </summary>
+        private decimal BaslangicBakiyesiSor()
+        {
+            using var diyalog = new TutarDiyalogu(
+                "Yeni hesap",
+                "Hoş geldiniz! Sanal hesabınız açılacak. Başlangıç bakiyesini TRY olarak girin (gerçek para değildir).",
+                "Başlangıç bakiyesi",
+                onerilen: OnerilenBaslangicBakiyesi,
+                onayMetni: "Hesabı aç");
+
+            return diyalog.ShowDialog(this) == DialogResult.OK ? diyalog.Tutar : OnerilenBaslangicBakiyesi;
+        }
+
+        // ================= Para yatırma / çekme =================
+
+        /// <summary>
+        /// Tutar diyaloğunu açar, geçerli tutarı Business katmanına iletir (HesapServisi.ParaYatir/ParaCek →
+        /// Hesap.ParaYatir/ParaCek, veritabanına yazılır) ve ekranı tazeler. Biçim hataları diyalogda,
+        /// iş kuralı hataları (örn. bakiye yetersiz) hata etiketinde gösterilir.
+        /// </summary>
+        private async Task ParaIslemiAsync(bool yatir)
+        {
+            if (_oturum is null)
+                return;
+
+            string islem = yatir ? "Para yatır" : "Para çek";
+            decimal tutar;
+            using (var diyalog = new TutarDiyalogu(
+                       islem,
+                       yatir
+                           ? $"Hesabınıza yatırılacak tutarı {_hesapParaBirimi} olarak girin."
+                           : $"Hesabınızdan çekilecek tutarı {_hesapParaBirimi} olarak girin. Mevcut nakit: {lblNakit.Text}",
+                       yatir ? "Yatırılacak tutar" : "Çekilecek tutar",
+                       onayMetni: yatir ? "Yatır" : "Çek"))
+            {
+                if (diyalog.ShowDialog(this) != DialogResult.OK)
+                    return;
+                tutar = diyalog.Tutar;
+            }
+
+            KontrolleriEtkinlestir(false);
+            await _kilit.WaitAsync();
+            try
+            {
+                var oturum = _oturum;
+                await Task.Run(() =>
+                {
+                    if (yatir)
+                        oturum.Hesaplar.ParaYatir(_hesapId, tutar);
+                    else
+                        oturum.Hesaplar.ParaCek(_hesapId, tutar);
+                });
+
+                await TumunuYenileAsync();
+                BasariYaz($"{SatirDonusturucu.Para(tutar, _hesapParaBirimi)} {(yatir ? "yatırıldı" : "çekildi")}.");
+            }
+            catch (Exception ex)
+            {
+                HataYaz(KullaniciMesaji(ex));
+            }
+            finally
+            {
+                _kilit.Release();
+                KontrolleriEtkinlestir(true);
             }
         }
 
@@ -277,7 +359,7 @@ namespace PortfolioSim.UI
             var yon = rgYon.EditValue is EmirYonu y ? y : EmirYonu.Al;
             string tur = SeciliEmirTuru;
 
-            if (!SayiOku(txtAdet.Text, "Adet", out decimal adet, out hata))
+            if (!GirdiOkuyucu.SayiOku(txtAdet.Text, "Adet", out decimal adet, out hata))
             {
                 txtAdet.Focus();
                 return false;
@@ -286,7 +368,7 @@ namespace PortfolioSim.UI
             decimal? fiyat = null;
             if (tur != EmirTuruPiyasa)
             {
-                if (!SayiOku(txtFiyat.Text, $"{tur} fiyatı", out decimal f, out hata))
+                if (!GirdiOkuyucu.SayiOku(txtFiyat.Text, $"{tur} fiyatı", out decimal f, out hata))
                 {
                     txtFiyat.Focus();
                     return false;
@@ -295,34 +377,6 @@ namespace PortfolioSim.UI
             }
 
             girdi = new EmirGirdisi(sembol, yon, tur, adet, fiyat);
-            return true;
-        }
-
-        /// <summary>
-        /// Türkçe biçimde sayı okur: ondalık ayırıcı virgüldür ("2,5"). Nokta kabul edilmez,
-        /// çünkü Türkçede nokta binlik ayraçtır ve "2.5" yanlışlıkla 25 okunabilirdi.
-        /// </summary>
-        private static bool SayiOku(string metin, string alanAdi, out decimal sayi, out string? hata)
-        {
-            sayi = 0;
-            hata = null;
-            metin = metin.Trim();
-
-            if (metin.Length == 0)
-            {
-                hata = $"{alanAdi} boş bırakılamaz.";
-                return false;
-            }
-            if (metin.Contains('.'))
-            {
-                hata = $"{alanAdi}: ondalık ayırıcı olarak virgül kullanın (örn. 2,5).";
-                return false;
-            }
-            if (!decimal.TryParse(metin, NumberStyles.AllowDecimalPoint | NumberStyles.AllowLeadingSign, Tr, out sayi))
-            {
-                hata = $"{alanAdi} geçerli bir sayı değil: \"{metin}\".";
-                return false;
-            }
             return true;
         }
 
@@ -531,6 +585,8 @@ namespace PortfolioSim.UI
         {
             btnEmirVer.Enabled = etkin;
             btnAkis.Enabled = etkin;
+            btnParaYatir.Enabled = etkin;
+            btnParaCek.Enabled = etkin;
         }
 
         private void HataYaz(string mesaj)

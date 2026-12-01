@@ -17,6 +17,9 @@ public static class SatirDonusturucu
 
     // ---- Biçimlendirme yardımcıları (özet etiketleri de kullanır) ----
 
+    /// <summary>12345.6 → "12.345,60" (para birimi olmadan, giriş kutularına hazır değer yazmak için).</summary>
+    public static string Sayi(decimal tutar) => tutar.ToString("N2", Tr);
+
     /// <summary>12345.6 → "12.345,60 TRY"</summary>
     public static string Para(decimal tutar, ParaBirimi birim) => $"{tutar.ToString("N2", Tr)} {birim}";
 

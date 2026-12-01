@@ -34,6 +34,8 @@ namespace PortfolioSim.UI
         private LabelControl lblNakit = null!;
         private LabelControl lblKarZarar = null!;
         private LabelControl lblBekleyenEmir = null!;
+        private SimpleButton btnParaYatir = null!;
+        private SimpleButton btnParaCek = null!;
 
         // ---- Sağ panel: emir formu ----
         private PanelControl panelSag = null!;
@@ -98,19 +100,34 @@ namespace PortfolioSim.UI
 
         private void UstPaneliOlustur()
         {
-            panelUst = new PanelControl { Dock = DockStyle.Top, Height = 80 };
+            panelUst = new PanelControl { Dock = DockStyle.Top, Height = 90 };
 
-            var tablo = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 4, RowCount = 1, Padding = new Padding(8, 4, 8, 4) };
+            var tablo = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 5, RowCount = 1, Padding = new Padding(8, 4, 8, 4) };
             for (int i = 0; i < 4; i++)
                 tablo.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 25f));
+            tablo.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 150f));   // para yatır / çek düğmeleri
             tablo.RowStyles.Add(new RowStyle(SizeType.Percent, 100f));
 
             tablo.Controls.Add(OzetKutusu("Portföy değeri", out lblPortfoyDegeri), 0, 0);
             tablo.Controls.Add(OzetKutusu("Nakit bakiye", out lblNakit), 1, 0);
             tablo.Controls.Add(OzetKutusu("Toplam kâr/zarar", out lblKarZarar), 2, 0);
             tablo.Controls.Add(OzetKutusu("Bekleyen emir", out lblBekleyenEmir), 3, 0);
+            tablo.Controls.Add(ParaDugmeleri(), 4, 0);
 
             panelUst.Controls.Add(tablo);
+        }
+
+        /// <summary>Üst panelin sağındaki "Para yatır" ve "Para çek" düğmeleri (alt alta).</summary>
+        private Panel ParaDugmeleri()
+        {
+            var kutu = new Panel { Dock = DockStyle.Fill, Margin = new Padding(4) };
+            btnParaYatir = new SimpleButton { Text = "Para yatır", Dock = DockStyle.Top, Height = 32 };
+            btnParaCek = new SimpleButton { Text = "Para çek", Dock = DockStyle.Bottom, Height = 32 };
+            btnParaYatir.Appearance.Font = new Font("Segoe UI", 9.5f, FontStyle.Bold);
+            btnParaCek.Appearance.Font = new Font("Segoe UI", 9.5f);
+            kutu.Controls.Add(btnParaCek);
+            kutu.Controls.Add(btnParaYatir);
+            return kutu;
         }
 
         /// <summary>Başlık (küçük, gri) + değer (büyük, kalın) içeren bir özet kutusu.</summary>
