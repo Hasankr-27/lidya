@@ -1,13 +1,14 @@
 namespace PortfolioSim.UI.Sunum;
 
 /// <summary>
-/// Fiyatı değişen satırın kısa süreli renk vurgusu: artışta açık yeşil, düşüşte açık kırmızı başlar ve
+/// Fiyatı değişen satırın kısa süreli renk vurgusu: artışta yeşilimsi, düşüşte kırmızımsı başlar ve
 /// Sure boyunca yavaşça normal arka plana döner. Sadece görünümdür; hangi sembolün ne zaman değiştiğini tutar.
+/// Koyu temada vurgu, kâr/zarar renginin zemine karıştırılmış koyu tonudur; açık metin üstünde okunur kalır.
 /// </summary>
 public sealed class SatirVurgusu
 {
-    private static readonly Color ArtisRengi = Color.FromArgb(190, 240, 200);
-    private static readonly Color DusesRengi = Color.FromArgb(250, 200, 200);
+    private static Color ArtisRengi => Tema.Karistir(Tema.Kar, Tema.Zemin, 0.7);
+    private static Color DusesRengi => Tema.Karistir(Tema.Zarar, Tema.Zemin, 0.7);
 
     private readonly Dictionary<string, (DateTime Baslangic, bool Artis)> _vurgular = new(StringComparer.OrdinalIgnoreCase);
 
@@ -41,7 +42,7 @@ public sealed class SatirVurgusu
             return null;
 
         var baslangic = v.Artis ? ArtisRengi : DusesRengi;
-        return Karistir(baslangic, normal, gecen);
+        return Tema.Karistir(baslangic, normal, gecen);
     }
 
     private void Temizle()
@@ -49,10 +50,4 @@ public sealed class SatirVurgusu
         foreach (var sembol in _vurgular.Where(k => DateTime.Now - k.Value.Baslangic >= Sure).Select(k => k.Key).ToList())
             _vurgular.Remove(sembol);
     }
-
-    /// <summary>oran = 0 → a, oran = 1 → b.</summary>
-    private static Color Karistir(Color a, Color b, double oran) => Color.FromArgb(
-        (int)(a.R + (b.R - a.R) * oran),
-        (int)(a.G + (b.G - a.G) * oran),
-        (int)(a.B + (b.B - a.B) * oran));
 }

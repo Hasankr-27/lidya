@@ -13,7 +13,8 @@ public interface IRozetliSatir
 }
 
 /// <summary>
-/// Sembol kolonunu renkli bir rozet içinde kalın yazar. Renk piyasaya göre: ABD mavi, BIST yeşil, Döviz turuncu.
+/// Sembol kolonunu renkli bir rozet içinde kalın yazar. Renk piyasaya göre: ABD mavi, BIST yeşil, Döviz sarı.
+/// Koyu temada dolgular açık tondadır ve yazı koyu laciverttir (Tema), böylece hem zeminden ayrışır hem okunur.
 /// Şirket logosu kullanılmaz (logolar marka hakkına tabidir); rozet hem temiz durur hem sorunsuzdur.
 /// </summary>
 public static class SembolRozeti
@@ -24,10 +25,10 @@ public static class SembolRozeti
 
     public static Color Renk(Piyasa piyasa) => piyasa switch
     {
-        Piyasa.ABD => Color.FromArgb(37, 99, 235),     // mavi
-        Piyasa.BIST => Color.FromArgb(22, 150, 70),    // yeşil
-        Piyasa.Doviz => Color.FromArgb(230, 110, 20),  // turuncu
-        _ => Color.SlateGray,
+        Piyasa.ABD => Tema.RozetABD,       // mavi
+        Piyasa.BIST => Tema.RozetBIST,     // yeşil
+        Piyasa.Doviz => Tema.RozetDoviz,   // sarı
+        _ => Tema.IkincilMetin,
     };
 
     /// <summary>GridView.CustomDrawCell olayına bağlanır; sadece Sembol kolonunu çizer, diğerlerine dokunmaz.</summary>
@@ -56,7 +57,8 @@ public static class SembolRozeti
             g.FillPath(firca, yol);
 
         using var bicim = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
-        g.DrawString(satir.Sembol, RozetYazisi, Brushes.White, rozet, bicim);
+        using var yaziFircasi = new SolidBrush(Tema.RozetYazisi);
+        g.DrawString(satir.Sembol, RozetYazisi, yaziFircasi, rozet, bicim);
 
         g.SmoothingMode = eskiKip;
         e.Handled = true;   // varsayılan metin çizimini atla

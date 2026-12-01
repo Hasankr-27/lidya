@@ -59,7 +59,7 @@ public sealed class TutarDiyalogu : XtraForm
             Size = new Size(348, 36),
             Text = "",
         };
-        _lblHata.Appearance.ForeColor = Color.Firebrick;
+        _lblHata.Appearance.ForeColor = Sunum.Tema.Zarar;
         _lblHata.Appearance.TextOptions.WordWrap = WordWrap.Wrap;
 
         var btnOnay = new SimpleButton { Text = onayMetni, Location = new Point(176, 144), Size = new Size(92, 30) };

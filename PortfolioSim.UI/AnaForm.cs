@@ -44,8 +44,9 @@ namespace PortfolioSim.UI
         private const decimal OnerilenBaslangicBakiyesi = 100_000m;
 
         private static readonly CultureInfo Tr = CultureInfo.GetCultureInfo("tr-TR");
-        private static readonly Color KarRengi = Color.SeaGreen;
-        private static readonly Color ZararRengi = Color.Firebrick;
+        // Renkler temadan (koyu zeminde okunur, açık tonlar); bkz. Sunum/Tema.cs
+        private static Color KarRengi => Tema.Kar;
+        private static Color ZararRengi => Tema.Zarar;
         private static readonly Font KalinSatirYazisi = new("Segoe UI", 10f, FontStyle.Bold);
 
         // ---- Business katmanı nesneleri (ConsoleDemo ile aynı kurulum) ----
@@ -568,7 +569,7 @@ namespace PortfolioSim.UI
         private void OnizlemeYaz(string metin, bool uyari)
         {
             lblOnizleme.Text = metin;
-            lblOnizleme.Appearance.ForeColor = uyari ? ZararRengi : Color.FromArgb(50, 50, 50);
+            lblOnizleme.Appearance.ForeColor = uyari ? ZararRengi : Color.Empty;   // Empty = skin'in metin rengi
         }
 
         /// <summary>
@@ -897,7 +898,8 @@ namespace PortfolioSim.UI
             if (e.RowHandle < 0)
                 return;
             var sembol = gorunum.GetRowCellValue(e.RowHandle, "Sembol") as string;
-            if (_vurgu.Renk(sembol, gorunum.GridControl.BackColor) is { } renk)
+            // Vurgu, skin'in o anki satır zeminine doğru söner (koyu temada beyaza değil laciverte).
+            if (_vurgu.Renk(sembol, gorunum.PaintAppearance.Row.BackColor) is { } renk)
             {
                 e.Appearance.BackColor = renk;
                 e.HighPriority = true;   // seçili satır renginin üstüne de çizilsin
@@ -950,7 +952,7 @@ namespace PortfolioSim.UI
 
         private void BilgiYaz(string mesaj)
         {
-            lblHata.Appearance.ForeColor = Color.DimGray;
+            lblHata.Appearance.ForeColor = Tema.IkincilMetin;
             lblHata.Text = mesaj;
         }
 

@@ -175,7 +175,7 @@ namespace PortfolioSim.UI
                 Text = baslik,
             };
             baslikEtiketi.Appearance.Font = new Font("Segoe UI", 9f);   // etiket küçük ve gri
-            baslikEtiketi.Appearance.ForeColor = Color.Gray;
+            baslikEtiketi.Appearance.ForeColor = Tema.IkincilMetin;
 
             // Fill önce eklenir ki Top başlık üstte yerini alsın.
             kutu.Controls.Add(degerEtiketi);
@@ -213,7 +213,7 @@ namespace PortfolioSim.UI
             panelSag.Controls.Add(lueVarlik);
             y += 24;
             lblSeciliFiyat = new LabelControl { Location = new Point(sol, y), Text = " " };
-            lblSeciliFiyat.Appearance.ForeColor = Color.Gray;
+            lblSeciliFiyat.Appearance.ForeColor = Tema.IkincilMetin;
             panelSag.Controls.Add(lblSeciliFiyat);
             y += 24;
 
@@ -273,7 +273,6 @@ namespace PortfolioSim.UI
             };
             lblOnizleme.Appearance.TextOptions.WordWrap = WordWrap.Wrap;
             lblOnizleme.Appearance.TextOptions.VAlignment = VertAlignment.Top;
-            lblOnizleme.Appearance.BackColor = Color.FromArgb(244, 246, 250);
             lblOnizleme.Padding = new Padding(4);
             panelSag.Controls.Add(lblOnizleme);
             y += 92;
@@ -293,7 +292,7 @@ namespace PortfolioSim.UI
             };
             lblHata.Appearance.TextOptions.WordWrap = WordWrap.Wrap;
             lblHata.Appearance.TextOptions.VAlignment = VertAlignment.Top;
-            lblHata.Appearance.ForeColor = Color.Firebrick;
+            lblHata.Appearance.ForeColor = Tema.Zarar;
             panelSag.Controls.Add(lblHata);
             y += 62;
 
@@ -312,14 +311,14 @@ namespace PortfolioSim.UI
                 Dock = DockStyle.Left,
                 Text = "Eğitim amaçlı simülasyondur. Gerçek alım satım yapılmaz, yatırım tavsiyesi değildir.",
             };
-            lblUyari.Appearance.ForeColor = Color.DarkOrange;
+            lblUyari.Appearance.ForeColor = Tema.Uyari;   // koyu zeminde en az 7:1 kontrast
             lblUyari.Appearance.Font = new Font("Segoe UI", 9f, FontStyle.Bold);
             lblUyari.Appearance.TextOptions.VAlignment = VertAlignment.Center;
             lblUyari.AutoSizeMode = LabelAutoSizeMode.Horizontal;
 
             // Kaynak bilgisi kalan alanı doldurur; sığmazsa "…" ile kısalır (tamamı tooltip'te). Uyarı hep tam görünür.
             lblKaynak = new LabelControl { Dock = DockStyle.Fill, AutoSizeMode = LabelAutoSizeMode.None, Text = "Fiyat kaynağı: —" };
-            lblKaynak.Appearance.ForeColor = Color.Gray;
+            lblKaynak.Appearance.ForeColor = Tema.IkincilMetin;
             lblKaynak.Appearance.TextOptions.VAlignment = VertAlignment.Center;
             lblKaynak.Appearance.TextOptions.HAlignment = HorzAlignment.Far;
             lblKaynak.Appearance.TextOptions.Trimming = Trimming.EllipsisCharacter;
@@ -444,7 +443,7 @@ namespace PortfolioSim.UI
 
             var baslikEtiketi = new LabelControl { Dock = DockStyle.Top, AutoSizeMode = LabelAutoSizeMode.None, Height = 20, Text = baslik };
             baslikEtiketi.Appearance.Font = new Font("Segoe UI", 9f);
-            baslikEtiketi.Appearance.ForeColor = Color.Gray;
+            baslikEtiketi.Appearance.ForeColor = Tema.IkincilMetin;
 
             kutu.Controls.Add(degerEtiketi);
             kutu.Controls.Add(baslikEtiketi);
@@ -471,13 +470,13 @@ namespace PortfolioSim.UI
                 Text = "Son 100 nokta gösterilir; fiyat akışı çalışırken grafikler canlı güncellenir. Veriler yalnızca bellektedir.",
                 Location = new Point(340, 14),
             };
-            lblBilgi.Appearance.ForeColor = Color.Gray;
+            lblBilgi.Appearance.ForeColor = Tema.IkincilMetin;
             ust.Controls.AddRange(new Control[] { lblSecim, lueGrafikVarlik, lblBilgi });
 
             // Altta iki grafik alt alta: seçili varlığın fiyatı ve portföy toplam değeri.
             var bolme = new SplitContainerControl { Dock = DockStyle.Fill, Horizontal = false, SplitterPosition = 300 };
-            chartFiyat = CizgiGrafigiOlustur("Fiyat", Color.FromArgb(37, 99, 235));
-            chartPortfoy = CizgiGrafigiOlustur("Portföy toplam değeri", Color.FromArgb(22, 150, 70));
+            chartFiyat = CizgiGrafigiOlustur("Fiyat", Tema.Vurgu);
+            chartPortfoy = CizgiGrafigiOlustur("Portföy toplam değeri", Tema.Kar);
             bolme.Panel1.Controls.Add(chartFiyat);
             bolme.Panel2.Controls.Add(chartPortfoy);
 
