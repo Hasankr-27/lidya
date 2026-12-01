@@ -21,7 +21,10 @@ namespace PortfolioSim.UI
         protected override void Dispose(bool disposing)
         {
             if (disposing)
+            {
                 components?.Dispose();
+                KaynaklariBirak();
+            }
             base.Dispose(disposing);
         }
 
@@ -250,10 +253,12 @@ namespace PortfolioSim.UI
             lblUyari.Appearance.TextOptions.VAlignment = VertAlignment.Center;
             lblUyari.AutoSizeMode = LabelAutoSizeMode.Horizontal;
 
-            lblKaynak = new LabelControl { Dock = DockStyle.Right, Text = "Fiyat kaynağı: —" };
+            // Kaynak bilgisi kalan alanı doldurur; sığmazsa "…" ile kısalır (tamamı tooltip'te). Uyarı hep tam görünür.
+            lblKaynak = new LabelControl { Dock = DockStyle.Fill, AutoSizeMode = LabelAutoSizeMode.None, Text = "Fiyat kaynağı: —" };
             lblKaynak.Appearance.ForeColor = Color.Gray;
             lblKaynak.Appearance.TextOptions.VAlignment = VertAlignment.Center;
-            lblKaynak.AutoSizeMode = LabelAutoSizeMode.Horizontal;
+            lblKaynak.Appearance.TextOptions.HAlignment = HorzAlignment.Far;
+            lblKaynak.Appearance.TextOptions.Trimming = Trimming.EllipsisCharacter;
 
             panelAlt.Controls.Add(lblKaynak);
             panelAlt.Controls.Add(lblUyari);
