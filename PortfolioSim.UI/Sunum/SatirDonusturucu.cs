@@ -59,6 +59,7 @@ public static class SatirDonusturucu
     public static PozisyonSatiri PozisyonaCevir(PozisyonDegeri deger, Varlik varlik, ParaBirimi hesapParaBirimi) => new()
     {
         Sembol = deger.Sembol,
+        PiyasaDeger = varlik.Piyasa,
         Adet = Adet(deger.Adet, varlik.Tur),
         GuncelFiyat = Fiyat(deger.GuncelFiyat, varlik.Tur, deger.FiyatParaBirimi),
         OrtalamaMaliyet = Para(deger.OrtalamaMaliyet, hesapParaBirimi),
@@ -93,6 +94,7 @@ public static class SatirDonusturucu
             No = emir.Id,
             Tarih = emir.OlusturmaZamani.ToLocalTime().ToString("dd.MM.yyyy HH:mm:ss", Tr),
             Sembol = emir.Varlik.Sembol,
+            PiyasaDeger = emir.Varlik.Piyasa,
             Yon = emir.Yon == EmirYonu.Al ? "Al" : "Sat",
             Tur = TurAdi(emir),
             Adet = Adet(emir.Adet, emir.Varlik.Tur),

@@ -530,11 +530,11 @@ namespace PortfolioSim.UI
             string P(decimal t) => SatirDonusturucu.Para(t, _hesapParaBirimi);
 
             string ilkSatir = yon == EmirYonu.Al
-                ? $"{adetMetni} adet {varlik.Sembol} alınacak, yaklaşık {P(o.Tutar)}"
-                : $"{adetMetni} adet {varlik.Sembol} satılacak, yaklaşık {P(o.Tutar)}";
+                ? $"{adetMetni} adet {varlik.Sembol} alınacak ≈ {P(o.Tutar)}"
+                : $"{adetMetni} adet {varlik.Sembol} satılacak ≈ {P(o.Tutar)}";
             string ikinciSatir = yon == EmirYonu.Al
-                ? $"Tahmini maliyet: {P(o.NetTutar)} (komisyon {P(o.Komisyon)} dahil)"
-                : $"Tahmini gelir: {P(o.NetTutar)} (komisyon {P(o.Komisyon)} düşülmüş)";
+                ? $"Tahmini maliyet: {P(o.NetTutar)}\n(komisyon {P(o.Komisyon)} dahil)"
+                : $"Tahmini gelir: {P(o.NetTutar)}\n(komisyon {P(o.Komisyon)} düşülmüş)";
             string ucuncuSatir = o.NakitYetersiz
                 ? $"Nakit yetersiz! {P(-o.KalanNakit)} eksik."
                 : $"İşlem sonrası nakit: {P(o.KalanNakit)}";
@@ -781,8 +781,9 @@ namespace PortfolioSim.UI
         /// <summary>Vurgu sönerken grid'leri yeniden çizer; sönmüş vurgu kalmayınca zamanlayıcı durur.</summary>
         private void VurguyuCiz()
         {
-            gvVarliklar.InvalidateRows();
-            gvPortfoy.InvalidateRows();
+            // RowStyle, satır görünümü yeniden hesaplanınca çağrılır; sadece yeniden boyamak (InvalidateRows) yetmez.
+            gvVarliklar.LayoutChanged();
+            gvPortfoy.LayoutChanged();
             if (!_vurgu.AktifVarMi)
                 tmrVurgu.Stop();
         }

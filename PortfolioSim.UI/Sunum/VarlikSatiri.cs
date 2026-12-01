@@ -5,7 +5,7 @@ namespace PortfolioSim.UI.Sunum;
 /// <summary>
 /// Varlıklar grid'inin bir satırı; emir formundaki varlık seçim listesi (LookUpEdit) de bunu kullanır.
 /// </summary>
-public class VarlikSatiri
+public class VarlikSatiri : IRozetliSatir
 {
     public string Sembol { get; set; } = string.Empty;
     public string Ad { get; set; } = string.Empty;

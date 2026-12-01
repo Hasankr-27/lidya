@@ -1,13 +1,18 @@
+using PortfolioSim.Domain.Enums;
+
 namespace PortfolioSim.UI.Sunum;
 
 /// <summary>
 /// Emirler grid'inin bir satırı. Metin alanları gösterime hazır; "...Sayi" / "Zaman" alanları sıralama için.
 /// </summary>
-public class EmirSatiri
+public class EmirSatiri : IRozetliSatir
 {
     public int No { get; set; }
     public string Tarih { get; set; } = string.Empty;
     public string Sembol { get; set; } = string.Empty;
+
+    /// <summary>Sembol rozetinin rengi için (ABD mavi, BIST yeşil, Döviz turuncu).</summary>
+    public Piyasa PiyasaDeger { get; set; }
     public string Yon { get; set; } = string.Empty;
     public string Tur { get; set; } = string.Empty;
     public string Adet { get; set; } = string.Empty;

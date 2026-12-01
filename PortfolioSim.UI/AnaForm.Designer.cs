@@ -7,6 +7,7 @@ using DevExpress.XtraGrid.Columns;
 using DevExpress.XtraGrid.Views.Grid;
 using DevExpress.XtraTab;
 using PortfolioSim.Domain.Enums;
+using PortfolioSim.UI.Sunum;
 
 namespace PortfolioSim.UI
 {
@@ -105,11 +106,12 @@ namespace PortfolioSim.UI
 
         private void UstPaneliOlustur()
         {
-            panelUst = new PanelControl { Dock = DockStyle.Top, Height = 90 };
+            panelUst = new PanelControl { Dock = DockStyle.Top, Height = 104 };
 
             var tablo = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 5, RowCount = 1, Padding = new Padding(8, 4, 8, 4) };
-            for (int i = 0; i < 4; i++)
-                tablo.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 25f));
+            // Tutar kutuları geniş, "Bekleyen emir" (tek sayı) dar.
+            foreach (float yuzde in new[] { 30f, 30f, 28f, 12f })
+                tablo.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, yuzde));
             tablo.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 150f));   // para yatır / çek düğmeleri
             tablo.RowStyles.Add(new RowStyle(SizeType.Percent, 100f));
 
@@ -146,17 +148,17 @@ namespace PortfolioSim.UI
                 AutoSizeMode = LabelAutoSizeMode.None,
                 Text = "—",
             };
-            degerEtiketi.Appearance.Font = new Font("Segoe UI", 15f, FontStyle.Bold);
+            degerEtiketi.Appearance.Font = new Font("Segoe UI", 20f, FontStyle.Bold);   // büyük rakamlar (en az 20pt)
             degerEtiketi.Appearance.TextOptions.VAlignment = VertAlignment.Top;
 
             var baslikEtiketi = new LabelControl
             {
                 Dock = DockStyle.Top,
                 AutoSizeMode = LabelAutoSizeMode.None,
-                Height = 22,
+                Height = 20,
                 Text = baslik,
             };
-            baslikEtiketi.Appearance.Font = new Font("Segoe UI", 9.5f);
+            baslikEtiketi.Appearance.Font = new Font("Segoe UI", 9f);   // etiket küçük ve gri
             baslikEtiketi.Appearance.ForeColor = Color.Gray;
 
             // Fill önce eklenir ki Top başlık üstte yerini alsın.
@@ -250,7 +252,7 @@ namespace PortfolioSim.UI
             {
                 Location = new Point(sol, y),
                 AutoSizeMode = LabelAutoSizeMode.None,
-                Size = new Size(genislik, 66),
+                Size = new Size(genislik, 86),
                 Text = "",
             };
             lblOnizleme.Appearance.TextOptions.WordWrap = WordWrap.Wrap;
@@ -258,7 +260,7 @@ namespace PortfolioSim.UI
             lblOnizleme.Appearance.BackColor = Color.FromArgb(244, 246, 250);
             lblOnizleme.Padding = new Padding(4);
             panelSag.Controls.Add(lblOnizleme);
-            y += 72;
+            y += 92;
 
             btnEmirVer = new SimpleButton { Text = "Emir ver", Location = new Point(sol, y), Size = new Size(genislik, 34) };
             btnEmirVer.Appearance.Font = new Font("Segoe UI", 10f, FontStyle.Bold);
@@ -270,14 +272,14 @@ namespace PortfolioSim.UI
             {
                 Location = new Point(sol, y),
                 AutoSizeMode = LabelAutoSizeMode.None,
-                Size = new Size(genislik, 76),
+                Size = new Size(genislik, 58),
                 Text = "",
             };
             lblHata.Appearance.TextOptions.WordWrap = WordWrap.Wrap;
             lblHata.Appearance.TextOptions.VAlignment = VertAlignment.Top;
             lblHata.Appearance.ForeColor = Color.Firebrick;
             panelSag.Controls.Add(lblHata);
-            y += 80;
+            y += 62;
 
             btnAkis = new SimpleButton { Text = "Fiyat akışını başlat", Location = new Point(sol, y), Size = new Size(genislik, 34) };
             panelSag.Controls.Add(btnAkis);
@@ -322,20 +324,20 @@ namespace PortfolioSim.UI
 
             // Portföy
             (gridPortfoy, gvPortfoy) = GridOlustur(tabPortfoy);
-            KolonEkle(gvPortfoy, "Sembol", "Sembol", 80);
+            KolonEkle(gvPortfoy, "Sembol", "Sembol", 95);
             KolonEkle(gvPortfoy, "Adet", "Adet", 80, siralamaAlani: "AdetSayi");
             KolonEkle(gvPortfoy, "GuncelFiyat", "Güncel fiyat", 110, siralamaAlani: "GuncelFiyatSayi");
             KolonEkle(gvPortfoy, "OrtalamaMaliyet", "Ort. maliyet", 110, siralamaAlani: "OrtalamaMaliyetSayi");
             KolonEkle(gvPortfoy, "Maliyet", "Toplam maliyet", 130, siralamaAlani: "MaliyetSayi");
             KolonEkle(gvPortfoy, "GuncelDeger", "Güncel değer", 130, siralamaAlani: "GuncelDegerSayi");
             KolonEkle(gvPortfoy, "KarZarar", "Kâr/Zarar", 120, siralamaAlani: "KarZararSayi");
-            KolonEkle(gvPortfoy, "KarZararYuzdesi", "K/Z %", 80, siralamaAlani: "KarZararYuzdesiSayi");
+            KolonEkle(gvPortfoy, "KarZararYuzdesi", "K/Z %", 95, siralamaAlani: "KarZararYuzdesiSayi");
 
             // Emirler
             (gridEmirler, gvEmirler) = GridOlustur(tabEmirler);
             KolonEkle(gvEmirler, "No", "No", 50, sagaYasla: true);
             KolonEkle(gvEmirler, "Tarih", "Tarih", 140, siralamaAlani: "Zaman", sagaYasla: false);
-            KolonEkle(gvEmirler, "Sembol", "Sembol", 70);
+            KolonEkle(gvEmirler, "Sembol", "Sembol", 95);
             KolonEkle(gvEmirler, "Yon", "Yön", 50);
             KolonEkle(gvEmirler, "Tur", "Tür", 60);
             KolonEkle(gvEmirler, "Adet", "Adet", 70, siralamaAlani: "AdetSayi");
@@ -346,14 +348,14 @@ namespace PortfolioSim.UI
 
             // Varlıklar
             (gridVarliklar, gvVarliklar) = GridOlustur(tabVarliklar);
-            KolonEkle(gvVarliklar, "Sembol", "Sembol", 70);
-            KolonEkle(gvVarliklar, "Ad", "Ad", 200);
+            KolonEkle(gvVarliklar, "Sembol", "Sembol", 95);
+            KolonEkle(gvVarliklar, "Ad", "Ad", 170);
             KolonEkle(gvVarliklar, "Piyasa", "Piyasa", 60);
             KolonEkle(gvVarliklar, "Tur", "Tür", 60);
-            KolonEkle(gvVarliklar, "ParaBirimi", "Para birimi", 70);
-            KolonEkle(gvVarliklar, "GuncelFiyat", "Güncel fiyat", 110, siralamaAlani: "GuncelFiyatSayi");
-            KolonEkle(gvVarliklar, "Degisim", "Değişim", 80, siralamaAlani: "DegisimSayi");
-            KolonEkle(gvVarliklar, "Kaynak", "Fiyat kaynağı", 240);
+            KolonEkle(gvVarliklar, "ParaBirimi", "Birim", 70);
+            KolonEkle(gvVarliklar, "GuncelFiyat", "Güncel fiyat", 120, siralamaAlani: "GuncelFiyatSayi");
+            KolonEkle(gvVarliklar, "Degisim", "Değişim", 110, siralamaAlani: "DegisimSayi");
+            KolonEkle(gvVarliklar, "Kaynak", "Fiyat kaynağı", 250);
         }
 
         /// <summary>Salt okunur, satır ekleme/silme kapalı bir grid oluşturup sekmeye yerleştirir.</summary>
@@ -375,6 +377,17 @@ namespace PortfolioSim.UI
             gorunum.OptionsView.ShowIndicator = false;
             gorunum.OptionsSelection.EnableAppearanceFocusedCell = false;
             gorunum.OptionsFind.AlwaysVisible = false;
+
+            // Okunabilirlik: 10pt satır yazısı, kalın başlıklar, daha yüksek satırlar.
+            gorunum.Appearance.Row.Font = new Font("Segoe UI", 10f);
+            gorunum.Appearance.Row.Options.UseFont = true;
+            gorunum.Appearance.HeaderPanel.Font = new Font("Segoe UI", 10f, FontStyle.Bold);
+            gorunum.Appearance.HeaderPanel.Options.UseFont = true;
+            gorunum.RowHeight = 30;
+            gorunum.ColumnPanelRowHeight = 32;
+
+            // Sembol kolonu piyasa renginde rozet olarak çizilir (ABD mavi, BIST yeşil, Döviz turuncu).
+            gorunum.CustomDrawCell += (_, e) => SembolRozeti.Ciz(gorunum, e);
 
             sekme.Controls.Add(grid);
             return (grid, gorunum);
