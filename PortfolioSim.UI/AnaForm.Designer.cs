@@ -1,0 +1,365 @@
+#nullable enable
+﻿using DevExpress.Utils;
+using DevExpress.XtraEditors;
+using DevExpress.XtraEditors.Controls;
+using DevExpress.XtraGrid;
+using DevExpress.XtraGrid.Columns;
+using DevExpress.XtraGrid.Views.Grid;
+using DevExpress.XtraTab;
+using PortfolioSim.Domain.Enums;
+
+namespace PortfolioSim.UI
+{
+    /// <summary>
+    /// Formun görünümü: kontroller burada kodla oluşturulur ve yerleştirilir (Visual Studio designer'ı kullanılmıyor).
+    /// Davranış (veri yükleme, emir verme, fiyat akışı) AnaForm.cs'tedir.
+    /// </summary>
+    partial class AnaForm
+    {
+        private System.ComponentModel.IContainer components = null!;
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing)
+            {
+                components?.Dispose();
+                KaynaklariBirak();
+            }
+            base.Dispose(disposing);
+        }
+
+        // ---- Üst panel: özet ----
+        private PanelControl panelUst = null!;
+        private LabelControl lblPortfoyDegeri = null!;
+        private LabelControl lblNakit = null!;
+        private LabelControl lblKarZarar = null!;
+        private LabelControl lblBekleyenEmir = null!;
+
+        // ---- Sağ panel: emir formu ----
+        private PanelControl panelSag = null!;
+        private LookUpEdit lueVarlik = null!;
+        private LabelControl lblSeciliFiyat = null!;
+        private RadioGroup rgYon = null!;
+        private ComboBoxEdit cmbEmirTuru = null!;
+        private TextEdit txtAdet = null!;
+        private TextEdit txtFiyat = null!;
+        private SimpleButton btnEmirVer = null!;
+        private LabelControl lblHata = null!;
+        private SimpleButton btnAkis = null!;
+
+        // ---- Alt panel: uyarı ve kaynak ----
+        private PanelControl panelAlt = null!;
+        private LabelControl lblUyari = null!;
+        private LabelControl lblKaynak = null!;
+
+        // ---- Orta: sekmeler ve grid'ler ----
+        private XtraTabControl tabAna = null!;
+        private XtraTabPage tabPortfoy = null!;
+        private XtraTabPage tabEmirler = null!;
+        private XtraTabPage tabVarliklar = null!;
+        private GridControl gridPortfoy = null!;
+        private GridView gvPortfoy = null!;
+        private GridControl gridEmirler = null!;
+        private GridView gvEmirler = null!;
+        private GridControl gridVarliklar = null!;
+        private GridView gvVarliklar = null!;
+
+        private System.Windows.Forms.Timer tmrAkis = null!;
+
+        private void InitializeComponent()
+        {
+            components = new System.ComponentModel.Container();
+            SuspendLayout();
+
+            Text = "PortfolioSim — Portföy ve Emir Simülatörü";
+            ClientSize = new Size(1200, 750);
+            MinimumSize = new Size(1000, 600);
+            StartPosition = FormStartPosition.CenterScreen;
+            AutoScaleMode = AutoScaleMode.Font;
+
+            UstPaneliOlustur();
+            SagPaneliOlustur();
+            AltPaneliOlustur();
+            SekmeleriOlustur();
+
+            tmrAkis = new System.Windows.Forms.Timer(components) { Interval = 3000 };
+
+            // Dock sırası: WinForms son eklenen kontrolü ÖNCE yerleştirir.
+            // Üst ve alt panel tam genişlik alsın, sağ panel ortada kalan yüksekliği, sekmeler geri kalanı.
+            Controls.Add(tabAna);
+            Controls.Add(panelSag);
+            Controls.Add(panelAlt);
+            Controls.Add(panelUst);
+
+            ResumeLayout(false);
+        }
+
+        // ================= Üst panel =================
+
+        private void UstPaneliOlustur()
+        {
+            panelUst = new PanelControl { Dock = DockStyle.Top, Height = 80 };
+
+            var tablo = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 4, RowCount = 1, Padding = new Padding(8, 4, 8, 4) };
+            for (int i = 0; i < 4; i++)
+                tablo.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 25f));
+            tablo.RowStyles.Add(new RowStyle(SizeType.Percent, 100f));
+
+            tablo.Controls.Add(OzetKutusu("Portföy değeri", out lblPortfoyDegeri), 0, 0);
+            tablo.Controls.Add(OzetKutusu("Nakit bakiye", out lblNakit), 1, 0);
+            tablo.Controls.Add(OzetKutusu("Toplam kâr/zarar", out lblKarZarar), 2, 0);
+            tablo.Controls.Add(OzetKutusu("Bekleyen emir", out lblBekleyenEmir), 3, 0);
+
+            panelUst.Controls.Add(tablo);
+        }
+
+        /// <summary>Başlık (küçük, gri) + değer (büyük, kalın) içeren bir özet kutusu.</summary>
+        private static Panel OzetKutusu(string baslik, out LabelControl degerEtiketi)
+        {
+            var kutu = new Panel { Dock = DockStyle.Fill, Margin = new Padding(4) };
+
+            degerEtiketi = new LabelControl
+            {
+                Dock = DockStyle.Fill,
+                AutoSizeMode = LabelAutoSizeMode.None,
+                Text = "—",
+            };
+            degerEtiketi.Appearance.Font = new Font("Segoe UI", 15f, FontStyle.Bold);
+            degerEtiketi.Appearance.TextOptions.VAlignment = VertAlignment.Top;
+
+            var baslikEtiketi = new LabelControl
+            {
+                Dock = DockStyle.Top,
+                AutoSizeMode = LabelAutoSizeMode.None,
+                Height = 22,
+                Text = baslik,
+            };
+            baslikEtiketi.Appearance.Font = new Font("Segoe UI", 9.5f);
+            baslikEtiketi.Appearance.ForeColor = Color.Gray;
+
+            // Fill önce eklenir ki Top başlık üstte yerini alsın.
+            kutu.Controls.Add(degerEtiketi);
+            kutu.Controls.Add(baslikEtiketi);
+            return kutu;
+        }
+
+        // ================= Sağ panel: emir formu =================
+
+        private void SagPaneliOlustur()
+        {
+            panelSag = new PanelControl { Dock = DockStyle.Right, Width = 260, Padding = new Padding(12) };
+
+            const int sol = 14;
+            const int genislik = 230;
+            int y = 12;
+
+            var baslik = new LabelControl { Text = "Emir ver", Location = new Point(sol, y) };
+            baslik.Appearance.Font = new Font("Segoe UI", 12f, FontStyle.Bold);
+            panelSag.Controls.Add(baslik);
+            y += 34;
+
+            // Varlık seçimi
+            panelSag.Controls.Add(new LabelControl { Text = "Varlık", Location = new Point(sol, y) });
+            y += 20;
+            lueVarlik = new LookUpEdit { Location = new Point(sol, y), Width = genislik };
+            lueVarlik.Properties.DisplayMember = "Gorunen";
+            lueVarlik.Properties.ValueMember = "Sembol";
+            lueVarlik.Properties.NullText = "Varlık seçin";
+            lueVarlik.Properties.DropDownRows = 15;
+            lueVarlik.Properties.PopupWidth = 360;
+            lueVarlik.Properties.Columns.Add(new LookUpColumnInfo("Sembol", "Sembol", 60));
+            lueVarlik.Properties.Columns.Add(new LookUpColumnInfo("Ad", "Ad", 170));
+            lueVarlik.Properties.Columns.Add(new LookUpColumnInfo("GuncelFiyat", "Fiyat", 100));
+            panelSag.Controls.Add(lueVarlik);
+            y += 24;
+            lblSeciliFiyat = new LabelControl { Location = new Point(sol, y), Text = " " };
+            lblSeciliFiyat.Appearance.ForeColor = Color.Gray;
+            panelSag.Controls.Add(lblSeciliFiyat);
+            y += 26;
+
+            // Yön
+            panelSag.Controls.Add(new LabelControl { Text = "Yön", Location = new Point(sol, y) });
+            y += 20;
+            rgYon = new RadioGroup { Location = new Point(sol, y), Size = new Size(genislik, 30) };
+            rgYon.Properties.Columns = 2;
+            rgYon.Properties.Items.Add(new RadioGroupItem(EmirYonu.Al, "Al"));
+            rgYon.Properties.Items.Add(new RadioGroupItem(EmirYonu.Sat, "Sat"));
+            rgYon.SelectedIndex = 0;
+            panelSag.Controls.Add(rgYon);
+            y += 40;
+
+            // Emir türü
+            panelSag.Controls.Add(new LabelControl { Text = "Emir türü", Location = new Point(sol, y) });
+            y += 20;
+            cmbEmirTuru = new ComboBoxEdit { Location = new Point(sol, y), Width = genislik };
+            cmbEmirTuru.Properties.TextEditStyle = TextEditStyles.DisableTextEditor;   // sadece listeden seçilir
+            cmbEmirTuru.Properties.Items.AddRange(new[] { EmirTuruPiyasa, EmirTuruLimit, EmirTuruStop });
+            cmbEmirTuru.SelectedIndex = 0;
+            panelSag.Controls.Add(cmbEmirTuru);
+            y += 34;
+
+            // Adet
+            panelSag.Controls.Add(new LabelControl { Text = "Adet", Location = new Point(sol, y) });
+            y += 20;
+            txtAdet = new TextEdit { Location = new Point(sol, y), Width = genislik };
+            txtAdet.Properties.NullValuePrompt = "örn. 10";
+            panelSag.Controls.Add(txtAdet);
+            y += 34;
+
+            // Fiyat (limit / stop)
+            panelSag.Controls.Add(new LabelControl { Text = "Fiyat (limit / stop, varlığın para biriminde)", Location = new Point(sol, y) });
+            y += 20;
+            txtFiyat = new TextEdit { Location = new Point(sol, y), Width = genislik };
+            txtFiyat.Properties.NullValuePrompt = "Piyasa emrinde gerekmez";
+            panelSag.Controls.Add(txtFiyat);
+            y += 40;
+
+            btnEmirVer = new SimpleButton { Text = "Emir ver", Location = new Point(sol, y), Size = new Size(genislik, 34) };
+            btnEmirVer.Appearance.Font = new Font("Segoe UI", 10f, FontStyle.Bold);
+            panelSag.Controls.Add(btnEmirVer);
+            y += 44;
+
+            // Hata / bilgi mesajı: birkaç satıra sarılır.
+            lblHata = new LabelControl
+            {
+                Location = new Point(sol, y),
+                AutoSizeMode = LabelAutoSizeMode.None,
+                Size = new Size(genislik, 110),
+                Text = "",
+            };
+            lblHata.Appearance.TextOptions.WordWrap = WordWrap.Wrap;
+            lblHata.Appearance.TextOptions.VAlignment = VertAlignment.Top;
+            lblHata.Appearance.ForeColor = Color.Firebrick;
+            panelSag.Controls.Add(lblHata);
+            y += 120;
+
+            btnAkis = new SimpleButton { Text = "Fiyat akışını başlat", Location = new Point(sol, y), Size = new Size(genislik, 34) };
+            panelSag.Controls.Add(btnAkis);
+        }
+
+        // ================= Alt panel =================
+
+        private void AltPaneliOlustur()
+        {
+            panelAlt = new PanelControl { Dock = DockStyle.Bottom, Height = 28, Padding = new Padding(8, 0, 8, 0) };
+
+            lblUyari = new LabelControl
+            {
+                Dock = DockStyle.Left,
+                Text = "Eğitim amaçlı simülasyondur. Gerçek alım satım yapılmaz, yatırım tavsiyesi değildir.",
+            };
+            lblUyari.Appearance.ForeColor = Color.DarkOrange;
+            lblUyari.Appearance.Font = new Font("Segoe UI", 9f, FontStyle.Bold);
+            lblUyari.Appearance.TextOptions.VAlignment = VertAlignment.Center;
+            lblUyari.AutoSizeMode = LabelAutoSizeMode.Horizontal;
+
+            // Kaynak bilgisi kalan alanı doldurur; sığmazsa "…" ile kısalır (tamamı tooltip'te). Uyarı hep tam görünür.
+            lblKaynak = new LabelControl { Dock = DockStyle.Fill, AutoSizeMode = LabelAutoSizeMode.None, Text = "Fiyat kaynağı: —" };
+            lblKaynak.Appearance.ForeColor = Color.Gray;
+            lblKaynak.Appearance.TextOptions.VAlignment = VertAlignment.Center;
+            lblKaynak.Appearance.TextOptions.HAlignment = HorzAlignment.Far;
+            lblKaynak.Appearance.TextOptions.Trimming = Trimming.EllipsisCharacter;
+
+            panelAlt.Controls.Add(lblKaynak);
+            panelAlt.Controls.Add(lblUyari);
+        }
+
+        // ================= Orta: sekmeler =================
+
+        private void SekmeleriOlustur()
+        {
+            tabAna = new XtraTabControl { Dock = DockStyle.Fill };
+            tabPortfoy = new XtraTabPage { Text = "Portföy" };
+            tabEmirler = new XtraTabPage { Text = "Emirler" };
+            tabVarliklar = new XtraTabPage { Text = "Varlıklar" };
+            tabAna.TabPages.AddRange(new[] { tabPortfoy, tabEmirler, tabVarliklar });
+
+            // Portföy
+            (gridPortfoy, gvPortfoy) = GridOlustur(tabPortfoy);
+            KolonEkle(gvPortfoy, "Sembol", "Sembol", 80);
+            KolonEkle(gvPortfoy, "Adet", "Adet", 80, siralamaAlani: "AdetSayi");
+            KolonEkle(gvPortfoy, "GuncelFiyat", "Güncel fiyat", 110, siralamaAlani: "GuncelFiyatSayi");
+            KolonEkle(gvPortfoy, "OrtalamaMaliyet", "Ort. maliyet", 110, siralamaAlani: "OrtalamaMaliyetSayi");
+            KolonEkle(gvPortfoy, "Maliyet", "Toplam maliyet", 130, siralamaAlani: "MaliyetSayi");
+            KolonEkle(gvPortfoy, "GuncelDeger", "Güncel değer", 130, siralamaAlani: "GuncelDegerSayi");
+            KolonEkle(gvPortfoy, "KarZarar", "Kâr/Zarar", 120, siralamaAlani: "KarZararSayi");
+            KolonEkle(gvPortfoy, "KarZararYuzdesi", "K/Z %", 80, siralamaAlani: "KarZararYuzdesiSayi");
+
+            // Emirler
+            (gridEmirler, gvEmirler) = GridOlustur(tabEmirler);
+            KolonEkle(gvEmirler, "No", "No", 50, sagaYasla: true);
+            KolonEkle(gvEmirler, "Tarih", "Tarih", 140, siralamaAlani: "Zaman", sagaYasla: false);
+            KolonEkle(gvEmirler, "Sembol", "Sembol", 70);
+            KolonEkle(gvEmirler, "Yon", "Yön", 50);
+            KolonEkle(gvEmirler, "Tur", "Tür", 60);
+            KolonEkle(gvEmirler, "Adet", "Adet", 70, siralamaAlani: "AdetSayi");
+            KolonEkle(gvEmirler, "EmirFiyati", "Emir fiyatı", 100, siralamaAlani: "EmirFiyatiSayi");
+            KolonEkle(gvEmirler, "Durum", "Durum", 90);
+            KolonEkle(gvEmirler, "GerceklesenFiyat", "Gerçekleşen fiyat", 120, siralamaAlani: "GerceklesenFiyatSayi");
+            KolonEkle(gvEmirler, "NetTutar", "Net tutar", 120, siralamaAlani: "NetTutarSayi");
+
+            // Varlıklar
+            (gridVarliklar, gvVarliklar) = GridOlustur(tabVarliklar);
+            KolonEkle(gvVarliklar, "Sembol", "Sembol", 70);
+            KolonEkle(gvVarliklar, "Ad", "Ad", 200);
+            KolonEkle(gvVarliklar, "Piyasa", "Piyasa", 60);
+            KolonEkle(gvVarliklar, "Tur", "Tür", 60);
+            KolonEkle(gvVarliklar, "ParaBirimi", "Para birimi", 70);
+            KolonEkle(gvVarliklar, "GuncelFiyat", "Güncel fiyat", 110, siralamaAlani: "GuncelFiyatSayi");
+            KolonEkle(gvVarliklar, "Degisim", "Değişim", 80, siralamaAlani: "DegisimSayi");
+            KolonEkle(gvVarliklar, "Kaynak", "Fiyat kaynağı", 240);
+        }
+
+        /// <summary>Salt okunur, satır ekleme/silme kapalı bir grid oluşturup sekmeye yerleştirir.</summary>
+        private static (GridControl grid, GridView gorunum) GridOlustur(XtraTabPage sekme)
+        {
+            var grid = new GridControl { Dock = DockStyle.Fill };
+            var gorunum = new GridView(grid);
+            grid.MainView = gorunum;
+            grid.ViewCollection.Add(gorunum);
+            grid.UseEmbeddedNavigator = false;
+
+            gorunum.OptionsBehavior.Editable = false;
+            gorunum.OptionsBehavior.ReadOnly = true;
+            gorunum.OptionsBehavior.AllowAddRows = DefaultBoolean.False;
+            gorunum.OptionsBehavior.AllowDeleteRows = DefaultBoolean.False;
+            gorunum.OptionsBehavior.AutoPopulateColumns = false;   // sadece tanımladığımız kolonlar; "...Sayi" alanları görünmez
+            gorunum.OptionsView.NewItemRowPosition = NewItemRowPosition.None;
+            gorunum.OptionsView.ShowGroupPanel = false;
+            gorunum.OptionsView.ShowIndicator = false;
+            gorunum.OptionsSelection.EnableAppearanceFocusedCell = false;
+            gorunum.OptionsFind.AlwaysVisible = false;
+
+            sekme.Controls.Add(grid);
+            return (grid, gorunum);
+        }
+
+        /// <param name="siralamaAlani">
+        /// Kolon metin gösteriyorsa sıralama bu ham sayı alanına göre yapılır (yoksa "1.000" &lt; "200" olurdu).
+        /// Verilirse kolon sayısal kabul edilip sağa yaslanır.
+        /// </param>
+        private static void KolonEkle(GridView gorunum, string alan, string baslik, int genislik,
+            string? siralamaAlani = null, bool? sagaYasla = null)
+        {
+            var kolon = new GridColumn
+            {
+                FieldName = alan,
+                Caption = baslik,
+                Visible = true,
+                VisibleIndex = gorunum.Columns.Count,
+                Width = genislik,
+            };
+            if (siralamaAlani is not null)
+                kolon.FieldNameSortGroup = siralamaAlani;
+            if (sagaYasla ?? siralamaAlani is not null)
+            {
+                // Sayılar sağa yaslanır (basamaklar alt alta gelsin). UseTextOptions olmadan ayar uygulanmaz.
+                kolon.AppearanceCell.Options.UseTextOptions = true;
+                kolon.AppearanceCell.TextOptions.HAlignment = HorzAlignment.Far;
+                kolon.AppearanceHeader.Options.UseTextOptions = true;
+                kolon.AppearanceHeader.TextOptions.HAlignment = HorzAlignment.Far;
+            }
+            gorunum.Columns.Add(kolon);
+        }
+    }
+}

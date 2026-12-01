@@ -3,12 +3,13 @@ using PortfolioSim.Domain.Enums;
 namespace PortfolioSim.Domain.Exceptions;
 
 /// <summary>
-/// İstenen para biriminin kuru bulunamadığında fırlatılır (tanımlı değil, ağ hatası, zaman aşımı, bozuk yanıt...).
+/// Kur bulunamadığında fırlatılır (tanımlı değil, ağ hatası, zaman aşımı, bozuk yanıt...).
+/// Tek bir para birimiyle ilgiliyse ParaBirimi dolu; kaynağın tamamı alınamadıysa (örn. TCMB XML'i bozuk) null.
 /// Asıl hata varsa InnerException olarak saklanır.
 /// </summary>
 public class KurBulunamadiException : PortfoySimException
 {
-    public ParaBirimi ParaBirimi { get; }
+    public ParaBirimi? ParaBirimi { get; }
 
     public KurBulunamadiException(ParaBirimi paraBirimi, string? neden = null, Exception? icHata = null)
         : base(neden is null
@@ -16,5 +17,11 @@ public class KurBulunamadiException : PortfoySimException
             : $"{paraBirimi} için kur bilgisi bulunamadı: {neden}", icHata)
     {
         ParaBirimi = paraBirimi;
+    }
+
+    /// <summary>Bir kaynağın kurları toptan alınamadığında (örn. "TCMB", "XML bozuk").</summary>
+    public KurBulunamadiException(string kaynak, string neden, Exception? icHata = null)
+        : base($"{kaynak} kurları alınamadı: {neden}", icHata)
+    {
     }
 }

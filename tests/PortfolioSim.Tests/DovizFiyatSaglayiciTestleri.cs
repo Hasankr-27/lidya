@@ -95,7 +95,7 @@ public class BilesikDovizTestleri
         Assert.Equal(50.63215m, await bilesik.GuncelFiyatAlAsync(UsdTry()));
         Assert.Equal(230m, await bilesik.GuncelFiyatAlAsync(Ornek.Aapl()));
 
-        Assert.StartsWith(FrankfurterKurServisi.KaynakAdi, bilesik.KullanilanKaynaklar["USDTRY"]);
+        Assert.StartsWith(FrankfurterKurServisi.Ad, bilesik.KullanilanKaynaklar["USDTRY"]);
         Assert.Equal("Simülasyon", bilesik.KullanilanKaynaklar["AAPL"]);
         Assert.Equal(2, bilesik.Gunluk.Count);
         Assert.Empty(bilesik.Uyarilar);

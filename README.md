@@ -15,13 +15,14 @@ bakiye ve portföy güncellenir.
 - Her hesabın tek para birimi var (varsayılan TRY); emir maliyeti ve portföy değeri kur servisiyle hesap para birimine çevrilir.
 - Hesap bakiyesi ve pozisyon (adet, ortalama maliyet) takibi, isteğe bağlı komisyon; yetersiz bakiye veya pozisyonda emir iptal edilir.
 - Portföy özeti: pozisyonların güncel değeri ve kâr/zararı.
-- Döviz kurları **Frankfurter** üzerinden TCMB'nin günlük referans kurlarından gelir; hisseler simülasyondur (bkz. [Veri kaynakları](#veri-kaynakları)). Gerçek kaynak hata verirse uygulama simülasyona düşer.
+- Döviz kurları doğrudan **TCMB**'nin resmi günlük kurlarından, ABD hisseleri **Finnhub**'dan (anahtar tanımlıysa) gelir; BIST hisseleri simülasyondur. Gün içi hareket her durumda simüledir (bkz. [Veri kaynakları](#veri-kaynakları)). Gerçek kaynak hata verirse uygulama simülasyona düşer.
 - SQLite veritabanında hesap, varlık, pozisyon, emir ve işlem kayıtları.
 - xUnit ile otomatik testler ve konsol demosu.
 
 ### Yol haritası
-- [x] Gerçek döviz kurları (Frankfurter / TCMB günlük referans kuru)
-- [ ] Gerçek hisse fiyatları (ABD ve BIST şimdilik simülasyon)
+- [x] Gerçek döviz kurları (TCMB günlük resmi kuru; Frankfurter alternatif)
+- [x] Gerçek ABD hisse fiyatları (Finnhub)
+- [ ] Gerçek BIST fiyatları (şimdilik simülasyon)
 - [ ] DevExpress Windows Forms arayüzü
 - [ ] Yapay zeka özeti/açıklaması (alım-satım tavsiyesi vermez)
 
@@ -40,26 +41,93 @@ bakiye ve portföy güncellenir.
 > ⚠️ Uygulama **gerçek alım-satım yapmaz**; emirler, bakiye ve portföy tamamen sanaldır. Gösterilen fiyatlar
 > yatırım kararı için kullanılmamalıdır ve **yatırım tavsiyesi değildir**.
 
-| Varlık | Kaynak | Açıklama |
+| Varlık | Kaynak | Güncellenme |
 |---|---|---|
-| **Döviz** (USDTRY, EURTRY, GBPTRY, CHFTRY, JPYTRY) | **Frankfurter** günlük referans kuru + **simüle gün içi hareket** | Kur, Türkiye Cumhuriyet Merkez Bankası'nın (TCMB) günlük gösterge kurudur. Bu kur simülasyonun başlangıç fiyatı yapılır; gün içindeki dalgalanma rastgele yürüyüşle bu kurun etrafında üretilir. |
-| **ABD hisseleri** (AAPL, MSFT, NVDA, TSLA, AMZN) | Tamamen **simülasyon** | Örnek başlangıç değerlerinden rastgele yürüyüş; gerçek fiyat değildir. |
+| **Döviz** (USDTRY, EURTRY, GBPTRY, CHFTRY, JPYTRY) | **TCMB** resmi günlük kuru + **simüle gün içi hareket** | TCMB iş günlerinde günde bir kez, saat **15:30'dan sonra** yayınlar. Uygulama açılışta bir kez çeker, sonra saatte bir tazeler. |
+| **ABD hisseleri** (AAPL, MSFT, NVDA, TSLA, AMZN) | **Finnhub** gerçek zamanlı fiyat + **simüle gün içi hareket** | Borsa saatlerinde gerçek zamanlı; sembol başına en fazla 30 saniyede bir istek. Anahtar yoksa simülasyon. |
 | **BIST hisseleri** (THYAO, GARAN, ASELS, EREGL, BIMAS) | Tamamen **simülasyon** | Örnek başlangıç değerlerinden rastgele yürüyüş; gerçek fiyat değildir. |
-| **Kur çevirisi** (örn. AAPL USD → TRY hesap) | Önce Frankfurter günlük kuru, alınamazsa simülasyon | `YedekliKurServisi` |
+| **Kur çevirisi** (örn. AAPL USD → TRY hesap) | Önce TCMB kuru, alınamazsa simülasyon | `YedekliKurServisi` |
 
-**Frankfurter ayrıntıları**
+**Gün içi hareket her üçünde de simüledir.** Gerçek kaynaktan gelen değer yalnızca **referans** (başlangıç noktası)
+olarak kullanılır; ekranda gördüğünüz dalgalanma rastgele yürüyüşle bu değerin etrafında üretilir. Yeni bir gerçek değer
+geldiğinde (TCMB'nin yeni günlük kuru, Finnhub'da yeni işlem) simülasyon o değere yeniden sabitlenir. ABD borsası
+kapalıyken Finnhub hep aynı fiyatı verir; fiyat ekranda yine hareket eder ama bu **anlık piyasa fiyatı değildir**.
+Bu kalıp `ReferansliFiyatSaglayiciTemel` soyut sınıfında bir kez yazılmıştır; `DovizFiyatSaglayici` ve
+`FinnhubFiyatSaglayici` ondan türer.
 
-- Ücretsiz, API anahtarı gerekmez: `https://api.frankfurter.dev`.
-- Kullanılan uç: `GET /v2/providers/tcmb/rate/{birim}/try` (USD, EUR, GBP, CHF, JPY için birer istek).
-  Örnek yanıt: `{"date":"2026-11-27","base":"USD","quote":"TRY","rate":50.63215}`.
-- **TCMB sağlayıcısı** Frankfurter dokümanından doğrulandı ([frankfurter.dev/providers/tcmb](https://frankfurter.dev/providers/tcmb/)).
-  Sağlayıcı seçimi yalnızca **v2** API'de var; v1 `latest` ucu (`?base=` / `?symbols=`) sağlayıcı seçemez ve ECB'nin harmanlanmış kurunu verir.
-- JPY kuru **1 JPY** başınadır.
-- Bunlar **anlık değil, günlük referans kurlarıdır**. TCMB iş günlerinde yayınlar; hafta sonu ve tatilde son iş gününün kuru döner.
-- Bu yüzden kurlar **günde bir kez** çekilir: bellekte ve veritabanındaki `Kurlar` tablosunda saklanır, aynı gün tekrar istek atılmaz
-  (uygulama gün içinde kapatılıp açılsa da). Gün, UTC tarihine göre belirlenir.
-- Ağ hatası, zaman aşımı (10 sn), HTTP hatası veya bozuk yanıtta `KurBulunamadiException` fırlar; döviz fiyatı ve kur çevirisi
-  simülasyona düşer. Hangi sembolün hangi kaynaktan geldiği `BilesikFiyatSaglayici.Gunluk` / `KullanilanKaynaklar`'da görülür.
+Varlıklar sekmesindeki **Fiyat kaynağı** kolonu ve alt çubuk o an kullanılan kaynağı gösterir:
+`TCMB + simüle gün içi hareket`, `Finnhub + simüle gün içi hareket` veya `Simülasyon`.
+
+### TCMB (döviz)
+
+- Uç: `https://www.tcmb.gov.tr/kurlar/today.xml` — ücretsiz, **API anahtarı gerekmez**. Tek istekte tüm kurlar gelir.
+- **Referans fiyat olarak `ForexSelling` (Döviz Satış) kullanılır.** Döviz (Forex) kurları elektronik işlemler içindir;
+  Efektif (Banknote) kurları nakit içindir ve makası daha geniştir. Satış kuru, bankaların ve resmi işlemlerin referans
+  aldığı yaygın değerdir. Alış/satış ortalaması yerine tek ve resmi bir değer seçildi.
+- **`Unit` alanına dikkat:** bazı para birimleri 100 birim üzerinden kote edilir (JPY genelde `Unit=100`).
+  XML'deki değer "Unit birim kaç TL" demektir; 1 birimin TL karşılığı için **Unit'e bölünür**. Bölünmezse Japon Yeni 100 kat yanlış çıkar.
+- TCMB kurları iş günlerinde 15:30'dan sonra güncellenir. Hafta sonu ve tatillerde `today.xml` son iş gününün kurunu verir
+  ya da hiç gelmeyebilir; bu durumda **son başarılı kur** önbellekten (bellek ve veritabanındaki `Kurlar` tablosu) kullanılır.
+- Önbellek: açılışta bir kez çekilir, sonra **saatte bir** tazelenir; fiyat akışının her adımında istek atılmaz.
+  Başarısız bir denemeden sonra 5 dakika tekrar denenmez.
+- Ağ hatası, zaman aşımı (10 sn), HTTP hatası veya bozuk XML olur **ve** önbellekte hiç kur yoksa `KurBulunamadiException`
+  fırlar; döviz fiyatı ve kur çevirisi simülasyona düşer.
+
+### Frankfurter (alternatif kur servisi)
+
+`FrankfurterKurServisi` (`api.frankfurter.dev`, TCMB sağlayıcısı, anahtar gerekmez) silinmedi; varsayılan artık TCMB'dir.
+İki servis de `GunlukKurServisiTemel` soyut sınıfından türer ve `IKurServisi`'ni uygular, bu yüzden biri diğerinin yerine
+takılabilir (çok biçimlilik):
+
+```csharp
+var kaynaklar = VeriKaynaklari.Kur(http, piyasa, onbellek, finnhubAnahtari,
+    gunlukKur: new FrankfurterKurServisi(http, onbellek));   // TCMB yerine Frankfurter
+```
+
+### Finnhub (ABD hisseleri)
+
+- Uç: `GET https://finnhub.io/api/v1/quote?symbol=AAPL`. Yanıttaki `c` (son fiyat) referans olarak kullanılır.
+- Anahtar URL'ye değil `X-Finnhub-Token` başlığına konur (Finnhub ikisini de kabul eder); böylece adres bir günlüğe düşse bile anahtar görünmez.
+- Ücretsiz plan dakikada ~60 istek: sembol başına **30 saniyelik önbellek** ve dakikada en fazla 50 istek atan **hız sınırlayıcı** var.
+  Sunucu `429` döndürürse 1 dakika hiç istek atılmaz.
+- `429`, ağ hatası, zaman aşımı, geçersiz JSON veya bilinmeyen sembol: `FiyatAlinamadiException`
+  (429 için ondan türeyen `HizSiniriAsildiException`); o hisse simülasyona düşer ve uyarı günlüğe yazılır.
+- **Anahtar tanımlı değilse** uygulama çökmez: Finnhub hiç devreye girmez, ABD hisseleri sessizce simülasyondan gelir.
+
+#### Finnhub anahtarını tanımlama
+
+1. [finnhub.io](https://finnhub.io/register) üzerinden ücretsiz hesap açın ve panelden API anahtarınızı alın.
+2. Anahtarı **`FINNHUB_API_KEY`** ortam değişkenine yazın. Anahtar koda, `appsettings` dosyasına veya repoya **yazılmaz**.
+
+   Windows (kalıcı, kullanıcı düzeyinde — sonra Visual Studio'yu / terminali yeniden açın):
+
+   ```powershell
+   setx FINNHUB_API_KEY "<anahtarınız>"
+   ```
+
+   Sadece o terminal oturumu için:
+
+   ```powershell
+   $env:FINNHUB_API_KEY = "<anahtarınız>"
+   dotnet run --project PortfolioSim.UI
+   ```
+
+3. Uygulamayı açın; Varlıklar sekmesinde ABD hisselerinin kaynağı `Finnhub + simüle gün içi hareket` olmalıdır.
+
+### Kaynakların kurulumu
+
+Hangi piyasanın hangi kaynaktan geldiği tek yerde, Business katmanındaki `VeriKaynaklari` sınıfında kurulur;
+arayüz ve konsol demosu bunu kullanır:
+
+```
+Piyasa.ABD   → FinnhubFiyatSaglayici (anahtar varsa)   ─┐
+Piyasa.Doviz → DovizFiyatSaglayici (TcmbKurServisi)     ├─▶ BilesikFiyatSaglayici ──hata──▶ SimuleFiyatSaglayici
+Piyasa.BIST  → (kayıtlı değil)                          ─┘
+```
+
+Hangi sembolün hangi kaynaktan geldiği `BilesikFiyatSaglayici.KullanilanKaynaklar`'da, kaynak değişiklikleri ve hatalar
+`Gunluk` / `Uyarilar`'da tutulur (alt çubuğun ipucunda görünür). Testler gerçek API'lere istek atmaz; HTTP için
+`SahteHttpIsleyici` kullanılır.
 
 ## Mimari (katmanlı)
 
@@ -73,7 +141,7 @@ PortfolioSim.Tests ────────▶ Business, Data, Domain
 |---|---|
 | `PortfolioSim.Domain` | Sınıflar, enum'lar, özel exception'lar. Başka katmana bağımlı değil. |
 | `PortfolioSim.Data` | EF Core `PortfolioSimContext`, migration'lar, generic depo (repository) sınıfları. |
-| `PortfolioSim.Business` | İş mantığı: fiyat sağlayıcılar (simüle, döviz, bileşik), kur servisleri (Frankfurter, yedekli, simüle), `EmirMotoru`, `PortfoyHesaplayici`, CRUD servisleri. |
+| `PortfolioSim.Business` | İş mantığı: fiyat sağlayıcılar (simüle, döviz, Finnhub, bileşik), kur servisleri (TCMB, Frankfurter, yedekli, simüle), kaynak kurulumu (`VeriKaynaklari`), `EmirMotoru`, `PortfoyHesaplayici`, CRUD servisleri. |
 | `PortfolioSim.Tests` | xUnit testleri (emir koşulları, bakiye, veritabanı eşlemesi). |
 | `PortfolioSim.ConsoleDemo` | Konsolda kısa demo akışı. |
 
@@ -81,12 +149,12 @@ PortfolioSim.Tests ────────▶ Business, Data, Domain
 
 | Kavram | Nerede |
 |---|---|
-| Soyut sınıf | `Emir`, `KurServisiTemel` (şablon metod), `PortfoySimException` |
-| Kalıtım ve çok biçimlilik | `PiyasaEmri`, `LimitEmri`, `StopEmri`; her biri `KosulSaglandiMi` metodunu kendi kuralıyla yazar. `SabitKurServisi` ve `SimuleKurServisi` kuru farklı yerden alır |
-| Arayüz (interface) | `IFiyatSaglayici` (`SimuleFiyatSaglayici`, `BilesikFiyatSaglayici`), `IKurServisi`, `IVeriDeposu<T>` |
+| Soyut sınıf | `Emir`, `KurServisiTemel` (şablon metod), `GunlukKurServisiTemel` (önbellek + son başarılı kur), `ReferansliFiyatSaglayiciTemel` (gerçek referans + simüle hareket), `PortfoySimException` |
+| Kalıtım ve çok biçimlilik | `PiyasaEmri`, `LimitEmri`, `StopEmri`; her biri `KosulSaglandiMi` metodunu kendi kuralıyla yazar. `TcmbKurServisi` (XML) ve `FrankfurterKurServisi` (JSON) aynı soyut atadan türer, birbirinin yerine takılabilir. `DovizFiyatSaglayici` ve `FinnhubFiyatSaglayici` referans fiyatı farklı yerden alır |
+| Arayüz (interface) | `IFiyatSaglayici` (`SimuleFiyatSaglayici`, `DovizFiyatSaglayici`, `FinnhubFiyatSaglayici`, `BilesikFiyatSaglayici`), `IKurServisi`, `IKurOnbellegi`, `IVeriDeposu<T>` |
 | Generic yapılar | `IVeriDeposu<T>`, `VeriDeposu<T>`, `List<T>`, `Dictionary<K,V>`, `Task<T>` |
 | Kapsülleme | `private set` property'ler; `Hesap.Bakiye` yalnızca `ParaYatir`/`ParaCek` ile değişir; pozisyon listesi `IReadOnlyList` olarak açılır |
-| Özel exception | Ortak atası `PortfoySimException` olan `YetersizBakiyeException`, `YetersizPozisyonException`, `GecersizEmirException`, `KurBulunamadiException` |
+| Özel exception | Ortak atası `PortfoySimException` olan `YetersizBakiyeException`, `YetersizPozisyonException`, `GecersizEmirException`, `KurBulunamadiException`, `FiyatAlinamadiException` ve ondan türeyen `HizSiniriAsildiException` |
 | İstisna yönetimi | `EmirMotoru` içinde `try/catch`; hatalı emir iptal edilir, diğerleri işlenmeye devam eder |
 | Katmanlı mimari | Domain / Data / Business ayrımı |
 
@@ -155,7 +223,8 @@ dotnet ef migrations add MigrationAdi --project src/PortfolioSim.Data
 ## Gizli bilgiler
 
 API anahtarı, parola ve bağlantı bilgileri repoya **girmez**. `.env` ve `appsettings.Development.json`
-dosyaları `.gitignore` ile hariç tutulur.
+dosyaları `.gitignore` ile hariç tutulur. Finnhub anahtarı yalnızca `FINNHUB_API_KEY` ortam değişkeninden okunur
+(bkz. [Finnhub anahtarını tanımlama](#finnhub-anahtarını-tanımlama)); TCMB ve Frankfurter anahtar istemez.
 
 ## Yapay zeka kullanımı
 

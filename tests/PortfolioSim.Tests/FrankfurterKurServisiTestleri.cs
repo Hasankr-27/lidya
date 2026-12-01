@@ -26,7 +26,7 @@ public class FrankfurterKurServisiTestleri
         Assert.Equal(50.63215m, kurlar.TlKarsiliklari[ParaBirimi.USD]);
         Assert.Equal(0.3179915m, kurlar.TlKarsiliklari[ParaBirimi.JPY]);   // 1 JPY başına
         Assert.Equal(new DateOnly(2026, 11, 27), kurlar.KurTarihi);       // cumartesi: son iş günü (cuma)
-        Assert.Equal(FrankfurterKurServisi.KaynakAdi, kurlar.Kaynak);
+        Assert.Equal(FrankfurterKurServisi.Ad, kurlar.Kaynak);
         Assert.Equal(5, isleyici.Istekler.Count);
         Assert.Contains(isleyici.Istekler, u => u.AbsoluteUri == "https://api.frankfurter.dev/v2/providers/tcmb/rate/usd/try");
 
