@@ -68,6 +68,8 @@ namespace PortfolioSim.UI
         /// <summary>Grafik verisi (son 100 nokta), yalnızca bellekte.</summary>
         private readonly GrafikGecmisi _grafik = new(noktaSayisi: 100);
         private readonly Dictionary<string, decimal> _ekrandakiFiyatlar = new();   // son çizilen fiyatlar
+        private List<VarlikSatiri> _tumVarliklar = new();                        // grafik varlık seçicisinin kaynağı
+        private HashSet<string> _portfoySembolleri = new(StringComparer.OrdinalIgnoreCase);   // açık pozisyonlar
         private decimal? _oncekiPortfoyDegeri;
         private decimal? _oncekiKarZarar;
         private int _portfoyYonu;    // +1 son değişim artış, -1 düşüş, 0 henüz değişmedi
@@ -138,6 +140,11 @@ namespace PortfolioSim.UI
             // Grafik sekmesi: sekmeye geçince veya varlık değişince yeniden çiz.
             tabAna.SelectedPageChanged += (_, _) => GrafikleriCiz();
             lueGrafikVarlik.EditValueChanged += (_, _) => GrafikleriCiz();
+            chkSadecePortfoy.CheckedChanged += (_, _) => GrafikVarlikListesiniGuncelle();
+
+            // Pozisyona veya işleme çift tıklayınca o varlığın grafiği açılır.
+            gvPortfoy.DoubleClick += (_, _) => SatirdanGrafigeGit(gvPortfoy);
+            gvYatirimlar.DoubleClick += (_, _) => SatirdanGrafigeGit(gvYatirimlar);
 
             btnEmirVer.Click += async (_, _) => await EmirVerAsync();
             btnAkis.Click += (_, _) => AkisiAcKapat();
@@ -707,6 +714,7 @@ namespace PortfolioSim.UI
                 lueVarlik.Properties.DataSource = veri.Varliklar;
 
             OzetiGoster(veri.Ozet, veri.BekleyenEmirSayisi);
+            _portfoySembolleri = veri.Pozisyonlar.Select(p => p.Sembol).ToHashSet(StringComparer.OrdinalIgnoreCase);
             GrafikVerisiniEkle(veri.Varliklar, veri.Ozet);
             SeciliFiyatiGoster();
             OnizlemeyiGuncelle();
@@ -854,12 +862,47 @@ namespace PortfolioSim.UI
                 _grafik.FiyatEkle(satir.Sembol, simdi, satir.GuncelFiyatSayi);
             _grafik.PortfoyEkle(simdi, ozet.ToplamDeger);
 
+            _tumVarliklar = varliklar;
+            GrafikVarlikListesiniGuncelle();
+        }
+
+        /// <summary>
+        /// Grafik sekmesindeki varlık listesini doldurur: "Sadece portföyümdekiler" işaretliyse yalnızca açık
+        /// pozisyonu olan varlıklar. Seçili varlık listede kalmadıysa ilk varlık seçilir.
+        /// </summary>
+        private void GrafikVarlikListesiniGuncelle()
+        {
+            var liste = chkSadecePortfoy.Checked
+                ? _tumVarliklar.Where(v => _portfoySembolleri.Contains(v.Sembol)).ToList()
+                : _tumVarliklar;
+
             if (!lueGrafikVarlik.IsPopupOpen)
-                lueGrafikVarlik.Properties.DataSource = varliklar;
-            if (lueGrafikVarlik.EditValue is null && varliklar.Count > 0)
-                lueGrafikVarlik.EditValue = varliklar[0].Sembol;   // varsayılan: listedeki ilk varlık
+                lueGrafikVarlik.Properties.DataSource = liste;
+
+            var secili = lueGrafikVarlik.EditValue as string;
+            if (secili is null || !liste.Any(v => v.Sembol == secili))
+                lueGrafikVarlik.EditValue = liste.FirstOrDefault()?.Sembol;   // varsayılan: listedeki ilk varlık
 
             GrafikleriCiz();
+        }
+
+        /// <summary>Çift tıklanan satırın varlığını Grafik sekmesinde açar (başlık veya filtre satırı değilse).</summary>
+        private void SatirdanGrafigeGit(GridView gorunum)
+        {
+            var tik = gorunum.CalcHitInfo(gorunum.GridControl.PointToClient(MousePosition));
+            if (tik.InRow && tik.RowHandle >= 0 && gorunum.GetRow(tik.RowHandle) is IRozetliSatir satir)
+                GrafigeGit(satir.Sembol);
+        }
+
+        /// <summary>Grafik sekmesine geçer ve verilen varlığı seçer.</summary>
+        private void GrafigeGit(string sembol)
+        {
+            // Satılıp kapanmış bir pozisyonun işlemine tıklandıysa varlık filtrede yoktur: filtreyi kaldır.
+            if (chkSadecePortfoy.Checked && !_portfoySembolleri.Contains(sembol))
+                chkSadecePortfoy.Checked = false;   // CheckedChanged listeyi yeniler
+
+            lueGrafikVarlik.EditValue = sembol;
+            tabAna.SelectedTabPage = tabGrafik;     // SelectedPageChanged grafikleri çizer
         }
 
         /// <summary>Grafik sekmesi görünüyorsa seçili varlığın fiyat grafiğini ve portföy grafiğini çizer.</summary>
@@ -871,6 +914,9 @@ namespace PortfolioSim.UI
             if (lueGrafikVarlik.GetSelectedDataRow() is VarlikSatiri varlik)
                 SeriyiDoldur(chartFiyat, _grafik.Fiyatlar(varlik.Sembol), $"{varlik.Sembol} — {varlik.Ad}",
                     $"Fiyat ({varlik.ParaBirimi})", varlik.TurDeger == VarlikTuru.Doviz ? "N4" : "N2");
+            else
+                SeriyiDoldur(chartFiyat, Array.Empty<GrafikNoktasi>(),
+                    chkSadecePortfoy.Checked ? "Portföyünüzde açık pozisyon yok" : "Varlık seçin", "Fiyat", "N2");
 
             SeriyiDoldur(chartPortfoy, _grafik.Portfoy(), "Portföy toplam değeri",
                 $"Değer ({_hesapParaBirimi})", "N2");

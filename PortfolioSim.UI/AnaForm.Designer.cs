@@ -84,6 +84,7 @@ namespace PortfolioSim.UI
         // ---- Grafik sekmesi ----
         private XtraTabPage tabGrafik = null!;
         private LookUpEdit lueGrafikVarlik = null!;
+        private CheckEdit chkSadecePortfoy = null!;
         private ChartControl chartFiyat = null!;
         private ChartControl chartPortfoy = null!;
 
@@ -472,13 +473,17 @@ namespace PortfolioSim.UI
             lueGrafikVarlik.Properties.DropDownRows = 15;
             lueGrafikVarlik.Properties.Columns.Add(new LookUpColumnInfo("Sembol", "Sembol", 60));
             lueGrafikVarlik.Properties.Columns.Add(new LookUpColumnInfo("Ad", "Ad", 170));
+            // İşaretliyse varlık listesinde yalnızca açık pozisyonu olanlar görünür.
+            chkSadecePortfoy = new CheckEdit { Location = new Point(336, 11), Width = 190 };
+            chkSadecePortfoy.Properties.Caption = "Sadece portföyümdekiler";
+
             var lblBilgi = new LabelControl
             {
                 Text = "Son 100 nokta gösterilir; fiyat akışı çalışırken grafikler canlı güncellenir. Veriler yalnızca bellektedir.",
-                Location = new Point(340, 14),
+                Location = new Point(536, 14),
             };
             lblBilgi.Appearance.ForeColor = Tema.IkincilMetin;
-            ust.Controls.AddRange(new Control[] { lblSecim, lueGrafikVarlik, lblBilgi });
+            ust.Controls.AddRange(new Control[] { lblSecim, lueGrafikVarlik, chkSadecePortfoy, lblBilgi });
 
             // Altta iki grafik alt alta: seçili varlığın fiyatı ve portföy toplam değeri.
             var bolme = new SplitContainerControl { Dock = DockStyle.Fill, Horizontal = false, SplitterPosition = 300 };
