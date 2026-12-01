@@ -146,9 +146,8 @@ public class HesapServisi
     {
         var hesap = Getir(hesapId);
 
-        if (_hesaplar.Listele().Count <= 1)
-            throw new IslemReddedildiException(
-                $"'{hesap.Ad}' son kalan simülasyon olduğu için silinemez. Önce yeni bir simülasyon başlatın.");
+        if (SilmeEngeli(hesapId) is { } engel)
+            throw new IslemReddedildiException(engel);
 
         var islemler = _islemler.HesabinIslemleri(hesapId);
         var emirler = _emirler.HesabinEmirleri(hesapId);
@@ -163,6 +162,18 @@ public class HesapServisi
                 _emirler.Sil(emir);
             _hesaplar.Sil(hesap);
         });
+    }
+
+    /// <summary>
+    /// Simülasyon silinemiyorsa nedenini, silinebiliyorsa null döndürür. Arayüz "Emin misiniz?" diye sormadan önce
+    /// buna bakar; Sil de aynı kuralı kullanır (kural tek yerde).
+    /// </summary>
+    public string? SilmeEngeli(int hesapId)
+    {
+        var hesap = Getir(hesapId);
+        return _hesaplar.Listele().Count <= 1
+            ? $"'{hesap.Ad}' son kalan simülasyon olduğu için silinemez. Önce yeni bir simülasyon başlatın."
+            : null;
     }
 
     // ---- Yardımcılar ----

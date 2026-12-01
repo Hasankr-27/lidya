@@ -239,8 +239,10 @@ public class SimulasyonYonetimiTestleri
 
         using var baglam = vt.YeniBaglam();
         var servis = new TestServisleri(baglam).Hesaplar;
+        Assert.Null(servis.SilmeEngeli(bosId));   // iki simülasyon varken silinebilir
         servis.Sil(bosId);
 
+        Assert.Contains("son kalan simülasyon", servis.SilmeEngeli(aktifId));   // arayüz sormadan önce buna bakar
         var hata = Assert.Throws<IslemReddedildiException>(() => servis.Sil(aktifId));
         Assert.Contains("son kalan simülasyon", hata.Message);
 
