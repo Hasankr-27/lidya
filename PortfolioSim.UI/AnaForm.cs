@@ -269,6 +269,12 @@ namespace PortfolioSim.UI
                 await TumunuYenileAsync();
                 BasariYaz($"{SatirDonusturucu.Para(tutar, _hesapParaBirimi)} {(yatir ? "yatırıldı" : "çekildi")}.");
             }
+            catch (YetersizBakiyeException b)
+            {
+                // Genel mesaj "emir" der; para çekmede daha doğru bir cümle kuralım.
+                HataYaz($"Bakiye yetersiz. Hesapta {SatirDonusturucu.Para(b.MevcutBakiye, b.ParaBirimi)} var, " +
+                        $"çekilmek istenen {SatirDonusturucu.Para(b.GerekenTutar, b.ParaBirimi)}.");
+            }
             catch (Exception ex)
             {
                 HataYaz(KullaniciMesaji(ex));
