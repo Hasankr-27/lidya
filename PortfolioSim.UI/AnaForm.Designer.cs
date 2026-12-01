@@ -480,7 +480,7 @@ namespace PortfolioSim.UI
 
             var lblBilgi = new LabelControl
             {
-                Text = "Son 100 nokta gösterilir; fiyat akışı çalışırken grafikler canlı güncellenir. Veriler yalnızca bellektedir.",
+                Text = "Son 24 saat; fiyatlar dakikada bir kaydedilir, akış açıkken canlı güncellenir.",
                 Location = new Point(536, 14),
             };
             lblBilgi.Appearance.ForeColor = Tema.IkincilMetin;

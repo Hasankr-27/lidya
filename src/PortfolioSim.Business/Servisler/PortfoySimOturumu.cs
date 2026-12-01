@@ -19,6 +19,7 @@ public sealed class PortfoySimOturumu : IDisposable
     public VarlikServisi Varliklar { get; }
     public EmirServisi Emirler { get; }
     public IslemServisi Islemler { get; }
+    public FiyatGecmisiServisi FiyatGecmisi { get; }
 
     public PortfoySimOturumu(DbContextOptions<PortfolioSimContext> ayarlar, EmirMotoru motor)
     {
@@ -31,6 +32,7 @@ public sealed class PortfoySimOturumu : IDisposable
         Varliklar = new VarlikServisi(new VarlikDeposu(_baglam), kayitBirimi);
         Emirler = new EmirServisi(emirDeposu, new IslemDeposu(_baglam), kayitBirimi, motor);
         Islemler = new IslemServisi(new IslemDeposu(_baglam), kayitBirimi);
+        FiyatGecmisi = new FiyatGecmisiServisi(new FiyatGecmisiDeposu(_baglam));
     }
 
     /// <summary>Yerel SQLite dosyasıyla oturum açar (varsayılan: portfoysim.db).</summary>

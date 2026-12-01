@@ -62,6 +62,31 @@ namespace PortfolioSim.Data.Migrations
                     b.UseTphMappingStrategy();
                 });
 
+            modelBuilder.Entity("PortfolioSim.Domain.Modeller.FiyatKaydi", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<decimal>("Fiyat")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("VarlikId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime>("Zaman")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Zaman");
+
+                    b.HasIndex("VarlikId", "Zaman");
+
+                    b.ToTable("FiyatGecmisi", (string)null);
+                });
+
             modelBuilder.Entity("PortfolioSim.Domain.Modeller.Hesap", b =>
                 {
                     b.Property<int>("Id")
@@ -278,6 +303,17 @@ namespace PortfolioSim.Data.Migrations
                         .IsRequired();
 
                     b.Navigation("Hesap");
+
+                    b.Navigation("Varlik");
+                });
+
+            modelBuilder.Entity("PortfolioSim.Domain.Modeller.FiyatKaydi", b =>
+                {
+                    b.HasOne("PortfolioSim.Domain.Modeller.Varlik", "Varlik")
+                        .WithMany()
+                        .HasForeignKey("VarlikId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
 
                     b.Navigation("Varlik");
                 });

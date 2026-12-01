@@ -21,6 +21,7 @@ public class PortfolioSimContext : DbContext
     public DbSet<Emir> Emirler => Set<Emir>();
     public DbSet<Islem> Islemler => Set<Islem>();
     public DbSet<KurKaydi> Kurlar => Set<KurKaydi>();
+    public DbSet<FiyatKaydi> FiyatGecmisi => Set<FiyatKaydi>();
 
     // Tüm tablolar için ortak kurallar tek yerden:
     // para/fiyat alanları aynı hassasiyette, enum'lar okunabilir metin olarak saklanır.
@@ -78,6 +79,16 @@ public class PortfolioSimContext : DbContext
             k.ToTable("Kurlar");
             k.Property(x => x.Kaynak).IsRequired().HasMaxLength(50);
             k.HasIndex(x => x.ParaBirimi).IsUnique();
+        });
+
+        // Fiyat geçmişi: grafikler için varlık başına dakikada bir fiyat. Sorgular hep "şu varlığın şu
+        // zamandan sonraki kayıtları" veya "şu zamandan eski kayıtlar" olduğundan (VarlikId, Zaman) indeksli.
+        model.Entity<FiyatKaydi>(f =>
+        {
+            f.ToTable("FiyatGecmisi");
+            f.HasOne(x => x.Varlik).WithMany().HasForeignKey(x => x.VarlikId).OnDelete(DeleteBehavior.Cascade);
+            f.HasIndex(x => new { x.VarlikId, x.Zaman });
+            f.HasIndex(x => x.Zaman);
         });
 
         model.Entity<Islem>(i =>

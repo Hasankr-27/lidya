@@ -100,6 +100,7 @@ namespace PortfolioSim.UI
             List<IslemSatiri> Islemler,
             List<VarlikSatiri> Varliklar,
             List<GrafikSeviyesi> Seviyeler,
+            IReadOnlyList<FiyatKaydi> YeniFiyatKayitlari,
             int BekleyenEmirSayisi,
             string KaynakMetni,
             string KaynakAyrintisi);
@@ -173,9 +174,22 @@ namespace PortfolioSim.UI
             await _kilit.WaitAsync();
             try
             {
-                var (hesap, kurUyarisi) = await Task.Run(async () =>
+                var (hesap, kurUyarisi, fiyatGecmisi) = await Task.Run(async () =>
                 {
                     _oturum = PortfoySimOturumu.DosyaIleAc(_motor, VeritabaniYolu);
+
+                    // Grafik geçmişi: 7 günden eskiler silinir, son 24 saat okunur. Bu bir kolaylık özelliği;
+                    // okunamazsa uygulama yine açılır, grafik boş başlar.
+                    IReadOnlyList<FiyatKaydi> gecmis = [];
+                    try
+                    {
+                        _oturum.FiyatGecmisi.EskileriTemizle(DateTime.UtcNow);
+                        gecmis = _oturum.FiyatGecmisi.GosterimKayitlari(DateTime.UtcNow);
+                    }
+                    catch (Exception ex) when (ex is PortfoySimException or Microsoft.Data.Sqlite.SqliteException)
+                    {
+                        // Sessiz geç: grafik yalnızca canlı veriyle çalışır.
+                    }
 
                     string? uyari = null;
                     try
@@ -189,8 +203,11 @@ namespace PortfolioSim.UI
                     }
 
                     // En son başlatılan simülasyon açılır (eski simülasyonlar veritabanında kalır).
-                    return (_oturum.Hesaplar.Listele().OrderByDescending(h => h.Id).FirstOrDefault(), uyari);
+                    return (_oturum.Hesaplar.Listele().OrderByDescending(h => h.Id).FirstOrDefault(), uyari, gecmis);
                 });
+
+                foreach (var kayit in fiyatGecmisi)
+                    _grafik.KaliciEkle(kayit.Varlik.Sembol, kayit.Zaman.ToLocalTime(), kayit.Fiyat);
 
                 // Hiç simülasyon yoksa: ne kadarla başlayacağı kullanıcıya sorulur (sabit bir tutar yok).
                 if (hesap is null)
@@ -718,6 +735,8 @@ namespace PortfolioSim.UI
             OzetiGoster(veri.Ozet, veri.BekleyenEmirSayisi);
             _portfoySembolleri = veri.Pozisyonlar.Select(p => p.Sembol).ToHashSet(StringComparer.OrdinalIgnoreCase);
             _seviyeler = veri.Seviyeler;
+            foreach (var kayit in veri.YeniFiyatKayitlari)
+                _grafik.KaliciEkle(kayit.Varlik.Sembol, kayit.Zaman.ToLocalTime(), kayit.Fiyat);
             GrafikVerisiniEkle(veri.Varliklar, veri.Ozet);
             SeciliFiyatiGoster();
             OnizlemeyiGuncelle();
@@ -753,11 +772,15 @@ namespace PortfolioSim.UI
             // Varlıklar ve güncel fiyatları
             var varliklar = oturum.Varliklar.Listele();
             var varlikSatirlari = new List<VarlikSatiri>();
+            var alinanFiyatlar = new List<(Varlik, decimal)>();
             foreach (var varlik in varliklar)
             {
                 decimal? fiyat = await FiyatAlAsync(varlik);
                 if (fiyat is { } f)
+                {
                     _sonFiyatlar[varlik.Sembol] = f;
+                    alinanFiyatlar.Add((varlik, f));
+                }
 
                 varlikSatirlari.Add(SatirDonusturucu.VarligaCevir(
                     varlik, fiyat,
@@ -766,6 +789,17 @@ namespace PortfolioSim.UI
             }
 
             var (kaynakMetni, kaynakAyrintisi) = KaynakBilgisi(varliklar);
+
+            // Fiyat geçmişi: Business her varlık için en fazla dakikada bir kayıt yazar (her tick'te değil).
+            IReadOnlyList<FiyatKaydi> yeniKayitlar = [];
+            try
+            {
+                yeniKayitlar = oturum.FiyatGecmisi.KaydetGerekirse(alinanFiyatlar, DateTime.UtcNow);
+            }
+            catch (PortfoySimException)
+            {
+                // Geçmiş yazılamadıysa ekran yine tazelenir; bir sonraki turda tekrar denenir.
+            }
 
             // Fiyat grafiğindeki yatay seviyeler: açık pozisyonların ortalama maliyeti.
             var seviyeler = new List<GrafikSeviyesi>();
@@ -791,7 +825,7 @@ namespace PortfolioSim.UI
                 .Select(SatirDonusturucu.EmirSeviyesi)
                 .OfType<GrafikSeviyesi>());
 
-            return new EkranVerisi(ozet, pozisyonSatirlari, emirSatirlari, islemSatirlari, varlikSatirlari, seviyeler,
+            return new EkranVerisi(ozet, pozisyonSatirlari, emirSatirlari, islemSatirlari, varlikSatirlari, seviyeler, yeniKayitlar,
                 emirler.Count(e => e.Durum == EmirDurumu.Bekliyor), kaynakMetni, kaynakAyrintisi);
         }
 
