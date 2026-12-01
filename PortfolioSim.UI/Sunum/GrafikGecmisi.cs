@@ -126,5 +126,18 @@ public sealed class GrafikGecmisi
         return liste;
     }
 
+    /// <summary>Bugünden önceki son günlük kapanış (günlük değişimi hesaplamak için); bilinmiyorsa null.</summary>
+    public decimal? OncekiKapanis(string sembol, DateTime bugun)
+    {
+        if (!_gunluk.TryGetValue(sembol, out var liste))
+            return null;
+        for (int i = liste.Count - 1; i >= 0; i--)
+        {
+            if (liste.Keys[i].Date < bugun.Date)
+                return liste.Values[i].Deger;
+        }
+        return null;
+    }
+
     public IReadOnlyList<GrafikNoktasi> Portfoy() => _portfoy.Listele();
 }

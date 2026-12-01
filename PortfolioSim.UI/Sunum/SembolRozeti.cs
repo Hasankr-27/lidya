@@ -39,29 +39,35 @@ public static class SembolRozeti
 
         // Önce hücrenin normal arka planı (seçim ve fiyat vurgusu rengi dahil).
         e.Appearance.FillRectangle(e.Cache, e.Bounds);
+        RozetCiz(e.Cache.Graphics, e.Bounds, satir.Sembol, satir.PiyasaDeger, RozetYazisi);
+        e.Handled = true;   // varsayılan metin çizimini atla
+    }
 
-        var g = e.Cache.Graphics;
+    /// <summary>
+    /// Rozeti verilen alanın soluna, dikeyde ortalı çizer (grid hücresi ve "Seçili varlık" kartı ortak kullanır).
+    /// </summary>
+    public static void RozetCiz(Graphics g, Rectangle alan, string sembol, Piyasa piyasa, Font yazi)
+    {
         var eskiKip = g.SmoothingMode;
         g.SmoothingMode = SmoothingMode.AntiAlias;
 
-        var yaziBoyu = g.MeasureString(satir.Sembol, RozetYazisi);
-        int yukseklik = Math.Min(e.Bounds.Height - 8, (int)yaziBoyu.Height + 6);
+        var yaziBoyu = g.MeasureString(sembol, yazi);
+        int yukseklik = Math.Min(alan.Height - 8, (int)yaziBoyu.Height + 6);
         var rozet = new Rectangle(
-            e.Bounds.X + 6,
-            e.Bounds.Y + (e.Bounds.Height - yukseklik) / 2,
+            alan.X + 6,
+            alan.Y + (alan.Height - yukseklik) / 2,
             (int)yaziBoyu.Width + 12,
             yukseklik);
 
         using (var yol = YuvarlakDikdortgen(rozet, yaricap: 6))
-        using (var firca = new SolidBrush(Renk(satir.PiyasaDeger)))
+        using (var firca = new SolidBrush(Renk(piyasa)))
             g.FillPath(firca, yol);
 
         using var bicim = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
         using var yaziFircasi = new SolidBrush(Tema.RozetYazisi);
-        g.DrawString(satir.Sembol, RozetYazisi, yaziFircasi, rozet, bicim);
+        g.DrawString(sembol, yazi, yaziFircasi, rozet, bicim);
 
         g.SmoothingMode = eskiKip;
-        e.Handled = true;   // varsayılan metin çizimini atla
     }
 
     private static GraphicsPath YuvarlakDikdortgen(Rectangle r, int yaricap)

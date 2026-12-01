@@ -40,9 +40,8 @@ namespace PortfolioSim.UI
         private SimpleButton btnParaCek = null!;
 
         // ---- Sağ panel: emir formu ----
-        private PanelControl panelSag = null!;
+        private XtraScrollableControl panelSag = null!;   // pencere kısaysa kayar, hiçbir şey kesilmez
         private LookUpEdit lueVarlik = null!;
-        private LabelControl lblSeciliFiyat = null!;
         private RadioGroup rgYon = null!;
         private ComboBoxEdit cmbEmirTuru = null!;
         private RadioGroup rgMiktarTuru = null!;
@@ -54,6 +53,10 @@ namespace PortfolioSim.UI
         private LabelControl lblHata = null!;
         private SimpleButton btnAkis = null!;
         private SimpleButton btnYeniSimulasyon = null!;
+        private SeciliVarlikKarti kartSeciliVarlik = null!;
+
+        /// <summary>Sağ paneldeki kontroller, yukarıdan aşağı sırasıyla ve her birinin üstündeki boşlukla.</summary>
+        private readonly List<(Control Kontrol, int UstBosluk)> _sagPanelSirasi = new();
 
         // ---- Alt panel: uyarı ve kaynak ----
         private PanelControl panelAlt = null!;
@@ -193,21 +196,24 @@ namespace PortfolioSim.UI
 
         private void SagPaneliOlustur()
         {
-            panelSag = new PanelControl { Dock = DockStyle.Right, Width = 270, Padding = new Padding(12) };
+            panelSag = new XtraScrollableControl { Dock = DockStyle.Right, Width = 286 };
 
-            const int sol = 14;
-            const int genislik = 240;
-            int y = 12;
+            // Kontroller burada sırayla eklenir; konumlarını SagPaneliYerlestir verir (üst üste, sabit boşluklarla).
+            // Böylece önizleme boşken yer kaplamaz ve formla butonlar arasında boşluk kalmaz.
+            void Ekle(Control kontrol, int ustBosluk)
+            {
+                _sagPanelSirasi.Add((kontrol, ustBosluk));
+                panelSag.Controls.Add(kontrol);
+            }
+            LabelControl AlanEtiketi(string metin) => new() { Text = metin };
 
-            var baslik = new LabelControl { Text = "Emir ver", Location = new Point(sol, y) };
+            var baslik = new LabelControl { Text = "Emir ver" };
             baslik.Appearance.Font = new Font("Segoe UI", 12f, FontStyle.Bold);
-            panelSag.Controls.Add(baslik);
-            y += 34;
+            Ekle(baslik, 12);
 
             // Varlık seçimi
-            panelSag.Controls.Add(new LabelControl { Text = "Varlık", Location = new Point(sol, y) });
-            y += 20;
-            lueVarlik = new LookUpEdit { Location = new Point(sol, y), Width = genislik };
+            Ekle(AlanEtiketi("Varlık"), 8);
+            lueVarlik = new LookUpEdit();
             lueVarlik.Properties.DisplayMember = "Gorunen";
             lueVarlik.Properties.ValueMember = "Sembol";
             lueVarlik.Properties.NullText = "Varlık seçin";
@@ -216,101 +222,129 @@ namespace PortfolioSim.UI
             lueVarlik.Properties.Columns.Add(new LookUpColumnInfo("Sembol", "Sembol", 60));
             lueVarlik.Properties.Columns.Add(new LookUpColumnInfo("Ad", "Ad", 170));
             lueVarlik.Properties.Columns.Add(new LookUpColumnInfo("GuncelFiyat", "Fiyat", 100));
-            panelSag.Controls.Add(lueVarlik);
-            y += 24;
-            lblSeciliFiyat = new LabelControl { Location = new Point(sol, y), Text = " " };
-            lblSeciliFiyat.Appearance.ForeColor = Tema.IkincilMetin;
-            panelSag.Controls.Add(lblSeciliFiyat);
-            y += 24;
+            Ekle(lueVarlik, 3);
 
             // Yön
-            panelSag.Controls.Add(new LabelControl { Text = "Yön", Location = new Point(sol, y) });
-            y += 20;
-            rgYon = new RadioGroup { Location = new Point(sol, y), Size = new Size(genislik, 28) };
+            Ekle(AlanEtiketi("Yön"), 8);
+            rgYon = new RadioGroup { Height = 28 };
             rgYon.Properties.Columns = 2;
             rgYon.Properties.Items.Add(new RadioGroupItem(EmirYonu.Al, "Al"));
             rgYon.Properties.Items.Add(new RadioGroupItem(EmirYonu.Sat, "Sat"));
             rgYon.SelectedIndex = 0;
-            panelSag.Controls.Add(rgYon);
-            y += 34;
+            Ekle(rgYon, 3);
 
             // Emir türü
-            panelSag.Controls.Add(new LabelControl { Text = "Emir türü", Location = new Point(sol, y) });
-            y += 20;
-            cmbEmirTuru = new ComboBoxEdit { Location = new Point(sol, y), Width = genislik };
+            Ekle(AlanEtiketi("Emir türü"), 8);
+            cmbEmirTuru = new ComboBoxEdit();
             cmbEmirTuru.Properties.TextEditStyle = TextEditStyles.DisableTextEditor;   // sadece listeden seçilir
             cmbEmirTuru.Properties.Items.AddRange(new[] { EmirTuruPiyasa, EmirTuruLimit, EmirTuruStop });
             cmbEmirTuru.SelectedIndex = 0;
-            panelSag.Controls.Add(cmbEmirTuru);
-            y += 32;
+            Ekle(cmbEmirTuru, 3);
 
             // Miktar: adet mi, tutar mı?
-            rgMiktarTuru = new RadioGroup { Location = new Point(sol, y), Size = new Size(genislik, 28) };
+            rgMiktarTuru = new RadioGroup { Height = 28 };
             rgMiktarTuru.Properties.Columns = 2;
             rgMiktarTuru.Properties.Items.Add(new RadioGroupItem(MiktarAdet, "Adet ile"));
             rgMiktarTuru.Properties.Items.Add(new RadioGroupItem(MiktarTutar, "Tutar ile"));
             rgMiktarTuru.SelectedIndex = 0;
-            panelSag.Controls.Add(rgMiktarTuru);
-            y += 32;
+            Ekle(rgMiktarTuru, 10);
 
-            lblMiktar = new LabelControl { Text = "Adet", Location = new Point(sol, y) };
-            panelSag.Controls.Add(lblMiktar);
-            y += 20;
-            txtAdet = new TextEdit { Location = new Point(sol, y), Width = genislik };
+            lblMiktar = AlanEtiketi("Adet");
+            Ekle(lblMiktar, 8);
+            txtAdet = new TextEdit();
             txtAdet.Properties.NullValuePrompt = "örn. 10";
-            panelSag.Controls.Add(txtAdet);
-            y += 32;
+            Ekle(txtAdet, 3);
 
             // Fiyat (limit / stop)
-            panelSag.Controls.Add(new LabelControl { Text = "Fiyat (limit / stop, varlığın para biriminde)", Location = new Point(sol, y) });
-            y += 20;
-            txtFiyat = new TextEdit { Location = new Point(sol, y), Width = genislik };
+            Ekle(AlanEtiketi("Fiyat (limit / stop, varlığın para biriminde)"), 8);
+            txtFiyat = new TextEdit();
             txtFiyat.Properties.NullValuePrompt = "Piyasa emrinde gerekmez";
-            panelSag.Controls.Add(txtFiyat);
-            y += 32;
+            Ekle(txtFiyat, 3);
 
-            // Önizleme: kaç adet, tahmini maliyet (komisyon dahil), işlem sonrası nakit.
-            lblOnizleme = new LabelControl
-            {
-                Location = new Point(sol, y),
-                AutoSizeMode = LabelAutoSizeMode.None,
-                Size = new Size(genislik, 86),
-                Text = "",
-            };
+            // Önizleme: kaç adet, tahmini maliyet (komisyon dahil), işlem sonrası nakit. Boşken gizli, doluyken metni kadar.
+            lblOnizleme = new LabelControl { AutoSizeMode = LabelAutoSizeMode.Vertical, Text = "", Visible = false };
             lblOnizleme.Appearance.TextOptions.WordWrap = WordWrap.Wrap;
-            lblOnizleme.Appearance.TextOptions.VAlignment = VertAlignment.Top;
-            lblOnizleme.Padding = new Padding(4);
-            panelSag.Controls.Add(lblOnizleme);
-            y += 92;
+            lblOnizleme.Padding = new Padding(2);
+            Ekle(lblOnizleme, 8);
 
-            btnEmirVer = new SimpleButton { Text = "Emir ver", Location = new Point(sol, y), Size = new Size(genislik, 34) };
+            btnEmirVer = new SimpleButton { Text = "Emir ver", Height = 34 };
             btnEmirVer.Appearance.Font = new Font("Segoe UI", 10f, FontStyle.Bold);
-            panelSag.Controls.Add(btnEmirVer);
-            y += 42;
+            Ekle(btnEmirVer, 10);
 
-            // Hata / bilgi mesajı: birkaç satıra sarılır.
-            lblHata = new LabelControl
-            {
-                Location = new Point(sol, y),
-                AutoSizeMode = LabelAutoSizeMode.None,
-                Size = new Size(genislik, 58),
-                Text = "",
-            };
+            // Hata / bilgi mesajı: metni kadar yer kaplar, birkaç satıra sarılır.
+            lblHata = new LabelControl { AutoSizeMode = LabelAutoSizeMode.Vertical, Text = "" };
             lblHata.Appearance.TextOptions.WordWrap = WordWrap.Wrap;
-            lblHata.Appearance.TextOptions.VAlignment = VertAlignment.Top;
             lblHata.Appearance.ForeColor = Tema.Zarar;
-            panelSag.Controls.Add(lblHata);
-            y += 62;
+            Ekle(lblHata, 6);
 
-            btnAkis = new SimpleButton { Text = "Fiyat akışını başlat", Location = new Point(sol, y), Size = new Size(genislik, 34) };
-            panelSag.Controls.Add(btnAkis);
-            y += 52;
+            btnAkis = new SimpleButton { Text = "Fiyat akışını başlat", Height = 32 };
+            Ekle(btnAkis, 10);
 
             // Yeni simülasyon: kullanıcı istediği tutarla (20 bin, 500 bin...) baştan başlar; eski simülasyon kayıtlı kalır.
-            btnYeniSimulasyon = new SimpleButton { Text = "Yeni simülasyon başlat…", Location = new Point(sol, y), Size = new Size(genislik, 34) };
+            btnYeniSimulasyon = new SimpleButton { Text = "Yeni simülasyon başlat…", Height = 32 };
             btnYeniSimulasyon.ToolTip = "Başlangıç tutarını siz belirlersiniz; mevcut simülasyon silinmez.";
-            panelSag.Controls.Add(btnYeniSimulasyon);
+            Ekle(btnYeniSimulasyon, 6);
+
+            // Kalan alan: seçili varlığın özeti.
+            kartSeciliVarlik = new SeciliVarlikKarti();
+            panelSag.Controls.Add(kartSeciliVarlik);
+
+            // Metin değişince önizleme/mesaj yüksekliği değişir: yerleşim yeniden hesaplanır.
+            kartSeciliVarlik.IcerikYuksekligiDegisti += (_, _) => SagPaneliYerlestir();
+            lblOnizleme.TextChanged += (_, _) => SagPaneliYerlestir();
+            lblHata.TextChanged += (_, _) => SagPaneliYerlestir();
+            lblHata.SizeChanged += (_, _) => SagPaneliYerlestir();
+            panelSag.Resize += (_, _) => SagPaneliYerlestir();
+            SagPaneliYerlestir();
         }
+
+        /// <summary>
+        /// Sağ paneldeki kontrolleri yukarıdan aşağı dizer; boş önizleme yer kaplamaz. En alttaki "Seçili varlık" kartı
+        /// kalan yüksekliği doldurur.
+        /// </summary>
+        private void SagPaneliYerlestir()
+        {
+            if (_yerlesiyor)
+                return;   // yerleşim sırasında oluşan boyut olayları tekrar tetiklemesin
+            _yerlesiyor = true;
+            try
+            {
+                const int sol = 14;
+                // Dikey kaydırma çubuğunun yeri her zaman ayrılır: çubuk çıkınca içerik daralıp yatay çubuk da çıkmasın.
+                int genislik = panelSag.Width - 2 * sol - SystemInformation.VerticalScrollBarWidth;
+                int kayma = panelSag.AutoScrollPosition.Y;   // panel kaydırılmışsa konumlar ona göre (negatif)
+                int y = 0;
+
+                lblOnizleme.Visible = !string.IsNullOrWhiteSpace(lblOnizleme.Text);
+                foreach (var (kontrol, ustBosluk) in _sagPanelSirasi)
+                {
+                    if (kontrol == lblOnizleme && !lblOnizleme.Visible)
+                        continue;
+                    if (kontrol == lblHata)
+                    {
+                        lblHata.Visible = !string.IsNullOrWhiteSpace(lblHata.Text);   // boş mesaj yer kaplamaz
+                        if (!lblHata.Visible)
+                            continue;
+                    }
+
+                    y += ustBosluk;
+                    kontrol.Width = genislik;   // önce genişlik: sarılan etiketlerin yüksekliği buna göre hesaplanır
+                    kontrol.Location = new Point(sol, y + kayma);
+                    y += kontrol.Height;
+                }
+
+                // Kart kalan alanı doldurur; içeriği daha uzunsa o kadar uzar ve panel kaydırılır.
+                y += 12;
+                int kalan = panelSag.ClientSize.Height - y - 12;
+                kartSeciliVarlik.SetBounds(sol, y + kayma, genislik, Math.Max(kartSeciliVarlik.IcerikYuksekligi, kalan));
+            }
+            finally
+            {
+                _yerlesiyor = false;
+            }
+        }
+
+        private bool _yerlesiyor;
 
         // ================= Alt panel =================
 

@@ -78,6 +78,7 @@ namespace PortfolioSim.UI
         private readonly Dictionary<string, decimal> _ekrandakiFiyatlar = new();   // son çizilen fiyatlar
         private List<VarlikSatiri> _tumVarliklar = new();                        // grafik varlık seçicisinin kaynağı
         private HashSet<string> _portfoySembolleri = new(StringComparer.OrdinalIgnoreCase);   // açık pozisyonlar
+        private Dictionary<string, PozisyonSatiri> _pozisyonSatirlari = new(StringComparer.OrdinalIgnoreCase);   // "Seçili varlık" kartı için
         private List<GrafikSeviyesi> _seviyeler = new();                         // maliyet ve bekleyen emir çizgileri
         private decimal? _oncekiPortfoyDegeri;
         private decimal? _oncekiKarZarar;
@@ -298,6 +299,7 @@ namespace PortfolioSim.UI
             foreach (var satir in rapor.Gunluk)
                 System.Diagnostics.Trace.WriteLine($"[Fiyat geçmişi] {satir}");   // günlük: Visual Studio Output penceresi
             GrafikleriCiz();
+            SeciliFiyatiGoster();   // "Seçili varlık" kartındaki günlük değişim önceki kapanışa bakar
         }
 
         /// <summary>Veritabanından gelen bir fiyat kaydını türüne göre grafiğin dakikalık veya günlük serisine ekler.</summary>
@@ -807,6 +809,7 @@ namespace PortfolioSim.UI
 
             OzetiGoster(veri.Ozet, veri.BekleyenEmirSayisi);
             _portfoySembolleri = veri.Pozisyonlar.Select(p => p.Sembol).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            _pozisyonSatirlari = veri.Pozisyonlar.ToDictionary(p => p.Sembol, StringComparer.OrdinalIgnoreCase);
             _seviyeler = veri.Seviyeler;
             foreach (var kayit in veri.YeniFiyatKayitlari)
                 GrafigeKayitEkle(kayit);
@@ -1294,11 +1297,23 @@ namespace PortfolioSim.UI
                 tmrVurgu.Stop();
         }
 
-        /// <summary>Emir formunda seçili varlığın güncel fiyatını gösterir (limit/stop fiyatı girerken yol gösterir).</summary>
+        /// <summary>
+        /// Sağ paneldeki "Seçili varlık" kartını emir formunda seçili varlıkla doldurur: güncel fiyat, önceki günün
+        /// kapanışına göre değişim ve varsa pozisyon. Varlık seçili değilse kart "Varlık seçin" der.
+        /// </summary>
         private void SeciliFiyatiGoster()
         {
-            var satir = lueVarlik.GetSelectedDataRow() as VarlikSatiri;
-            lblSeciliFiyat.Text = satir is null ? " " : $"Güncel fiyat: {satir.GuncelFiyat}";
+            if (lueVarlik.GetSelectedDataRow() is not VarlikSatiri satir)
+            {
+                kartSeciliVarlik.Goster(null, null, null);
+                return;
+            }
+
+            decimal? gunlukDegisim = null;
+            if (satir.GuncelFiyatSayi > 0 && _grafik.OncekiKapanis(satir.Sembol, DateTime.Now) is { } onceki && onceki > 0)
+                gunlukDegisim = Math.Round((satir.GuncelFiyatSayi - onceki) / onceki * 100m, 2);
+
+            kartSeciliVarlik.Goster(satir, gunlukDegisim, _pozisyonSatirlari.GetValueOrDefault(satir.Sembol));
         }
 
         // ================= Emir formu yardımcıları =================
