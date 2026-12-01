@@ -391,6 +391,14 @@ namespace PortfolioSim.UI
             tabGrafik = new XtraTabPage { Text = "Grafik" };
             tabAna.TabPages.AddRange(new[] { tabPortfoy, tabEmirler, tabYatirimlar, tabVarliklar, tabGrafik });
 
+            // Sekme başlıkları grid yazısıyla (11 pt) uyumlu: 12 pt, seçili sekme kalın.
+            tabAna.AppearancePage.Header.Font = new Font("Segoe UI", 12f);
+            tabAna.AppearancePage.Header.Options.UseFont = true;
+            tabAna.AppearancePage.HeaderActive.Font = new Font("Segoe UI", 12f, FontStyle.Bold);
+            tabAna.AppearancePage.HeaderActive.Options.UseFont = true;
+            tabAna.AppearancePage.HeaderHotTracked.Font = new Font("Segoe UI", 12f);
+            tabAna.AppearancePage.HeaderHotTracked.Options.UseFont = true;
+
             // Portföy
             (gridPortfoy, gvPortfoy) = GridOlustur(tabPortfoy, "Henüz pozisyonunuz yok. Emir vererek başlayabilirsiniz.");
             KolonEkle(gvPortfoy, "Sembol", "Sembol", 95);

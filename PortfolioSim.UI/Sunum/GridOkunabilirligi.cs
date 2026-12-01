@@ -2,6 +2,7 @@ using System.Runtime.CompilerServices;
 using DevExpress.Utils;
 using DevExpress.XtraGrid;
 using DevExpress.XtraGrid.Views.Grid;
+using DevExpress.XtraGrid.Views.Grid.ViewInfo;
 
 namespace PortfolioSim.UI.Sunum;
 
@@ -22,6 +23,12 @@ public static class GridOkunabilirligi
     public const int EnAzSatirYuksekligi = 38;
     public const int EnFazlaSatirYuksekligi = 60;
     public const int BaslikYuksekligi = 42;
+
+    /// <summary>
+    /// Özet şeridi, şerit açıkken satırlar en az bu yükseklikte kalabiliyorsa görünür. 60 px (üst sınır) şartı
+    /// 15 satırlık Varlıklar listesinde ~1000 px'lik grid isterdi ve şerit normal ekranda hiç görünmezdi.
+    /// </summary>
+    public const int SeritIcinSatirYuksekligi = 44;
 
     /// <summary>Best-fit genişliğine eklenen küçük pay (piksel); sayılar kenara yapışmasın.</summary>
     private const int HucrePayi = 8;
@@ -97,8 +104,8 @@ public static class GridOkunabilirligi
     }
 
     /// <summary>
-    /// Grid'in altındaki özet şeridini bağlar. Şerit yalnızca satırlar üst sınıra (60 px) dayanıp hâlâ yer kaldığında
-    /// görünür; kalabalık listede yer kaplamaz.
+    /// Grid'in altındaki özet şeridini bağlar. Şerit yalnızca, şerit açıkken bile satırlar ferah kalıyorsa
+    /// (en az <see cref="SeritIcinSatirYuksekligi"/> px) görünür; kalabalık listede yer kaplamaz.
     /// </summary>
     public static void OzetSeridiBagla(GridView gorunum, Control serit)
     {
@@ -120,7 +127,7 @@ public static class GridOkunabilirligi
 
     /// <summary>
     /// Satır yüksekliğini mevcut alana göre ayarlar: alan / satır sayısı, en az 38 en fazla 60 piksel.
-    /// Satırlar 60'a dayanıp altta özet şeridine yetecek kadar yer kalıyorsa şeridi gösterir.
+    /// Şerit açıkken bile satırlar ferah kalıyorsa (en az <see cref="SeritIcinSatirYuksekligi"/> px) şeridi gösterir.
     /// Şeridin açılıp kapanması grid yüksekliğini değiştirir; karar her zaman şerit dahil toplam yüksekliğe
     /// göre verildiği için iki durum arasında gidip gelmez.
     /// </summary>
@@ -137,28 +144,70 @@ public static class GridOkunabilirligi
         {
             int veriSatiri = gorunum.DataRowCount;
             int satir = veriSatiri + (gorunum.OptionsView.ShowAutoFilterRow ? 1 : 0);   // filtre satırı da bir satır yüksekliğinde
-            int yatayCubuk = gorunum.OptionsView.ColumnAutoWidth ? 0 : SystemInformation.HorizontalScrollBarHeight;
-            int sabit = BaslikYuksekligi + yatayCubuk + 4;   // başlık + kaydırma çubuğu + kenarlıklar
+            int sabit = SatirDisiYukseklik(gorunum);   // başlık + kaydırma çubuğu + kenarlıklar + pay
 
             if (durum.OzetSeridi is { } serit)
             {
                 int taban = grid.Height + (serit.Visible ? serit.Height : 0);   // şerit dahil toplam
-                bool goster = veriSatiri > 0 && taban - sabit - satir * (EnFazlaSatirYuksekligi + 1) >= serit.Height;
+                bool goster = veriSatiri > 0 && taban - sabit - satir * (SeritIcinSatirYuksekligi + 1) >= serit.Height;
                 if (serit.Visible != goster)
                     serit.Visible = goster;   // grid hemen yeniden boyutlanır (Dock)
             }
 
             // Her satırın altında 1 px ayırıcı çizgi var; onu da düşmezsek son satır taşar ve kaydırma çubuğu çıkar.
+            // Hiç veri satırı yokken (yalnızca filtre satırı) yayılmaz: tek satır 60 px'e uzayıp garip durmasın.
             int alan = grid.ClientSize.Height - sabit - satir;
-            int yukseklik = satir == 0
+            int yukseklik = veriSatiri == 0
                 ? EnAzSatirYuksekligi
                 : Math.Clamp(alan / satir, EnAzSatirYuksekligi, EnFazlaSatirYuksekligi);
             if (gorunum.RowHeight != yukseklik)
                 gorunum.RowHeight = yukseklik;
+
+            SonSatirSigsin(gorunum);
         }
         finally
         {
             durum.Yerlesiyor = false;
+        }
+    }
+
+    /// <summary>Hesaplanan alandan düşülen güvenlik payı (piksel): yuvarlama ve kenarlık farkları son satırı taşırmasın.</summary>
+    private const int TasmaPayi = 4;
+
+    /// <summary>
+    /// Grid'in satırlar dışında kalan yüksekliği: başlık, yatay kaydırma çubuğu, kenarlıklar + güvenlik payı.
+    /// Grid bir kez çizildiyse DevExpress'in kendi ölçtüğü satır alanından hesaplanır (DPI ve tema farkları dahil);
+    /// henüz çizilmediyse (gizli sekme) sabitlerle tahmin edilir.
+    /// </summary>
+    private static int SatirDisiYukseklik(GridView gorunum)
+    {
+        var grid = gorunum.GridControl;
+        if (gorunum.GetViewInfo() is GridViewInfo bilgi && bilgi.IsReady
+            && bilgi.ViewRects.Rows.Height > 0 && bilgi.ViewRects.Bounds.Height == grid.ClientSize.Height)
+        {
+            return grid.ClientSize.Height - bilgi.ViewRects.Rows.Height + TasmaPayi;
+        }
+
+        int yatayCubuk = gorunum.OptionsView.ColumnAutoWidth ? 0 : SystemInformation.HorizontalScrollBarHeight;
+        return BaslikYuksekligi + yatayCubuk + 4 + TasmaPayi;
+    }
+
+    /// <summary>
+    /// Son kontrol: son satır hâlâ yarım görünüyorsa (dikey kaydırma çubuğu çıkacaksa) satır yüksekliğini piksel piksel
+    /// küçültür. Alt sınıra (38 px) inince durur: o noktada satır çoktur ve kaydırma çubuğu zaten gereklidir.
+    /// </summary>
+    private static void SonSatirSigsin(GridView gorunum)
+    {
+        var grid = gorunum.GridControl;
+        if (gorunum.RowCount == 0 || !grid.IsHandleCreated || !grid.Visible)
+            return;   // gizli sekmede ölçüm yapılamaz; sekme açılınca Resize/Paint yeniden çağırır
+
+        int sonSatir = gorunum.GetVisibleRowHandle(gorunum.RowCount - 1);
+        while (gorunum.RowHeight > EnAzSatirYuksekligi
+               && gorunum.TopRowIndex == 0
+               && gorunum.IsRowVisible(sonSatir) != RowVisibleState.Visible)
+        {
+            gorunum.RowHeight--;
         }
     }
 
@@ -190,7 +239,7 @@ public static class GridOkunabilirligi
             }
 
             // Satırlar alana yayıldığında dikey kaydırma çubuğu yalnızca çok satır varsa çıkar; payını o zaman ayır.
-            bool dikeyCubuk = gorunum.DataRowCount * EnAzSatirYuksekligi > grid.ClientSize.Height - BaslikYuksekligi;
+            bool dikeyCubuk = gorunum.DataRowCount * (EnAzSatirYuksekligi + 1) > grid.ClientSize.Height - SatirDisiYukseklik(gorunum);
             int kullanilabilir = grid.ClientSize.Width - (dikeyCubuk ? SystemInformation.VerticalScrollBarWidth : 0) - 4;
             gorunum.OptionsView.ColumnAutoWidth = toplam <= kullanilabilir;
         }
