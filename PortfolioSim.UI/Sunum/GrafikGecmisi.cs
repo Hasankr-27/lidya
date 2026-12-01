@@ -29,6 +29,8 @@ public sealed class KayanPencere<T>
             _ogeler.Dequeue();   // en eski nokta düşer
     }
 
+    public void Temizle() => _ogeler.Clear();
+
     /// <summary>Eskiden yeniye sıralı kopya.</summary>
     public IReadOnlyList<T> Listele() => _ogeler.ToList();
 }
@@ -60,6 +62,9 @@ public sealed class GrafikGecmisi
     }
 
     public void PortfoyEkle(DateTime zaman, decimal toplamDeger) => _portfoy.Ekle(new GrafikNoktasi(zaman, toplamDeger));
+
+    /// <summary>Yeni simülasyona geçince portföy serisi sıfırlanır (fiyat geçmişi hesaptan bağımsızdır, kalır).</summary>
+    public void PortfoyuTemizle() => _portfoy.Temizle();
 
     public IReadOnlyList<GrafikNoktasi> Fiyatlar(string sembol) =>
         _fiyatlar.TryGetValue(sembol, out var pencere) ? pencere.Listele() : Array.Empty<GrafikNoktasi>();

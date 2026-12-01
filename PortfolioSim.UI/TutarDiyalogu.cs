@@ -67,8 +67,20 @@ public sealed class TutarDiyalogu : XtraForm
         btnOnay.Click += (_, _) => Onayla();
 
         Controls.AddRange(new Control[] { lblAciklama, _txtTutar, _lblHata, btnOnay, btnIptal });
-        AcceptButton = btnOnay;
         CancelButton = btnIptal;
+
+        // Enter ile onay: tuş BIRAKILINCA (KeyUp) onaylanır. AcceptButton tuşa basılınca kapatırdı; o zaman
+        // bırakılan Enter ana formdaki odaklı düğmeye (örn. "Yeni simülasyon") gider ve diyaloğu yeniden açardı.
+        KeyPreview = true;
+        KeyDown += (_, e) => { if (e.KeyCode == Keys.Enter) e.SuppressKeyPress = true; };
+        KeyUp += (_, e) =>
+        {
+            if (e.KeyCode == Keys.Enter && !btnIptal.Focused)
+            {
+                e.Handled = true;
+                Onayla();
+            }
+        };
         Shown += (_, _) => { _txtTutar.Focus(); _txtTutar.SelectAll(); };
     }
 

@@ -39,9 +39,6 @@ namespace PortfolioSim.UI
         /// <summary>Emir motoruna verilen komisyon oranı (binde 1); önizleme de aynı oranla hesaplar.</summary>
         private const decimal KomisyonOrani = 0.001m;
 
-        private const string DemoHesapAdi = "Demo Hesap";
-        /// <summary>Yeni hesap açılırken diyalogda önerilen başlangıç bakiyesi (kullanıcı değiştirebilir).</summary>
-        private const decimal OnerilenBaslangicBakiyesi = 100_000m;
 
         private static readonly CultureInfo Tr = CultureInfo.GetCultureInfo("tr-TR");
         // Renkler temadan (koyu zeminde okunur, açık tonlar); bkz. Sunum/Tema.cs
@@ -146,6 +143,7 @@ namespace PortfolioSim.UI
             btnAkis.Click += (_, _) => AkisiAcKapat();
             btnParaYatir.Click += async (_, _) => await ParaIslemiAsync(yatir: true);
             btnParaCek.Click += async (_, _) => await ParaIslemiAsync(yatir: false);
+            btnYeniSimulasyon.Click += async (_, _) => await YeniSimulasyonAsync();
             tmrAkis.Tick += async (_, _) => await AkisTuruAsync();
             FormClosing += (_, _) => { tmrAkis.Stop(); tmrVurgu.Stop(); };
 
@@ -181,27 +179,22 @@ namespace PortfolioSim.UI
                         uyari = $"Gerçek kur alınamadı, döviz fiyatları simülasyondan gelecek. ({ex.Message})";
                     }
 
-                    return (_oturum.Hesaplar.Listele().FirstOrDefault(), uyari);
+                    // En son başlatılan simülasyon açılır (eski simülasyonlar veritabanında kalır).
+                    return (_oturum.Hesaplar.Listele().OrderByDescending(h => h.Id).FirstOrDefault(), uyari);
                 });
 
-                // Hesap yoksa yeni hesap aç: başlangıç bakiyesi kullanıcıya sorulur (diyalog UI thread'inde).
+                // Hiç simülasyon yoksa: ne kadarla başlayacağı kullanıcıya sorulur (sabit bir tutar yok).
                 if (hesap is null)
                 {
-                    decimal baslangic = BaslangicBakiyesiSor();
-                    var oturum = _oturum!;
-                    hesap = await Task.Run(() =>
+                    if (BaslangicBakiyesiSor(ilkAcilis: true) is not { } baslangic)
                     {
-                        var h = oturum.Hesaplar.Olustur(DemoHesapAdi);   // varsayılan para birimi TRY
-                        oturum.Hesaplar.ParaYatir(h.Id, baslangic);
-                        return oturum.Hesaplar.Getir(h.Id);
-                    });
+                        Close();   // tutar girmeden simülasyon başlamaz
+                        return;
+                    }
+                    hesap = await YeniHesapAcAsync(baslangic);
                 }
 
-                _hesapId = hesap.Id;
-                _hesapParaBirimi = hesap.ParaBirimi;
-                MiktarAlaniniAyarla();
-                Text = $"PortfolioSim — Portföy ve Emir Simülatörü  [{hesap.Ad}, {hesap.ParaBirimi}]";
-
+                HesabiGoster(hesap);
                 await TumunuYenileAsync();
                 BilgiYaz(kurUyarisi ?? "Hazır. Emir verebilir veya fiyat akışını başlatabilirsiniz.");
                 KontrolleriEtkinlestir(true);
@@ -218,19 +211,81 @@ namespace PortfolioSim.UI
         }
 
         /// <summary>
-        /// İlk açılışta yeni hesabın başlangıç bakiyesini sorar. Kullanıcı vazgeçerse önerilen tutarla açılır
-        /// (hesapsız çalışmak anlamsız; bakiye sonradan "Para yatır/çek" ile değiştirilebilir).
+        /// Simülasyona ne kadar parayla başlanacağını sorar; hazır bir tutar önerilmez, kullanıcı kendisi yazar
+        /// (20.000, 500.000...). Vazgeçerse null döner.
         /// </summary>
-        private decimal BaslangicBakiyesiSor()
+        private decimal? BaslangicBakiyesiSor(bool ilkAcilis)
         {
-            using var diyalog = new TutarDiyalogu(
-                "Yeni hesap",
-                "Hoş geldiniz! Sanal hesabınız açılacak. Başlangıç bakiyesini TRY olarak girin (gerçek para değildir).",
-                "Başlangıç bakiyesi",
-                onerilen: OnerilenBaslangicBakiyesi,
-                onayMetni: "Hesabı aç");
+            string aciklama = ilkAcilis
+                ? "Hoş geldiniz! Simülasyona ne kadarlık bir yatırımla başlamak istersiniz? Tutarı TRY olarak girin (gerçek para değildir)."
+                : "Yeni simülasyon kaç TRY ile başlasın? Şu anki simülasyon silinmez, kayıtlı kalır.";
 
-            return diyalog.ShowDialog(this) == DialogResult.OK ? diyalog.Tutar : OnerilenBaslangicBakiyesi;
+            using var diyalog = new TutarDiyalogu(
+                ilkAcilis ? "Simülasyonu başlat" : "Yeni simülasyon",
+                aciklama,
+                "Başlangıç tutarı",
+                onayMetni: "Başlat");
+
+            return diyalog.ShowDialog(this) == DialogResult.OK ? diyalog.Tutar : null;
+        }
+
+        /// <summary>Verilen başlangıç tutarıyla yeni bir hesap açar (Business: HesapServisi.Olustur + ParaYatir).</summary>
+        private Task<Hesap> YeniHesapAcAsync(decimal baslangic)
+        {
+            var oturum = _oturum!;
+            return Task.Run(() =>
+            {
+                int sira = oturum.Hesaplar.Listele().Count + 1;
+                var h = oturum.Hesaplar.Olustur($"Simülasyon {sira}");   // varsayılan para birimi TRY
+                oturum.Hesaplar.ParaYatir(h.Id, baslangic);
+                return oturum.Hesaplar.Getir(h.Id);
+            });
+        }
+
+        /// <summary>Ekranı verilen hesaba bağlar (başlık, para birimi, emir formu).</summary>
+        private void HesabiGoster(Hesap hesap)
+        {
+            _hesapId = hesap.Id;
+            _hesapParaBirimi = hesap.ParaBirimi;
+            MiktarAlaniniAyarla();
+            Text = $"PortfolioSim — Portföy ve Emir Simülatörü  [{hesap.Ad}, {hesap.ParaBirimi}]";
+        }
+
+        /// <summary>
+        /// "Yeni simülasyon": kullanıcıdan başlangıç tutarını alır, o tutarla yeni bir hesap açıp ekranı ona geçirir.
+        /// Eski simülasyonun hesabı, emirleri ve işlemleri veritabanında olduğu gibi kalır.
+        /// </summary>
+        private async Task YeniSimulasyonAsync()
+        {
+            if (_oturum is null || BaslangicBakiyesiSor(ilkAcilis: false) is not { } baslangic)
+                return;
+
+            KontrolleriEtkinlestir(false);
+            await _kilit.WaitAsync();
+            try
+            {
+                var hesap = await YeniHesapAcAsync(baslangic);
+
+                // Önceki hesabın ekran durumu (yön okları, portföy grafiği) yeni hesaba taşınmasın.
+                _grafik.PortfoyuTemizle();
+                _oncekiPortfoyDegeri = null;
+                _oncekiKarZarar = null;
+                _portfoyYonu = 0;
+                _karZararYonu = 0;
+
+                HesabiGoster(hesap);
+                await TumunuYenileAsync();
+                BasariYaz($"{hesap.Ad} {SatirDonusturucu.Para(baslangic, hesap.ParaBirimi)} ile başladı.");
+            }
+            catch (Exception ex)
+            {
+                HataYaz(KullaniciMesaji(ex));
+            }
+            finally
+            {
+                _kilit.Release();
+                KontrolleriEtkinlestir(true);
+            }
         }
 
         // ================= Para yatırma / çekme =================
@@ -942,6 +997,7 @@ namespace PortfolioSim.UI
             btnAkis.Enabled = etkin;
             btnParaYatir.Enabled = etkin;
             btnParaCek.Enabled = etkin;
+            btnYeniSimulasyon.Enabled = etkin;
         }
 
         private void HataYaz(string mesaj)

@@ -53,6 +53,7 @@ namespace PortfolioSim.UI
         private SimpleButton btnEmirVer = null!;
         private LabelControl lblHata = null!;
         private SimpleButton btnAkis = null!;
+        private SimpleButton btnYeniSimulasyon = null!;
 
         // ---- Alt panel: uyarı ve kaynak ----
         private PanelControl panelAlt = null!;
@@ -298,6 +299,12 @@ namespace PortfolioSim.UI
 
             btnAkis = new SimpleButton { Text = "Fiyat akışını başlat", Location = new Point(sol, y), Size = new Size(genislik, 34) };
             panelSag.Controls.Add(btnAkis);
+            y += 52;
+
+            // Yeni simülasyon: kullanıcı istediği tutarla (20 bin, 500 bin...) baştan başlar; eski simülasyon kayıtlı kalır.
+            btnYeniSimulasyon = new SimpleButton { Text = "Yeni simülasyon başlat…", Location = new Point(sol, y), Size = new Size(genislik, 34) };
+            btnYeniSimulasyon.ToolTip = "Başlangıç tutarını siz belirlersiniz; mevcut simülasyon silinmez.";
+            panelSag.Controls.Add(btnYeniSimulasyon);
         }
 
         // ================= Alt panel =================
