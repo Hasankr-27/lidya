@@ -70,6 +70,7 @@ namespace PortfolioSim.UI
         private readonly Dictionary<string, decimal> _ekrandakiFiyatlar = new();   // son çizilen fiyatlar
         private List<VarlikSatiri> _tumVarliklar = new();                        // grafik varlık seçicisinin kaynağı
         private HashSet<string> _portfoySembolleri = new(StringComparer.OrdinalIgnoreCase);   // açık pozisyonlar
+        private List<GrafikSeviyesi> _seviyeler = new();                         // maliyet ve bekleyen emir çizgileri
         private decimal? _oncekiPortfoyDegeri;
         private decimal? _oncekiKarZarar;
         private int _portfoyYonu;    // +1 son değişim artış, -1 düşüş, 0 henüz değişmedi
@@ -98,6 +99,7 @@ namespace PortfolioSim.UI
             List<EmirSatiri> Emirler,
             List<IslemSatiri> Islemler,
             List<VarlikSatiri> Varliklar,
+            List<GrafikSeviyesi> Seviyeler,
             int BekleyenEmirSayisi,
             string KaynakMetni,
             string KaynakAyrintisi);
@@ -715,6 +717,7 @@ namespace PortfolioSim.UI
 
             OzetiGoster(veri.Ozet, veri.BekleyenEmirSayisi);
             _portfoySembolleri = veri.Pozisyonlar.Select(p => p.Sembol).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            _seviyeler = veri.Seviyeler;
             GrafikVerisiniEkle(veri.Varliklar, veri.Ozet);
             SeciliFiyatiGoster();
             OnizlemeyiGuncelle();
@@ -764,7 +767,24 @@ namespace PortfolioSim.UI
 
             var (kaynakMetni, kaynakAyrintisi) = KaynakBilgisi(varliklar);
 
-            return new EkranVerisi(ozet, pozisyonSatirlari, emirSatirlari, islemSatirlari, varlikSatirlari,
+            // Fiyat grafiğindeki yatay seviyeler: açık pozisyonların ortalama maliyeti.
+            var seviyeler = new List<GrafikSeviyesi>();
+            foreach (var d in ozet.Pozisyonlar)
+            {
+                // Maliyet hesap para biriminde tutulur, grafik ise varlığın biriminde: güncel kurla çevrilir
+                // (USD hissede "bugünkü kurla başa baş fiyatı" anlamına gelir).
+                try
+                {
+                    decimal maliyet = _kurServisi.Cevir(d.OrtalamaMaliyet, ozet.ParaBirimi, d.FiyatParaBirimi);
+                    seviyeler.Add(SatirDonusturucu.MaliyetSeviyesi(pozisyonVarliklari[d.Sembol], maliyet));
+                }
+                catch (PortfoySimException)
+                {
+                    // Kur yoksa çizgi çizilmez; grafiğin geri kalanı etkilenmez.
+                }
+            }
+
+            return new EkranVerisi(ozet, pozisyonSatirlari, emirSatirlari, islemSatirlari, varlikSatirlari, seviyeler,
                 emirler.Count(e => e.Durum == EmirDurumu.Bekliyor), kaynakMetni, kaynakAyrintisi);
         }
 
@@ -912,11 +932,18 @@ namespace PortfolioSim.UI
                 return;   // görünmeyen grafiği boşuna çizmeyelim; sekmeye geçilince çizilir
 
             if (lueGrafikVarlik.GetSelectedDataRow() is VarlikSatiri varlik)
+            {
+                var seviyeler = _seviyeler.Where(s => s.Sembol == varlik.Sembol).ToList();
                 SeriyiDoldur(chartFiyat, _grafik.Fiyatlar(varlik.Sembol), $"{varlik.Sembol} — {varlik.Ad}",
                     $"Fiyat ({varlik.ParaBirimi})", varlik.TurDeger == VarlikTuru.Doviz ? "N4" : "N2");
+                SeviyeleriCiz(chartFiyat, seviyeler, varlik.GuncelFiyatSayi);
+            }
             else
+            {
                 SeriyiDoldur(chartFiyat, Array.Empty<GrafikNoktasi>(),
                     chkSadecePortfoy.Checked ? "Portföyünüzde açık pozisyon yok" : "Varlık seçin", "Fiyat", "N2");
+                SeviyeleriCiz(chartFiyat, Array.Empty<GrafikSeviyesi>(), 0);
+            }
 
             SeriyiDoldur(chartPortfoy, _grafik.Portfoy(), "Portföy toplam değeri",
                 $"Değer ({_hesapParaBirimi})", "N2");
@@ -947,6 +974,55 @@ namespace PortfolioSim.UI
                 diyagram.AxisY.Title.Visibility = DefaultBoolean.True;
                 diyagram.AxisY.WholeRange.AlwaysShowZeroLevel = false;   // küçük hareketler görünsün
                 diyagram.AxisY.Label.TextPattern = "{V:" + sayiBicimi + "}";
+            }
+        }
+
+        /// <summary>
+        /// Fiyat grafiğine yatay seviyeleri çizer; önceki çizgiler her seferinde silinir, böylece kapanan pozisyonun
+        /// veya gerçekleşen/iptal olan emrin çizgisi kendiliğinden kalkar.
+        /// Maliyet çizgisi kesiklidir; güncel fiyat ile maliyet arası hafif yeşil (kârda) veya kırmızı (zararda) bantla
+        /// vurgulanır. Bant çok saydamdır ki çizgi ve yazılar okunur kalsın.
+        /// </summary>
+        private static void SeviyeleriCiz(ChartControl grafik, IReadOnlyList<GrafikSeviyesi> seviyeler, decimal guncelFiyat)
+        {
+            if (grafik.Diagram is not XYDiagram diyagram)
+                return;
+
+            diyagram.AxisY.ConstantLines.Clear();
+            diyagram.AxisY.Strips.Clear();
+
+            foreach (var seviye in seviyeler)
+            {
+                bool maliyetMi = seviye.Tur == SeviyeTuru.Maliyet;
+                var renk = maliyetMi ? Tema.Metin : Tema.Uyari;
+
+                var cizgi = new ConstantLine(seviye.Etiket, (double)seviye.Fiyat)
+                {
+                    Color = renk,
+                    ShowInLegend = false,
+                };
+                cizgi.LineStyle.DashStyle = maliyetMi ? DashStyle.Dash : DashStyle.Solid;
+                cizgi.LineStyle.Thickness = maliyetMi ? 2 : 1;
+                cizgi.Title.Text = seviye.Etiket;
+                cizgi.Title.TextColor = renk;
+                cizgi.Title.Alignment = ConstantLineTitleAlignment.Far;   // etiket sağ uçta, çizginin üstünde
+                diyagram.AxisY.ConstantLines.Add(cizgi);
+
+                // Kâr/zarar bandı: maliyet ile güncel fiyat arası.
+                if (maliyetMi && guncelFiyat > 0 && guncelFiyat != seviye.Fiyat)
+                {
+                    bool kardaMi = guncelFiyat > seviye.Fiyat;
+                    var bant = new Strip("Kâr/zarar bandı",
+                        (double)Math.Min(guncelFiyat, seviye.Fiyat),
+                        (double)Math.Max(guncelFiyat, seviye.Fiyat))
+                    {
+                        Color = Color.FromArgb(40, kardaMi ? Tema.Kar : Tema.Zarar),   // hafif: %16 opaklık
+                        ShowInLegend = false,
+                        ShowAxisLabel = false,
+                    };
+                    bant.FillStyle.FillMode = FillMode.Solid;
+                    diyagram.AxisY.Strips.Add(bant);
+                }
             }
         }
 

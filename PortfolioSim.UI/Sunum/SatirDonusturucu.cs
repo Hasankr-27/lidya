@@ -159,6 +159,31 @@ public static class SatirDonusturucu
         };
     }
 
+    // ---- Grafik seviyeleri ----
+
+    /// <summary>Ortalama maliyet çizgisi. <paramref name="maliyet"/> varlığın para biriminde olmalı.</summary>
+    public static GrafikSeviyesi MaliyetSeviyesi(Varlik varlik, decimal maliyet) =>
+        new(varlik.Sembol, SeviyeTuru.Maliyet, maliyet, $"Ort. maliyet: {Fiyat(maliyet, varlik)}");
+
+    /// <summary>
+    /// Bekleyen limit/stop emrinin seviyesi ("Limit alış 48,50"). Piyasa emrinin fiyatı olmadığından null döner.
+    /// </summary>
+    public static GrafikSeviyesi? EmirSeviyesi(Emir emir)
+    {
+        decimal? fiyat = emir switch
+        {
+            LimitEmri limit => limit.LimitFiyati,
+            StopEmri stop => stop.StopFiyati,
+            _ => null,
+        };
+        if (fiyat is not { } f)
+            return null;
+
+        string yon = emir.Yon == EmirYonu.Al ? "alış" : "satış";
+        string sayi = f.ToString(emir.Varlik.Tur == VarlikTuru.Doviz ? "N4" : "N2", Tr);
+        return new GrafikSeviyesi(emir.Varlik.Sembol, SeviyeTuru.BekleyenEmir, f, $"{TurAdi(emir)} {yon} {sayi}");
+    }
+
     // ---- Enum'ların Türkçe karşılıkları ----
 
     public static string TurAdi(Emir emir) => emir switch
