@@ -31,6 +31,13 @@ public static class SatirDonusturucu
     public static string Yuzde(decimal yuzde) =>
         "%" + (yuzde > 0 ? "+" : "") + yuzde.ToString("N2", Tr);
 
+    /// <summary>Yön oklu yüzde: artışta "▲ %+0,36", düşüşte "▼ %-0,12", değişmediyse "• %0,00".</summary>
+    public static string YonluYuzde(decimal yuzde) =>
+        (yuzde > 0 ? "▲ " : yuzde < 0 ? "▼ " : "• ") + Yuzde(yuzde);
+
+    /// <summary>Tutarın önüne değişim yönüne göre ok koyar (üst paneldeki portföy değeri için).</summary>
+    public static string YonOku(decimal degisim) => degisim > 0 ? "▲ " : degisim < 0 ? "▼ " : "";
+
     /// <summary>
     /// Fiyat, varlığın kendi para biriminde. Döviz çiftlerinde 4 ondalık gösterilir,
     /// çünkü kurlar küçük adımlarla değişir (JPYTRY ≈ 0,28 gibi).
@@ -119,7 +126,7 @@ public static class SatirDonusturucu
             Tur = varlik.Tur == VarlikTuru.Hisse ? "Hisse" : "Döviz",
             ParaBirimi = varlik.ParaBirimi.ToString(),
             GuncelFiyat = fiyat is { } f ? Fiyat(f, varlik) : "alınamadı",
-            Degisim = oncekiFiyat is null ? "" : Yuzde(degisim),
+            Degisim = oncekiFiyat is null ? "" : YonluYuzde(degisim),
             Kaynak = kaynak ?? "",
             GuncelFiyatSayi = fiyat ?? 0,
             DegisimSayi = degisim,

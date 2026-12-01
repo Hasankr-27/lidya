@@ -70,6 +70,7 @@ namespace PortfolioSim.UI
         private GridView gvVarliklar = null!;
 
         private System.Windows.Forms.Timer tmrAkis = null!;
+        private System.Windows.Forms.Timer tmrVurgu = null!;
 
         private void InitializeComponent()
         {
@@ -88,6 +89,7 @@ namespace PortfolioSim.UI
             SekmeleriOlustur();
 
             tmrAkis = new System.Windows.Forms.Timer(components) { Interval = 3000 };
+            tmrVurgu = new System.Windows.Forms.Timer(components) { Interval = 50 };   // satır vurgusunun sönmesi için yeniden çizim
 
             // Dock sırası: WinForms son eklenen kontrolü ÖNCE yerleştirir.
             // Üst ve alt panel tam genişlik alsın, sağ panel ortada kalan yüksekliği, sekmeler geri kalanı.

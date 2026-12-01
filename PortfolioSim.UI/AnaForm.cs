@@ -59,6 +59,14 @@ namespace PortfolioSim.UI
         private int _hesapId;
         private ParaBirimi _hesapParaBirimi = ParaBirimi.TRY;
 
+        // ---- Canlı hissiyat: değişim yönü ve satır vurgusu (yalnızca UI thread'inde kullanılır) ----
+        private readonly SatirVurgusu _vurgu = new();
+        private readonly Dictionary<string, decimal> _ekrandakiFiyatlar = new();   // son çizilen fiyatlar
+        private decimal? _oncekiPortfoyDegeri;
+        private decimal? _oncekiKarZarar;
+        private int _portfoyYonu;    // +1 son değişim artış, -1 düşüş, 0 henüz değişmedi
+        private int _karZararYonu;
+
         /// <summary>Son ekran tazelemesindeki nakit; emir önizlemesi "işlem sonrası nakit"i bundan hesaplar.</summary>
         private decimal _sonNakit;
 
@@ -109,14 +117,19 @@ namespace PortfolioSim.UI
 
             // Kâr yeşil, zarar kırmızı (grid hücrelerinde).
             gvPortfoy.RowCellStyle += (_, e) => KarZararRenklendir(gvPortfoy, e, "KarZarar", "KarZararYuzdesi", hamAlan: "KarZararSayi");
-            gvVarliklar.RowCellStyle += (_, e) => KarZararRenklendir(gvVarliklar, e, "Degisim", null, hamAlan: "DegisimSayi");
+            gvVarliklar.RowCellStyle += (_, e) => KarZararRenklendir(gvVarliklar, e, "Degisim", "GuncelFiyat", hamAlan: "DegisimSayi");
+
+            // Fiyatı yeni değişen satır ~1 sn açık yeşil/kırmızı yanıp normale döner.
+            gvVarliklar.RowStyle += (_, e) => SatiriVurgula(gvVarliklar, e);
+            gvPortfoy.RowStyle += (_, e) => SatiriVurgula(gvPortfoy, e);
+            tmrVurgu.Tick += (_, _) => VurguyuCiz();
 
             btnEmirVer.Click += async (_, _) => await EmirVerAsync();
             btnAkis.Click += (_, _) => AkisiAcKapat();
             btnParaYatir.Click += async (_, _) => await ParaIslemiAsync(yatir: true);
             btnParaCek.Click += async (_, _) => await ParaIslemiAsync(yatir: false);
             tmrAkis.Tick += async (_, _) => await AkisTuruAsync();
-            FormClosing += (_, _) => tmrAkis.Stop();
+            FormClosing += (_, _) => { tmrAkis.Stop(); tmrVurgu.Stop(); };
 
             Shown += async (_, _) => await AcilistaYukleAsync();
         }
@@ -605,6 +618,7 @@ namespace PortfolioSim.UI
             if (IsDisposed)
                 return;
 
+            DegisenFiyatlariIsaretle(veri.Varliklar);
             Bagla(gridPortfoy, gvPortfoy, veri.Pozisyonlar);
             Bagla(gridEmirler, gvEmirler, veri.Emirler);
             Bagla(gridVarliklar, gvVarliklar, veri.Varliklar);
@@ -614,7 +628,7 @@ namespace PortfolioSim.UI
             OzetiGoster(veri.Ozet, veri.BekleyenEmirSayisi);
             SeciliFiyatiGoster();
             OnizlemeyiGuncelle();
-            lblKaynak.Text = veri.KaynakMetni;
+            lblKaynak.Text = $"Son güncelleme: {DateTime.Now:HH:mm:ss}  ·  {veri.KaynakMetni}";
             lblKaynak.ToolTip = veri.KaynakAyrintisi;
         }
 
@@ -710,12 +724,67 @@ namespace PortfolioSim.UI
 
         private void OzetiGoster(PortfoyOzeti ozet, int bekleyenEmirSayisi)
         {
-            lblPortfoyDegeri.Text = SatirDonusturucu.Para(ozet.ToplamDeger, ozet.ParaBirimi);
+            // Portföy değeri: son değişimin yönüne göre ▲ yeşil / ▼ kırmızı (değişmediyse önceki yön korunur).
+            if (_oncekiPortfoyDegeri is { } oncekiDeger && ozet.ToplamDeger != oncekiDeger)
+                _portfoyYonu = Math.Sign(ozet.ToplamDeger - oncekiDeger);
+            _oncekiPortfoyDegeri = ozet.ToplamDeger;
+            lblPortfoyDegeri.Text = SatirDonusturucu.YonOku(_portfoyYonu) + SatirDonusturucu.Para(ozet.ToplamDeger, ozet.ParaBirimi);
+            lblPortfoyDegeri.Appearance.ForeColor = IsaretRengi(_portfoyYonu) ?? Color.Empty;
+
             lblNakit.Text = SatirDonusturucu.Para(ozet.Nakit, ozet.ParaBirimi);
             _sonNakit = ozet.Nakit;
-            lblKarZarar.Text = SatirDonusturucu.IsaretliPara(ozet.ToplamKarZarar, ozet.ParaBirimi);
+
+            // Kâr/zarar: renk işarete göre (kâr yeşil, zarar kırmızı), ok son değişimin yönüne göre.
+            if (_oncekiKarZarar is { } oncekiKz && ozet.ToplamKarZarar != oncekiKz)
+                _karZararYonu = Math.Sign(ozet.ToplamKarZarar - oncekiKz);
+            _oncekiKarZarar = ozet.ToplamKarZarar;
+            lblKarZarar.Text = SatirDonusturucu.YonOku(_karZararYonu) + SatirDonusturucu.IsaretliPara(ozet.ToplamKarZarar, ozet.ParaBirimi);
             lblKarZarar.Appearance.ForeColor = IsaretRengi(ozet.ToplamKarZarar) ?? Color.Empty;
+
             lblBekleyenEmir.Text = bekleyenEmirSayisi.ToString();
+        }
+
+        // ================= Canlı hissiyat: satır vurgusu =================
+
+        /// <summary>
+        /// Yeni gelen fiyatları ekrandakilerle karşılaştırır; değişen sembolleri vurgulanmak üzere işaretler.
+        /// İlk yüklemede (önceki fiyat yokken) vurgu yapılmaz.
+        /// </summary>
+        private void DegisenFiyatlariIsaretle(IEnumerable<VarlikSatiri> satirlar)
+        {
+            foreach (var satir in satirlar)
+            {
+                if (satir.GuncelFiyatSayi <= 0)
+                    continue;
+                if (_ekrandakiFiyatlar.TryGetValue(satir.Sembol, out var eski) && eski != satir.GuncelFiyatSayi)
+                    _vurgu.Isaretle(satir.Sembol, artis: satir.GuncelFiyatSayi > eski);
+                _ekrandakiFiyatlar[satir.Sembol] = satir.GuncelFiyatSayi;
+            }
+
+            if (_vurgu.AktifVarMi)
+                tmrVurgu.Start();
+        }
+
+        /// <summary>Grid satırının arka planını vurgu rengine boyar (vurgu sönmüşse dokunmaz).</summary>
+        private void SatiriVurgula(GridView gorunum, RowStyleEventArgs e)
+        {
+            if (e.RowHandle < 0)
+                return;
+            var sembol = gorunum.GetRowCellValue(e.RowHandle, "Sembol") as string;
+            if (_vurgu.Renk(sembol, gorunum.GridControl.BackColor) is { } renk)
+            {
+                e.Appearance.BackColor = renk;
+                e.HighPriority = true;   // seçili satır renginin üstüne de çizilsin
+            }
+        }
+
+        /// <summary>Vurgu sönerken grid'leri yeniden çizer; sönmüş vurgu kalmayınca zamanlayıcı durur.</summary>
+        private void VurguyuCiz()
+        {
+            gvVarliklar.InvalidateRows();
+            gvPortfoy.InvalidateRows();
+            if (!_vurgu.AktifVarMi)
+                tmrVurgu.Stop();
         }
 
         /// <summary>Emir formunda seçili varlığın güncel fiyatını gösterir (limit/stop fiyatı girerken yol gösterir).</summary>
