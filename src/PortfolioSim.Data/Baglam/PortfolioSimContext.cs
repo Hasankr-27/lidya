@@ -33,6 +33,7 @@ public class PortfolioSimContext : DbContext
         yapilandirma.Properties<VarlikTuru>().HaveConversion<string>();
         yapilandirma.Properties<Piyasa>().HaveConversion<string>();
         yapilandirma.Properties<ParaBirimi>().HaveConversion<string>();
+        yapilandirma.Properties<FiyatKaydiTuru>().HaveConversion<string>();
 
         // SQLite tarihin UTC olduğunu saklamaz; okurken "bu UTC'dir" diye işaretliyoruz.
         yapilandirma.Properties<DateTime>().HaveConversion<UtcZamanDonusturucu>();
@@ -87,6 +88,8 @@ public class PortfolioSimContext : DbContext
         {
             f.ToTable("FiyatGecmisi");
             f.HasOne(x => x.Varlik).WithMany().HasForeignKey(x => x.VarlikId).OnDelete(DeleteBehavior.Cascade);
+            f.Property(x => x.Kaynak).IsRequired().HasMaxLength(FiyatKaydi.KaynakEnUzun).HasDefaultValue(FiyatKaynaklari.Canli);
+            f.Property(x => x.Tur).HasDefaultValue(FiyatKaydiTuru.Dakikalik);   // bu alanlardan önceki kayıtlar dakikalıktı
             f.HasIndex(x => new { x.VarlikId, x.Zaman });
             f.HasIndex(x => x.Zaman);
         });

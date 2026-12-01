@@ -72,6 +72,19 @@ namespace PortfolioSim.Data.Migrations
                         .HasPrecision(18, 4)
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("Kaynak")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(60)
+                        .HasColumnType("TEXT")
+                        .HasDefaultValue("Canlı");
+
+                    b.Property<string>("Tur")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT")
+                        .HasDefaultValue("Dakikalik");
+
                     b.Property<int>("VarlikId")
                         .HasColumnType("INTEGER");
 

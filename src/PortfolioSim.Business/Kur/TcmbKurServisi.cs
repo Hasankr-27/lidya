@@ -56,7 +56,7 @@ public class TcmbKurServisi : GunlukKurServisiTemel
     }
 
     /// <summary>
-    /// today.xml'i okur. Beklenen biçim (kısaltılmış):
+    /// TCMB kur XML'ini okur (today.xml ve arşiv dosyaları aynı biçimdedir). Beklenen biçim (kısaltılmış):
     /// <code>
     /// &lt;Tarih_Date Tarih="27.11.2026" Date="11/27/2026"&gt;
     ///   &lt;Currency CurrencyCode="USD"&gt;&lt;Unit&gt;1&lt;/Unit&gt;&lt;ForexBuying&gt;..&lt;/ForexBuying&gt;&lt;ForexSelling&gt;..&lt;/ForexSelling&gt;
@@ -64,7 +64,7 @@ public class TcmbKurServisi : GunlukKurServisiTemel
     ///   &lt;Currency CurrencyCode="JPY"&gt;&lt;Unit&gt;100&lt;/Unit&gt;...
     /// </code>
     /// </summary>
-    private GunlukKurlar XmlCozumle(string xml, DateTime cekilmeZamani)
+    public static GunlukKurlar XmlCozumle(string xml, DateTime cekilmeZamani)
     {
         XDocument belge;
         try
@@ -73,13 +73,13 @@ public class TcmbKurServisi : GunlukKurServisiTemel
         }
         catch (XmlException ex)
         {
-            throw new KurBulunamadiException(KaynakAdi, "yanıt geçerli XML değil", ex);
+            throw new KurBulunamadiException(Ad, "yanıt geçerli XML değil", ex);
         }
 
         var kok = belge.Root;
         if (kok is null || !DateOnly.TryParseExact((string?)kok.Attribute("Tarih"), "dd.MM.yyyy",
                 CultureInfo.InvariantCulture, DateTimeStyles.None, out var kurTarihi))
-            throw new KurBulunamadiException(KaynakAdi, "XML'de kur tarihi (Tarih_Date/@Tarih) yok");
+            throw new KurBulunamadiException(Ad, "XML'de kur tarihi (Tarih_Date/@Tarih) yok");
 
         var kurlar = new Dictionary<ParaBirimi, decimal>();
         foreach (var birim in DesteklenenBirimler)
@@ -87,7 +87,7 @@ public class TcmbKurServisi : GunlukKurServisiTemel
             var eleman = kok.Elements("Currency")
                 .FirstOrDefault(c => string.Equals((string?)c.Attribute("CurrencyCode"), birim.ToString(), StringComparison.OrdinalIgnoreCase));
             if (eleman is null)
-                throw new KurBulunamadiException(birim, $"{KaynakAdi} XML'inde {birim} yok");
+                throw new KurBulunamadiException(birim, $"{Ad} XML'inde {birim} yok");
 
             // REFERANS FİYAT KARARI: ForexSelling (Döviz Satış) kullanılır.
             // - Döviz (Forex) kurları elektronik işlemler içindir; Efektif (Banknote) kurları nakit içindir ve makası geniştir.
@@ -103,18 +103,18 @@ public class TcmbKurServisi : GunlukKurServisiTemel
             kurlar[birim] = kur / birimAdedi;
         }
 
-        return new GunlukKurlar(kurTarihi, cekilmeZamani, KaynakAdi, kurlar);
+        return new GunlukKurlar(kurTarihi, cekilmeZamani, Ad, kurlar);
     }
 
     /// <summary>
     /// Currency'nin alt elemanını (veya aynı adlı niteliğini) sayı olarak okur. TCMB ondalık ayırıcı olarak nokta kullanır.
     /// Boş, sayı olmayan veya sıfır/negatif değer kabul edilmez.
     /// </summary>
-    private decimal SayiOku(XElement currency, string ad, ParaBirimi birim)
+    private static decimal SayiOku(XElement currency, string ad, ParaBirimi birim)
     {
         string? metin = (string?)currency.Element(ad) ?? (string?)currency.Attribute(ad);
         if (!decimal.TryParse(metin, NumberStyles.Number, CultureInfo.InvariantCulture, out var deger) || deger <= 0)
-            throw new KurBulunamadiException(birim, $"{KaynakAdi} XML'inde {ad} geçersiz: '{metin}'");
+            throw new KurBulunamadiException(birim, $"{Ad} XML'inde {ad} geçersiz: '{metin}'");
         return deger;
     }
 }

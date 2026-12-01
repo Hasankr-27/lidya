@@ -4,6 +4,7 @@ using PortfolioSim.Business.Motor;
 using PortfolioSim.Business.Servisler;
 using PortfolioSim.Data.Baglam;
 using PortfolioSim.Data.Depolar;
+using PortfolioSim.Domain.Enums;
 using PortfolioSim.Domain.Exceptions;
 using PortfolioSim.Domain.Modeller;
 
@@ -39,10 +40,10 @@ public class FiyatGecmisiTestleri
         var (aapl, _) = VarliklariEkle(baglam);
         var servis = Servis(baglam);
 
-        Assert.Single(servis.KaydetGerekirse([(aapl, 200m)], T0));
-        Assert.Empty(servis.KaydetGerekirse([(aapl, 201m)], T0.AddSeconds(3)));    // fiyat akışı turu
-        Assert.Empty(servis.KaydetGerekirse([(aapl, 202m)], T0.AddSeconds(59)));
-        Assert.Single(servis.KaydetGerekirse([(aapl, 203m)], T0.AddSeconds(60)));  // tam 1 dakika: kaydedilir
+        Assert.Single(servis.KaydetGerekirse([(aapl, 200m, "Test")], T0));
+        Assert.Empty(servis.KaydetGerekirse([(aapl, 201m, "Test")], T0.AddSeconds(3)));    // fiyat akışı turu
+        Assert.Empty(servis.KaydetGerekirse([(aapl, 202m, "Test")], T0.AddSeconds(59)));
+        Assert.Single(servis.KaydetGerekirse([(aapl, 203m, "Test")], T0.AddSeconds(60)));  // tam 1 dakika: kaydedilir
 
         Assert.Equal([200m, 203m], baglam.FiyatGecmisi.OrderBy(f => f.Zaman).Select(f => f.Fiyat).ToList());
     }
@@ -55,8 +56,8 @@ public class FiyatGecmisiTestleri
         var (aapl, thyao) = VarliklariEkle(baglam);
         var servis = Servis(baglam);
 
-        servis.KaydetGerekirse([(aapl, 200m)], T0);
-        var yazilan = servis.KaydetGerekirse([(aapl, 201m), (thyao, 300m)], T0.AddSeconds(10));
+        servis.KaydetGerekirse([(aapl, 200m, "Test")], T0);
+        var yazilan = servis.KaydetGerekirse([(aapl, 201m, "Test"), (thyao, 300m, "Test")], T0.AddSeconds(10));
 
         // AAPL için süre dolmadı; THYAO'nun hiç kaydı yoktu, yazılır.
         var kayit = Assert.Single(yazilan);
@@ -70,7 +71,7 @@ public class FiyatGecmisiTestleri
         using var baglam = vt.YeniBaglam();
         var (aapl, _) = VarliklariEkle(baglam);
 
-        Assert.Empty(Servis(baglam).KaydetGerekirse([(aapl, 0m)], T0));
+        Assert.Empty(Servis(baglam).KaydetGerekirse([(aapl, 0m, "Test")], T0));
         Assert.Equal(0, baglam.FiyatGecmisi.Count());
     }
 
@@ -82,7 +83,7 @@ public class FiyatGecmisiTestleri
         using (var baglam = vt.YeniBaglam())
         {
             (aapl, _) = VarliklariEkle(baglam);
-            Servis(baglam).KaydetGerekirse([(aapl, 200m)], T0);
+            Servis(baglam).KaydetGerekirse([(aapl, 200m, "Test")], T0);
         }
 
         // Yeni bağlam + yeni servis = uygulama kapatılıp açıldı. 20 sn sonra tekrar kayıt yazılmamalı.
@@ -90,8 +91,8 @@ public class FiyatGecmisiTestleri
         {
             var varlik = baglam.Varliklar.Single(v => v.Sembol == "AAPL");
             var servis = Servis(baglam);
-            Assert.Empty(servis.KaydetGerekirse([(varlik, 201m)], T0.AddSeconds(20)));
-            Assert.Single(servis.KaydetGerekirse([(varlik, 202m)], T0.AddSeconds(61)));
+            Assert.Empty(servis.KaydetGerekirse([(varlik, 201m, "Test")], T0.AddSeconds(20)));
+            Assert.Single(servis.KaydetGerekirse([(varlik, 202m, "Test")], T0.AddSeconds(61)));
         }
     }
 
@@ -108,7 +109,7 @@ public class FiyatGecmisiTestleri
             var varlik = hataliBaglam.Varliklar.Single(v => v.Sembol == "AAPL");
             var servis = Servis(hataliBaglam);
 
-            Assert.Throws<VeriKaydedilemediException>(() => servis.KaydetGerekirse([(varlik, 200m)], T0));
+            Assert.Throws<VeriKaydedilemediException>(() => servis.KaydetGerekirse([(varlik, 200m, "Test")], T0));
 
             // Yazılamayan kayıt EF'nin takibinde "eklenecek" olarak kalmamalı, yoksa sonraki emir kaydına karışır.
             Assert.DoesNotContain(hataliBaglam.ChangeTracker.Entries<FiyatKaydi>(), e => e.State == EntityState.Added);
@@ -118,7 +119,7 @@ public class FiyatGecmisiTestleri
         using (var baglam = vt.YeniBaglam())
         {
             var varlik = baglam.Varliklar.Single(v => v.Sembol == "AAPL");
-            Assert.Single(Servis(baglam).KaydetGerekirse([(varlik, 200m)], T0));
+            Assert.Single(Servis(baglam).KaydetGerekirse([(varlik, 200m, "Test")], T0));
         }
     }
 
@@ -132,9 +133,9 @@ public class FiyatGecmisiTestleri
         {
             var (aapl, thyao) = VarliklariEkle(baglam);
             baglam.FiyatGecmisi.AddRange(
-                new FiyatKaydi(aapl, 190m, T0.AddHours(-25)),    // 24 saatten eski: gelmez
-                new FiyatKaydi(thyao, 300m, T0.AddHours(-1)),
-                new FiyatKaydi(aapl, 195m, T0.AddHours(-23)));
+                new FiyatKaydi(aapl, 190m, T0.AddHours(-25), FiyatKaydiTuru.Dakikalik, "Test"),    // 24 saatten eski: gelmez
+                new FiyatKaydi(thyao, 300m, T0.AddHours(-1), FiyatKaydiTuru.Dakikalik, "Test"),
+                new FiyatKaydi(aapl, 195m, T0.AddHours(-23), FiyatKaydiTuru.Dakikalik, "Test"));
             baglam.SaveChanges();
         }
 
@@ -158,10 +159,10 @@ public class FiyatGecmisiTestleri
         {
             var (aapl, _) = VarliklariEkle(baglam);
             baglam.FiyatGecmisi.AddRange(
-                new FiyatKaydi(aapl, 180m, T0.AddDays(-8)),
-                new FiyatKaydi(aapl, 181m, T0.AddDays(-7).AddMinutes(-1)),
-                new FiyatKaydi(aapl, 190m, T0.AddDays(-6)),
-                new FiyatKaydi(aapl, 200m, T0));
+                new FiyatKaydi(aapl, 180m, T0.AddDays(-8), FiyatKaydiTuru.Dakikalik, "Test"),
+                new FiyatKaydi(aapl, 181m, T0.AddDays(-7).AddMinutes(-1), FiyatKaydiTuru.Dakikalik, "Test"),
+                new FiyatKaydi(aapl, 190m, T0.AddDays(-6), FiyatKaydiTuru.Dakikalik, "Test"),
+                new FiyatKaydi(aapl, 200m, T0, FiyatKaydiTuru.Dakikalik, "Test"));
             baglam.SaveChanges();
         }
 
@@ -183,7 +184,7 @@ public class FiyatGecmisiTestleri
         using (var oturum = new PortfoySimOturumu(vt.Ayarlar, motor))
         {
             var aapl = oturum.Varliklar.SembolIleGetir("AAPL");   // katalogdan gelir
-            Assert.Single(oturum.FiyatGecmisi.KaydetGerekirse([(aapl, 200m)], T0));
+            Assert.Single(oturum.FiyatGecmisi.KaydetGerekirse([(aapl, 200m, "Test")], T0));
         }
 
         using (var oturum = new PortfoySimOturumu(vt.Ayarlar, motor))
@@ -197,9 +198,10 @@ public class FiyatGecmisiTestleri
     // ---- Domain ----
 
     [Fact]
-    public void FiyatKaydi_UtcOlmayanZamaniVeGecersizFiyatiReddeder()
+    public void FiyatKaydi_UtcOlmayanZamaniGecersizFiyatiVeKaynaksizKaydiReddeder()
     {
-        Assert.Throws<ArgumentException>(() => new FiyatKaydi(Ornek.Aapl(), 200m, DateTime.Now));
-        Assert.Throws<ArgumentException>(() => new FiyatKaydi(Ornek.Aapl(), 0m, T0));
+        Assert.Throws<ArgumentException>(() => new FiyatKaydi(Ornek.Aapl(), 200m, DateTime.Now, FiyatKaydiTuru.Dakikalik, "Test"));
+        Assert.Throws<ArgumentException>(() => new FiyatKaydi(Ornek.Aapl(), 0m, T0, FiyatKaydiTuru.Dakikalik, "Test"));
+        Assert.Throws<ArgumentException>(() => new FiyatKaydi(Ornek.Aapl(), 200m, T0, FiyatKaydiTuru.Gunluk, " "));
     }
 }

@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using PortfolioSim.Data.Baglam;
+using PortfolioSim.Domain.Enums;
 using PortfolioSim.Domain.Exceptions;
 using PortfolioSim.Domain.Modeller;
 
@@ -13,23 +14,39 @@ public class FiyatGecmisiDeposu : VeriDeposu<FiyatKaydi>
     }
 
     /// <summary>
-    /// Verilen andan (dahil) sonraki tüm kayıtlar, eskiden yeniye. Varlık bilgisiyle birlikte okunur.
+    /// Grafikte gösterilecek kayıtlar: <paramref name="dakikalikBaslangic"/>'tan sonraki dakikalık kayıtlar ve
+    /// <paramref name="gunlukBaslangic"/>'tan sonraki günlük kayıtlar, eskiden yeniye, varlık bilgisiyle.
     /// Salt okunur (AsNoTracking): binlerce kayıt EF'nin değişiklik takibine girip belleği şişirmesin.
     /// </summary>
-    public IReadOnlyList<FiyatKaydi> ZamandanSonra(DateTime baslangicUtc) =>
+    public IReadOnlyList<FiyatKaydi> GosterimKayitlari(DateTime dakikalikBaslangic, DateTime gunlukBaslangic) =>
         Baglam.FiyatGecmisi
             .AsNoTracking()
             .Include(f => f.Varlik)
-            .Where(f => f.Zaman >= baslangicUtc)
+            .Where(f => (f.Tur == FiyatKaydiTuru.Dakikalik && f.Zaman >= dakikalikBaslangic)
+                     || (f.Tur == FiyatKaydiTuru.Gunluk && f.Zaman >= gunlukBaslangic))
             .OrderBy(f => f.Zaman)
             .ToList();
 
-    /// <summary>Her varlığın en son kaydının zamanı (VarlikId → Zaman). Hiç kaydı olmayan varlık listede yoktur.</summary>
-    public Dictionary<int, DateTime> SonKayitZamanlari() =>
+    /// <summary>Her varlığın en son DAKİKALIK kaydının zamanı (VarlikId → Zaman). Hiç kaydı olmayan varlık listede yoktur.</summary>
+    public Dictionary<int, DateTime> SonDakikalikKayitZamanlari() =>
         Baglam.FiyatGecmisi
+            .Where(f => f.Tur == FiyatKaydiTuru.Dakikalik)
             .GroupBy(f => f.VarlikId)
             .Select(g => new { VarlikId = g.Key, Son = g.Max(f => f.Zaman) })
             .ToDictionary(x => x.VarlikId, x => DateTime.SpecifyKind(x.Son, DateTimeKind.Utc));
+
+    /// <summary>
+    /// Verilen andan sonraki GÜNLÜK kayıtların zamanları, varlık başına (VarlikId → zamanlar).
+    /// Geçmiş doldurucu "hangi günler eksik?" sorusunu buna bakarak cevaplar.
+    /// </summary>
+    public Dictionary<int, HashSet<DateTime>> GunlukKayitZamanlari(DateTime baslangic) =>
+        Baglam.FiyatGecmisi
+            .AsNoTracking()
+            .Where(f => f.Tur == FiyatKaydiTuru.Gunluk && f.Zaman >= baslangic)
+            .Select(f => new { f.VarlikId, f.Zaman })
+            .ToList()
+            .GroupBy(x => x.VarlikId)
+            .ToDictionary(g => g.Key, g => g.Select(x => DateTime.SpecifyKind(x.Zaman, DateTimeKind.Utc)).ToHashSet());
 
     /// <summary>
     /// Kayıtları ekler ve yazar. Başarılı da olsa başarısız da olsa kayıtlar sonra takipten çıkarılır:
@@ -56,7 +73,7 @@ public class FiyatGecmisiDeposu : VeriDeposu<FiyatKaydi>
         }
     }
 
-    /// <summary>Verilen andan ESKİ kayıtları tek SQL komutuyla siler; silinen kayıt sayısını döner.</summary>
-    public int ZamandanOnceSil(DateTime sinirUtc) =>
-        Baglam.FiyatGecmisi.Where(f => f.Zaman < sinirUtc).ExecuteDelete();
+    /// <summary>Verilen türdeki, verilen andan ESKİ kayıtları tek SQL komutuyla siler; silinen kayıt sayısını döner.</summary>
+    public int ZamandanOnceSil(FiyatKaydiTuru tur, DateTime sinirUtc) =>
+        Baglam.FiyatGecmisi.Where(f => f.Tur == tur && f.Zaman < sinirUtc).ExecuteDelete();
 }

@@ -88,6 +88,9 @@ namespace PortfolioSim.UI
         private ChartControl chartFiyat = null!;
         private ChartControl chartPortfoy = null!;
         private ChartTitle ttlSonFiyat = null!;
+        private ChartTitle ttlKaynak = null!;
+        private RadioGroup rgGrafikAraligi = null!;
+        private LabelControl lblGrafikBilgi = null!;
 
         private System.Windows.Forms.Timer tmrAkis = null!;
         private System.Windows.Forms.Timer tmrVurgu = null!;
@@ -478,13 +481,21 @@ namespace PortfolioSim.UI
             chkSadecePortfoy = new CheckEdit { Location = new Point(336, 11), Width = 190 };
             chkSadecePortfoy.Properties.Caption = "Sadece portföyümdekiler";
 
-            var lblBilgi = new LabelControl
+            // Fiyat grafiğinin zaman aralığı: son 24 saat (dakikalık + canlı) veya son 30 iş günü (günlük kapanış).
+            rgGrafikAraligi = new RadioGroup { Location = new Point(530, 8), Size = new Size(180, 28) };
+            rgGrafikAraligi.Properties.Columns = 2;
+            rgGrafikAraligi.Properties.Items.Add(new RadioGroupItem(GrafikAraligi24Saat, "24 saat"));
+            rgGrafikAraligi.Properties.Items.Add(new RadioGroupItem(GrafikAraligi30Gun, "30 gün"));
+            rgGrafikAraligi.SelectedIndex = 0;
+
+            // Geçmiş doldurmanın durumu ("Fiyat geçmişi tamamlanıyor...", sonra özet); ayrıntılı günlük tooltip'te.
+            lblGrafikBilgi = new LabelControl
             {
-                Text = "Son 24 saat; fiyatlar dakikada bir kaydedilir, akış açıkken canlı güncellenir.",
-                Location = new Point(536, 14),
+                Text = "",
+                Location = new Point(722, 14),
             };
-            lblBilgi.Appearance.ForeColor = Tema.IkincilMetin;
-            ust.Controls.AddRange(new Control[] { lblSecim, lueGrafikVarlik, chkSadecePortfoy, lblBilgi });
+            lblGrafikBilgi.Appearance.ForeColor = Tema.IkincilMetin;
+            ust.Controls.AddRange(new Control[] { lblSecim, lueGrafikVarlik, chkSadecePortfoy, rgGrafikAraligi, lblGrafikBilgi });
 
             // Altta iki grafik alt alta: seçili varlığın fiyatı ve portföy toplam değeri.
             var bolme = new SplitContainerControl { Dock = DockStyle.Fill, Horizontal = false, SplitterPosition = 300 };
@@ -500,6 +511,17 @@ namespace PortfolioSim.UI
                 Font = new Font("Segoe UI", 18f, FontStyle.Bold),
             };
             chartFiyat.Titles.Add(ttlSonFiyat);
+
+            // Fiyat grafiğinin altında verinin kaynağı ("Kaynak: TCMB (günlük), TCMB + simüle gün içi hareket").
+            ttlKaynak = new ChartTitle
+            {
+                Text = "",
+                Alignment = StringAlignment.Near,
+                Dock = ChartTitleDockStyle.Bottom,
+                Font = new Font("Segoe UI", 9f),
+                TextColor = Tema.IkincilMetin,
+            };
+            chartFiyat.Titles.Add(ttlKaynak);
             bolme.Panel1.Controls.Add(chartFiyat);
             bolme.Panel2.Controls.Add(chartPortfoy);
 

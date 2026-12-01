@@ -7,6 +7,7 @@ using DevExpress.XtraEditors;
 using DevExpress.XtraGrid;
 using DevExpress.XtraGrid.Views.Grid;
 using PortfolioSim.Business.Fiyat;
+using PortfolioSim.Business.Gecmis;
 using PortfolioSim.Business.Kur;
 using PortfolioSim.Business.Motor;
 using PortfolioSim.Business.Portfoy;
@@ -35,6 +36,13 @@ namespace PortfolioSim.UI
         // Emir formunda miktar nasıl girilir: adet ya da hesap para biriminde tutar.
         private const string MiktarAdet = "Adet";
         private const string MiktarTutar = "Tutar";
+
+        // Fiyat grafiğinin zaman aralığı.
+        private const string GrafikAraligi24Saat = "24saat";
+        private const string GrafikAraligi30Gun = "30gun";
+
+        /// <summary>Form kapanırken arka plandaki geçmiş doldurmayı durdurur.</summary>
+        private readonly CancellationTokenSource _kapanis = new();
 
         /// <summary>Emir motoruna verilen komisyon oranı (binde 1); önizleme de aynı oranla hesaplar.</summary>
         private const decimal KomisyonOrani = 0.001m;
@@ -155,7 +163,8 @@ namespace PortfolioSim.UI
             btnParaCek.Click += async (_, _) => await ParaIslemiAsync(yatir: false);
             btnYeniSimulasyon.Click += async (_, _) => await YeniSimulasyonAsync();
             tmrAkis.Tick += async (_, _) => await AkisTuruAsync();
-            FormClosing += (_, _) => { tmrAkis.Stop(); tmrVurgu.Stop(); };
+            rgGrafikAraligi.SelectedIndexChanged += (_, _) => GrafikleriCiz();
+            FormClosing += (_, _) => { tmrAkis.Stop(); tmrVurgu.Stop(); _kapanis.Cancel(); };
 
             Shown += async (_, _) => await AcilistaYukleAsync();
         }
@@ -207,7 +216,7 @@ namespace PortfolioSim.UI
                 });
 
                 foreach (var kayit in fiyatGecmisi)
-                    _grafik.KaliciEkle(kayit.Varlik.Sembol, kayit.Zaman.ToLocalTime(), kayit.Fiyat);
+                    GrafigeKayitEkle(kayit);
 
                 // Hiç simülasyon yoksa: ne kadarla başlayacağı kullanıcıya sorulur (sabit bir tutar yok).
                 if (hesap is null)
@@ -224,6 +233,9 @@ namespace PortfolioSim.UI
                 await TumunuYenileAsync();
                 BilgiYaz(kurUyarisi ?? "Hazır. Emir verebilir veya fiyat akışını başlatabilirsiniz.");
                 KontrolleriEtkinlestir(true);
+
+                // Eksik günlük geçmişi arka planda tamamla; beklenmez, arayüz hemen kullanılabilir.
+                _ = GecmisiDoldurAsync();
             }
             catch (Exception ex)
             {
@@ -234,6 +246,67 @@ namespace PortfolioSim.UI
             {
                 _kilit.Release();
             }
+        }
+
+        /// <summary>
+        /// Günlük fiyat geçmişini arka planda tamamlar (Business: GecmisDoldurucu): ilk açılışta son 30 iş günü,
+        /// sonraki açılışlarda yalnızca eksik günler. TCMB/Finnhub istekleri aralıklı atıldığı için yarım dakika
+        /// sürebilir; bu sırada arayüz kilitlenmez. Bitince yeni günler grafiğe eklenir ve grafik tazelenir.
+        /// Kaynak hataları rapor günlüğüne yazılır (Grafik sekmesindeki bilgi yazısının tooltip'i).
+        /// </summary>
+        private async Task GecmisiDoldurAsync()
+        {
+            // Simüle BIST geçmişi güncel fiyattan geriye üretilir: fiyatların anlık kopyası (tazeleme ile çakışmasın diye kilitle).
+            Dictionary<string, decimal> guncelFiyatlar;
+            await _kilit.WaitAsync();
+            try
+            {
+                guncelFiyatlar = new Dictionary<string, decimal>(_sonFiyatlar, StringComparer.OrdinalIgnoreCase);
+            }
+            finally
+            {
+                _kilit.Release();
+            }
+
+            lblGrafikBilgi.Text = "Fiyat geçmişi arka planda tamamlanıyor…";
+            var doldurucu = GecmisDoldurucu.DosyaIle(VeritabaniYolu, _http, FinnhubFiyatSaglayici.AnahtariOku(), guncelFiyatlar);
+
+            DoldurmaRaporu rapor;
+            try
+            {
+                rapor = await Task.Run(() => doldurucu.DoldurAsync(_kapanis.Token));
+            }
+            catch (OperationCanceledException)
+            {
+                return;   // uygulama kapanıyor
+            }
+            catch (Exception ex) when (ex is PortfoySimException or Microsoft.Data.Sqlite.SqliteException)
+            {
+                if (!IsDisposed)
+                    lblGrafikBilgi.Text = $"Fiyat geçmişi tamamlanamadı: {ex.Message}";
+                return;
+            }
+
+            if (IsDisposed)
+                return;
+
+            foreach (var kayit in rapor.Eklenenler)
+                GrafigeKayitEkle(kayit);
+
+            lblGrafikBilgi.Text = rapor.Ozet;
+            lblGrafikBilgi.ToolTip = rapor.Gunluk.Count == 0 ? rapor.Ozet : string.Join(Environment.NewLine, rapor.Gunluk);
+            foreach (var satir in rapor.Gunluk)
+                System.Diagnostics.Trace.WriteLine($"[Fiyat geçmişi] {satir}");   // günlük: Visual Studio Output penceresi
+            GrafikleriCiz();
+        }
+
+        /// <summary>Veritabanından gelen bir fiyat kaydını türüne göre grafiğin dakikalık veya günlük serisine ekler.</summary>
+        private void GrafigeKayitEkle(FiyatKaydi kayit)
+        {
+            if (kayit.Tur == FiyatKaydiTuru.Gunluk)
+                _grafik.GunlukEkle(kayit.Varlik.Sembol, kayit.Zaman.ToLocalTime(), kayit.Fiyat, kayit.Kaynak);
+            else
+                _grafik.KaliciEkle(kayit.Varlik.Sembol, kayit.Zaman.ToLocalTime(), kayit.Fiyat, kayit.Kaynak);
         }
 
         /// <summary>
@@ -736,7 +809,7 @@ namespace PortfolioSim.UI
             _portfoySembolleri = veri.Pozisyonlar.Select(p => p.Sembol).ToHashSet(StringComparer.OrdinalIgnoreCase);
             _seviyeler = veri.Seviyeler;
             foreach (var kayit in veri.YeniFiyatKayitlari)
-                _grafik.KaliciEkle(kayit.Varlik.Sembol, kayit.Zaman.ToLocalTime(), kayit.Fiyat);
+                GrafigeKayitEkle(kayit);
             GrafikVerisiniEkle(veri.Varliklar, veri.Ozet);
             SeciliFiyatiGoster();
             OnizlemeyiGuncelle();
@@ -772,14 +845,16 @@ namespace PortfolioSim.UI
             // Varlıklar ve güncel fiyatları
             var varliklar = oturum.Varliklar.Listele();
             var varlikSatirlari = new List<VarlikSatiri>();
-            var alinanFiyatlar = new List<(Varlik, decimal)>();
+            var alinanFiyatlar = new List<(Varlik, decimal, string)>();
             foreach (var varlik in varliklar)
             {
                 decimal? fiyat = await FiyatAlAsync(varlik);
                 if (fiyat is { } f)
                 {
                     _sonFiyatlar[varlik.Sembol] = f;
-                    alinanFiyatlar.Add((varlik, f));
+                    // Kayıtta fiyatın geldiği kaynak da tutulur (örn. "TCMB + simüle gün içi hareket").
+                    alinanFiyatlar.Add((varlik, f,
+                        _fiyatlar.KullanilanKaynaklar.GetValueOrDefault(varlik.Sembol) ?? FiyatKaynaklari.Canli));
                 }
 
                 varlikSatirlari.Add(SatirDonusturucu.VarligaCevir(
@@ -920,7 +995,7 @@ namespace PortfolioSim.UI
         {
             var simdi = DateTime.Now;
             foreach (var satir in varliklar.Where(v => v.GuncelFiyatSayi > 0))
-                _grafik.FiyatEkle(satir.Sembol, simdi, satir.GuncelFiyatSayi);
+                _grafik.FiyatEkle(satir.Sembol, simdi, satir.GuncelFiyatSayi, satir.Kaynak);
             _grafik.PortfoyEkle(simdi, ozet.ToplamDeger);
 
             _tumVarliklar = varliklar;
@@ -972,16 +1047,20 @@ namespace PortfolioSim.UI
             if (tabAna.SelectedTabPage != tabGrafik)
                 return;   // görünmeyen grafiği boşuna çizmeyelim; sekmeye geçilince çizilir
 
+            bool otuzGun = rgGrafikAraligi.EditValue as string == GrafikAraligi30Gun;
+
             if (lueGrafikVarlik.GetSelectedDataRow() is VarlikSatiri varlik)
             {
                 var seviyeler = _seviyeler.Where(s => s.Sembol == varlik.Sembol).ToList();
-                var noktalar = _grafik.Fiyatlar(varlik.Sembol);
+                var noktalar = otuzGun ? _grafik.GunlukFiyatlar(varlik.Sembol) : _grafik.Fiyatlar(varlik.Sembol);
+                string baslik = $"{varlik.Sembol} — {varlik.Ad}" + (otuzGun ? " (son 30 iş günü)" : "");
                 // Seviyeler de Y aralığına katılır ki maliyet/emir çizgisi ekranın dışında kalmasın.
-                SeriyiDoldur(chartFiyat, noktalar, $"{varlik.Sembol} — {varlik.Ad}",
+                SeriyiDoldur(chartFiyat, noktalar, baslik,
                     $"Fiyat ({varlik.ParaBirimi})", varlik.TurDeger == VarlikTuru.Doviz ? "N4" : "N2",
-                    seviyeler.Select(s => s.Fiyat));
+                    seviyeler.Select(s => s.Fiyat), gunluk: otuzGun);
                 SeviyeleriCiz(chartFiyat, seviyeler, varlik.GuncelFiyatSayi);
                 SonFiyatiYaz(noktalar, varlik);
+                KaynakYaz(noktalar);
             }
             else
             {
@@ -989,6 +1068,7 @@ namespace PortfolioSim.UI
                     chkSadecePortfoy.Checked ? "Portföyünüzde açık pozisyon yok" : "Varlık seçin", "Fiyat", "N2");
                 SeviyeleriCiz(chartFiyat, Array.Empty<GrafikSeviyesi>(), 0);
                 ttlSonFiyat.Text = "";
+                ttlKaynak.Text = "";
             }
 
             SeriyiDoldur(chartPortfoy, _grafik.Portfoy(), "Portföy toplam değeri",
@@ -1013,13 +1093,33 @@ namespace PortfolioSim.UI
         }
 
         /// <summary>
-        /// Grafiğin tek serisini noktalarla doldurur; eksenleri etiketler (X saat:dakika, Y fiyat/değer).
+        /// Grafiğin altındaki kaynak satırı: çizilen noktaların geldiği kaynaklar, ilk görülme sırasıyla.
+        /// Simüle geçmiş varsa gerçek veri olmadığı ayrıca belirtilir.
+        /// </summary>
+        private void KaynakYaz(IReadOnlyList<GrafikNoktasi> noktalar)
+        {
+            var kaynaklar = noktalar.Select(n => n.Kaynak).OfType<string>().Where(k => k.Length > 0).Distinct().ToList();
+            if (kaynaklar.Count == 0)
+            {
+                ttlKaynak.Text = "";
+                return;
+            }
+
+            ttlKaynak.Text = "Kaynak: " + string.Join(" · ", kaynaklar)
+                + (kaynaklar.Contains(FiyatKaynaklari.SimuleGecmis) ? "  (simüle geçmiş gerçek veri değildir)" : "");
+        }
+
+        /// <summary>
+        /// Grafiğin tek serisini noktalarla doldurur; eksenleri etiketler (X saat:dakika veya gün.ay, Y fiyat/değer).
         /// Y aralığı veriye (ve varsa <paramref name="ekDegerler"/> seviyelerine) göre ayarlanır, kenarda pay bırakılır.
         /// </summary>
+        /// <param name="gunluk">true: 30 günlük görünüm (eksen gün.ay, noktalar işaretli); false: 24 saat (saat:dakika).</param>
         private static void SeriyiDoldur(ChartControl grafik, IReadOnlyList<GrafikNoktasi> noktalar,
-            string baslik, string yEkseni, string sayiBicimi, IEnumerable<decimal>? ekDegerler = null)
+            string baslik, string yEkseni, string sayiBicimi, IEnumerable<decimal>? ekDegerler = null, bool gunluk = false)
         {
             var seri = grafik.Series[0];
+            if (seri.View is LineSeriesView cizgi)
+                cizgi.MarkerVisibility = gunluk ? DefaultBoolean.True : DefaultBoolean.False;   // günlük kapanışlar nokta nokta görünsün
             seri.Points.BeginUpdate();
             seri.Points.Clear();
             foreach (var nokta in noktalar)
@@ -1032,10 +1132,19 @@ namespace PortfolioSim.UI
             {
                 diyagram.AxisX.Title.Text = "Zaman";
                 diyagram.AxisX.Title.Visibility = DefaultBoolean.True;
-                diyagram.AxisX.DateTimeScaleOptions.MeasureUnit = DateTimeMeasureUnit.Second;
                 diyagram.AxisX.DateTimeScaleOptions.AggregateFunction = AggregateFunction.None;
-                diyagram.AxisX.DateTimeScaleOptions.GridAlignment = DateTimeGridAlignment.Minute;   // etiketler dakikaya oturur
-                diyagram.AxisX.Label.TextPattern = "{A:HH:mm}";                                      // saniye gösterilmez
+                if (gunluk)
+                {
+                    diyagram.AxisX.DateTimeScaleOptions.MeasureUnit = DateTimeMeasureUnit.Hour;
+                    diyagram.AxisX.DateTimeScaleOptions.GridAlignment = DateTimeGridAlignment.Day;
+                    diyagram.AxisX.Label.TextPattern = "{A:dd.MM}";
+                }
+                else
+                {
+                    diyagram.AxisX.DateTimeScaleOptions.MeasureUnit = DateTimeMeasureUnit.Second;
+                    diyagram.AxisX.DateTimeScaleOptions.GridAlignment = DateTimeGridAlignment.Minute;   // etiketler dakikaya oturur
+                    diyagram.AxisX.Label.TextPattern = "{A:HH:mm}";                                      // saniye gösterilmez
+                }
 
                 diyagram.AxisY.Title.Text = yEkseni;
                 diyagram.AxisY.Title.Visibility = DefaultBoolean.True;

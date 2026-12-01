@@ -1,7 +1,7 @@
 namespace PortfolioSim.UI.Sunum;
 
-/// <summary>Grafikte tek bir nokta: zaman ve o andaki değer.</summary>
-public readonly record struct GrafikNoktasi(DateTime Zaman, decimal Deger);
+/// <summary>Grafikte tek bir nokta: zaman (yerel saat), o andaki değer ve değerin geldiği kaynak (varsa).</summary>
+public readonly record struct GrafikNoktasi(DateTime Zaman, decimal Deger, string? Kaynak = null);
 
 /// <summary>
 /// En fazla Kapasite kadar öğe tutan liste (generic). Yeni öğe eklenince doluysa en eski öğe düşer.
@@ -36,17 +36,19 @@ public sealed class KayanPencere<T>
 }
 
 /// <summary>
-/// Grafik verisi. Bir varlığın fiyat grafiği iki kaynaktan birleşir:
-///   - Kalıcı seri: veritabanındaki fiyat geçmişi (dakikada bir kayıt, son <see cref="KaliciSure"/>).
-///     Açılışta yüklenir, uygulama açıkken yeni dakikalık kayıtlar eklenir.
+/// Grafik verisi. Bir varlığın fiyatı üç seriden gelir:
 ///   - Canlı seri: her ekran tazelemesindeki fiyat (son <see cref="NoktaSayisi"/> nokta), sadece bellekte.
-/// Çizimde kalıcı serinin canlı seriden ÖNCEKİ kısmı + canlı seri gösterilir: geçmiş uzun, son dakikalar ayrıntılı.
+///   - Kalıcı (dakikalık) seri: veritabanındaki dakikalık kayıtlar (son <see cref="KaliciSure"/>).
+///   - Günlük seri: geçmiş doldurmadan gelen gün sonu fiyatları (TCMB, Finnhub, simüle geçmiş).
+/// "24 saat" görünümü: kalıcı serinin canlı seriden ÖNCEKİ kısmı + canlı seri (geçmiş uzun, son dakikalar ayrıntılı).
+/// "30 gün" görünümü: günlük seri + en son fiyat (bugün).
 /// Portföy toplam değeri yalnızca canlı tutulur. Yalnızca UI thread'inden kullanılır. Zamanlar yerel saattir.
 /// </summary>
 public sealed class GrafikGecmisi
 {
     private readonly Dictionary<string, KayanPencere<GrafikNoktasi>> _fiyatlar = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, List<GrafikNoktasi>> _kalici = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, SortedList<DateTime, GrafikNoktasi>> _gunluk = new(StringComparer.OrdinalIgnoreCase);
     private readonly KayanPencere<GrafikNoktasi> _portfoy;
 
     public int NoktaSayisi { get; }
@@ -64,19 +66,19 @@ public sealed class GrafikGecmisi
     }
 
     /// <summary>Canlı seriye nokta ekler (her ekran tazelemesinde).</summary>
-    public void FiyatEkle(string sembol, DateTime zaman, decimal fiyat)
+    public void FiyatEkle(string sembol, DateTime zaman, decimal fiyat, string? kaynak = null)
     {
         if (!_fiyatlar.TryGetValue(sembol, out var pencere))
             _fiyatlar[sembol] = pencere = new KayanPencere<GrafikNoktasi>(NoktaSayisi);
-        pencere.Ekle(new GrafikNoktasi(zaman, fiyat));
+        pencere.Ekle(new GrafikNoktasi(zaman, fiyat, kaynak));
     }
 
     /// <summary>Kalıcı seriye nokta ekler (açılışta veritabanından, sonra her yeni dakikalık kayıtta). Sıralı gelmelidir.</summary>
-    public void KaliciEkle(string sembol, DateTime zaman, decimal fiyat)
+    public void KaliciEkle(string sembol, DateTime zaman, decimal fiyat, string? kaynak = null)
     {
         if (!_kalici.TryGetValue(sembol, out var liste))
             _kalici[sembol] = liste = new List<GrafikNoktasi>();
-        liste.Add(new GrafikNoktasi(zaman, fiyat));
+        liste.Add(new GrafikNoktasi(zaman, fiyat, kaynak));
 
         // Süresi dolan baştaki noktalar düşer (liste zamana göre sıralı).
         var sinir = zaman - KaliciSure;
@@ -85,12 +87,23 @@ public sealed class GrafikGecmisi
             liste.RemoveRange(0, eskiSayisi);
     }
 
+    /// <summary>
+    /// Günlük seriye nokta ekler. Geçmiş doldurma arka planda bittiğinde eski günler sonradan gelir;
+    /// liste zamana göre sıralı tutulur, aynı gün ikinci kez gelirse üzerine yazılır.
+    /// </summary>
+    public void GunlukEkle(string sembol, DateTime zaman, decimal fiyat, string kaynak)
+    {
+        if (!_gunluk.TryGetValue(sembol, out var liste))
+            _gunluk[sembol] = liste = new SortedList<DateTime, GrafikNoktasi>();
+        liste[zaman] = new GrafikNoktasi(zaman, fiyat, kaynak);
+    }
+
     public void PortfoyEkle(DateTime zaman, decimal toplamDeger) => _portfoy.Ekle(new GrafikNoktasi(zaman, toplamDeger));
 
     /// <summary>Yeni simülasyona geçince portföy serisi sıfırlanır (fiyat geçmişi hesaptan bağımsızdır, kalır).</summary>
     public void PortfoyuTemizle() => _portfoy.Temizle();
 
-    /// <summary>Çizilecek noktalar: kalıcı serinin canlı seriden önceki kısmı + canlı seri, eskiden yeniye.</summary>
+    /// <summary>"24 saat" görünümü: kalıcı serinin canlı seriden önceki kısmı + canlı seri, eskiden yeniye.</summary>
     public IReadOnlyList<GrafikNoktasi> Fiyatlar(string sembol)
     {
         var canli = _fiyatlar.TryGetValue(sembol, out var pencere) ? pencere.Listele() : Array.Empty<GrafikNoktasi>();
@@ -101,6 +114,16 @@ public sealed class GrafikGecmisi
 
         var ilkCanli = canli[0].Zaman;
         return kalici.TakeWhile(n => n.Zaman < ilkCanli).Concat(canli).ToList();
+    }
+
+    /// <summary>"30 gün" görünümü: günlük seri + en son bilinen fiyat (bugünün noktası), eskiden yeniye.</summary>
+    public IReadOnlyList<GrafikNoktasi> GunlukFiyatlar(string sembol)
+    {
+        var liste = _gunluk.TryGetValue(sembol, out var gunluk) ? gunluk.Values.ToList() : new List<GrafikNoktasi>();
+        var son = Fiyatlar(sembol).LastOrDefault();
+        if (son.Zaman != default && (liste.Count == 0 || son.Zaman > liste[^1].Zaman))
+            liste.Add(son);
+        return liste;
     }
 
     public IReadOnlyList<GrafikNoktasi> Portfoy() => _portfoy.Listele();
