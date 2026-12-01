@@ -352,7 +352,13 @@ namespace PortfolioSim.UI
             if (siralamaAlani is not null)
                 kolon.FieldNameSortGroup = siralamaAlani;
             if (sagaYasla ?? siralamaAlani is not null)
+            {
+                // Sayılar sağa yaslanır (basamaklar alt alta gelsin). UseTextOptions olmadan ayar uygulanmaz.
+                kolon.AppearanceCell.Options.UseTextOptions = true;
                 kolon.AppearanceCell.TextOptions.HAlignment = HorzAlignment.Far;
+                kolon.AppearanceHeader.Options.UseTextOptions = true;
+                kolon.AppearanceHeader.TextOptions.HAlignment = HorzAlignment.Far;
+            }
             gorunum.Columns.Add(kolon);
         }
     }
