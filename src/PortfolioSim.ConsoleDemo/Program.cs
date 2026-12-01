@@ -17,15 +17,17 @@ Console.WriteLine("Bu bir simülasyondur, gerçek alım-satım yapılmaz. Yatır
 const string demoHesapAdi = "Demo Hesap";
 
 // Veri kaynakları:
-// - Döviz (USDTRY...): Frankfurter'den TCMB günlük referans kuru + simüle gün içi hareket.
-// - ABD ve BIST hisseleri: tamamen simülasyon (her çalıştırmada aynı örnek değerlerden başlar, seed sabit).
-// - Kur çevirisi (örn. AAPL USD → TRY hesap): önce Frankfurter günlük kuru, alınamazsa simülasyon.
+// - Döviz (USDTRY...): TCMB günlük resmi kuru + simüle gün içi hareket.
+// - ABD hisseleri: FINNHUB_API_KEY tanımlıysa Finnhub fiyatı + simüle gün içi hareket, değilse simülasyon.
+// - BIST hisseleri: tamamen simülasyon (her çalıştırmada aynı örnek değerlerden başlar, seed sabit).
+// - Kur çevirisi (örn. AAPL USD → TRY hesap): önce TCMB kuru, alınamazsa simülasyon.
+// Kurulum Business katmanındaki VeriKaynaklari sınıfında; arayüz de aynısını kullanır.
 using var http = new HttpClient();
 var piyasa = new SimuleFiyatSaglayici(seed: 7, oynaklik: 0.02m);
-var frankfurter = new FrankfurterKurServisi(http, VeritabaniKurOnbellegi.DosyaIle());   // günde bir istek, sonrası önbellek
-var kurServisi = new YedekliKurServisi(frankfurter, new SimuleKurServisi(piyasa));
-var fiyatlar = new BilesikFiyatSaglayici(piyasa);
-fiyatlar.SaglayiciKaydet(Piyasa.Doviz, new DovizFiyatSaglayici(frankfurter, piyasa));
+var kaynaklar = VeriKaynaklari.Kur(http, piyasa, VeritabaniKurOnbellegi.DosyaIle(), FinnhubFiyatSaglayici.AnahtariOku());
+var gunlukKur = kaynaklar.GunlukKur;     // TCMB: açılışta bir istek, sonra saatte bir tazelenir
+var kurServisi = kaynaklar.KurServisi;
+var fiyatlar = kaynaklar.Fiyatlar;
 var motor = new EmirMotoru(fiyatlar, kurServisi, komisyonOrani: 0.001m);
 var hesaplayici = new PortfoyHesaplayici(fiyatlar, kurServisi);
 
@@ -39,7 +41,7 @@ try
         // Günlük kurları yükle (veritabanı açıldıktan sonra, çünkü önbellek tablosu orada).
         try
         {
-            var kurlar = await frankfurter.KurlariGetirAsync();
+            var kurlar = await gunlukKur.KurlariGetirAsync();
             Console.WriteLine($"Günlük referans kurları ({kurlar.Kaynak}, {kurlar.KurTarihi:dd.MM.yyyy}): " +
                 string.Join(", ", kurlar.TlKarsiliklari.Select(k => $"{k.Key} {k.Value:N4}")));
             Console.WriteLine("Not: Bunlar anlık değil günlük kurlardır; döviz fiyatları gün içinde bu kurun etrafında simüle edilir.\n");

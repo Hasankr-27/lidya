@@ -4,8 +4,8 @@ using PortfolioSim.Domain.Modeller;
 namespace PortfolioSim.Business.Fiyat;
 
 /// <summary>
-/// Varlığın piyasasına göre doğru sağlayıcıya yönlendirir. Şu an: Doviz → DovizFiyatSaglayici (Frankfurter/TCMB);
-/// ABD ve BIST kayıtlı değil, simülasyondan gelir.
+/// Varlığın piyasasına göre doğru sağlayıcıya yönlendirir. Varsayılan kurulum (bkz. VeriKaynaklari):
+/// ABD → FinnhubFiyatSaglayici, Doviz → DovizFiyatSaglayici (TCMB), BIST → kayıtlı değil, simülasyondan gelir.
 /// Kayıtlı sağlayıcı hata verirse yedek (simüle) sağlayıcıya düşer; uygulama çökmez.
 /// Hangi sembol için hangi kaynağın kullanıldığı KullanilanKaynaklar'da durur; kaynak değiştiğinde Gunluk'e yazılır.
 /// Kendisi de IFiyatSaglayici olduğu için kullanan taraf farkı görmez.

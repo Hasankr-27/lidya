@@ -36,11 +36,11 @@ namespace PortfolioSim.UI
         private static readonly Color ZararRengi = Color.Firebrick;
 
         // ---- Business katmanı nesneleri (ConsoleDemo ile aynı kurulum) ----
-        // Döviz çiftleri: Frankfurter/TCMB günlük kuru + simüle gün içi hareket. ABD ve BIST hisseleri: simülasyon.
-        // Kur çevirisi (örn. AAPL USD → TRY hesap): önce Frankfurter günlük kuru, alınamazsa simülasyon.
+        // Kaynakların kurulumu Business katmanında (VeriKaynaklari): ABD → Finnhub, Döviz → TCMB, BIST → simülasyon.
+        // Gerçek kaynaklarda gün içi hareket simüle edilir; hata olursa o varlık simülasyona düşer.
         private readonly HttpClient _http = new();
         private readonly SimuleFiyatSaglayici _piyasa = new(oynaklik: 0.005m);   // her adımda en fazla ±%0,5
-        private readonly FrankfurterKurServisi _frankfurter;
+        private readonly GunlukKurServisiTemel _gunlukKur;
         private readonly YedekliKurServisi _kurServisi;
         private readonly BilesikFiyatSaglayici _fiyatlar;
         private readonly EmirMotoru _motor;
@@ -77,10 +77,11 @@ namespace PortfolioSim.UI
         {
             InitializeComponent();
 
-            _frankfurter = new FrankfurterKurServisi(_http, VeritabaniKurOnbellegi.DosyaIle(VeritabaniYolu));
-            _kurServisi = new YedekliKurServisi(_frankfurter, new SimuleKurServisi(_piyasa));
-            _fiyatlar = new BilesikFiyatSaglayici(_piyasa);
-            _fiyatlar.SaglayiciKaydet(Piyasa.Doviz, new DovizFiyatSaglayici(_frankfurter, _piyasa));
+            var kaynaklar = VeriKaynaklari.Kur(_http, _piyasa, VeritabaniKurOnbellegi.DosyaIle(VeritabaniYolu),
+                FinnhubFiyatSaglayici.AnahtariOku());   // anahtar yoksa ABD hisseleri sessizce simülasyondan gelir
+            _gunlukKur = kaynaklar.GunlukKur;
+            _kurServisi = kaynaklar.KurServisi;
+            _fiyatlar = kaynaklar.Fiyatlar;
             _motor = new EmirMotoru(_fiyatlar, _kurServisi, komisyonOrani: 0.001m);   // binde 1 komisyon
             _hesaplayici = new PortfoyHesaplayici(_fiyatlar, _kurServisi);
 
@@ -121,7 +122,7 @@ namespace PortfolioSim.UI
                     string? uyari = null;
                     try
                     {
-                        await _frankfurter.KurlariGetirAsync();   // günde bir ağ isteği, sonrası önbellek
+                        await _gunlukKur.KurlariGetirAsync();   // açılışta bir istek, sonra saatte bir tazelenir
                     }
                     catch (PortfoySimException ex)
                     {
@@ -463,7 +464,7 @@ namespace PortfolioSim.UI
         /// <summary>Alt çubuk metni: her piyasanın fiyatı hangi kaynaktan geliyor, döviz kuru hangi güne ait.</summary>
         private (string Metin, string Ayrinti) KaynakBilgisi(IReadOnlyList<Varlik> varliklar)
         {
-            // Aynı kaynağı kullanan piyasalar tek grupta: "ABD, BIST: Simülasyon | Döviz: Frankfurter/TCMB + ..."
+            // Aynı kaynağı kullanan piyasalar tek grupta: "ABD: Finnhub + ... | BIST: Simülasyon | Döviz: TCMB + ..."
             var parcalar = varliklar
                 .GroupBy(v => v.Piyasa)
                 .Select(g => (Piyasa: SatirDonusturucu.PiyasaAdi(g.Key),
@@ -471,8 +472,8 @@ namespace PortfolioSim.UI
                 .GroupBy(p => p.Kaynak)
                 .Select(g => $"{string.Join(", ", g.Select(p => p.Piyasa))}: {g.Key}");
 
-            string kurTarihi = _frankfurter.SonKurlar is { } kurlar
-                ? $" (TCMB kuru {kurlar.KurTarihi:dd.MM.yyyy})"
+            string kurTarihi = _gunlukKur.SonKurlar is { } kurlar
+                ? $" ({kurlar.Kaynak} kuru {kurlar.KurTarihi:dd.MM.yyyy})"
                 : "";
 
             string metin = "Kaynak — " + string.Join(" | ", parcalar) + kurTarihi;
