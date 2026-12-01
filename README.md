@@ -15,6 +15,9 @@ bakiye ve portföy güncellenir.
 - Her hesabın tek para birimi var (varsayılan TRY); emir maliyeti ve portföy değeri kur servisiyle hesap para birimine çevrilir.
 - Hesap bakiyesi ve pozisyon (adet, ortalama maliyet) takibi, isteğe bağlı komisyon; yetersiz bakiye veya pozisyonda emir iptal edilir.
 - Portföy özeti: pozisyonların güncel değeri ve kâr/zararı.
+- Birden fazla **simülasyon** (hesap): üstteki seçiciden aralarında geçiş, "Simülasyonlar" penceresinde liste
+  (ad, oluşturma tarihi, para birimi, nakit, toplam portföy değeri, işlem sayısı), yeniden adlandırma ve silme.
+  Uygulama açılınca en son kullanılan simülasyon açılır.
 - Döviz kurları doğrudan **TCMB**'nin resmi günlük kurlarından, ABD hisseleri **Finnhub**'dan (anahtar tanımlıysa) gelir; BIST hisseleri simülasyondur. Gün içi hareket her durumda simüledir (bkz. [Veri kaynakları](#veri-kaynakları)). Gerçek kaynak hata verirse uygulama simülasyona düşer.
 - SQLite veritabanında hesap, varlık, pozisyon, emir ve işlem kayıtları.
 - xUnit ile otomatik testler ve konsol demosu.
@@ -168,12 +171,13 @@ SQLite + Entity Framework Core. Uygulama açılışında (`PortfoySimOturumu`) `
 
 | Tablo | Önemli sütunlar | Not |
 |---|---|---|
-| **Hesaplar** | `Ad`, `ParaBirimi` (varsayılan TRY), `Bakiye` | Bakiye hesap para birimindedir |
+| **Hesaplar** | `Ad`, `ParaBirimi` (varsayılan TRY), `Bakiye`, `OlusturmaZamani`, `SonKullanimZamani` | Arayüzde "simülasyon"; bakiye hesap para birimindedir, açılışta en son kullanılan açılır |
 | **Varliklar** | `Sembol` (benzersiz), `Ad`, `Tur`, `Piyasa`, `ParaBirimi` | Fiyat saklanmaz, sağlayıcıdan gelir |
 | **Pozisyonlar** | `HesapId`, `VarlikId`, `Adet`, `OrtalamaMaliyet` | Maliyet hesap para biriminde; (HesapId, VarlikId) benzersiz |
 | **Emirler** | `HesapId`, `VarlikId`, `Yon`, `Adet`, `Durum`, `OlusturmaZamani`, `EmirTuru`, `LimitFiyati`, `StopFiyati` | Üç emir türü tek tabloda (TPH), `EmirTuru`: Piyasa / Limit / Stop |
 | **Kurlar** | `ParaBirimi` (benzersiz), `TlKarsiligi`, `KurTarihi`, `CekilmeZamani`, `Kaynak` | Günlük kur önbelleği; her para birimi için tek kayıt, her gün güncellenir |
 | **Islemler** | `EmirId`, `HesapId`, `VarlikId`, `Yon`, `Adet`, `Fiyat`, `Tutar`, `Komisyon`, `Zaman` | `Fiyat` varlığın, `Tutar` ve `Komisyon` hesabın para biriminde |
+| **FiyatGecmisi** | `VarlikId`, `Fiyat`, `Zaman`, `Tur` (dakikalık / günlük), `Kaynak` | Grafikler için; varlığa aittir, hesaba değil |
 
 ### İlişkiler
 
@@ -184,18 +188,23 @@ Hesaplar 1───* Islemler    *───1 Varliklar
 Emirler  1───* Islemler
 ```
 
-- Hesap silinirse pozisyonları da silinir; ama açık pozisyonu veya emir geçmişi olan hesabı servis silmez.
+- Simülasyon (hesap) silinince emirleri, işlemleri ve pozisyonları da **tek transaction'da** silinir; yetim kayıt kalmaz.
+  Fiyat geçmişi varlığa ait olduğu için silinmez. Son kalan simülasyon silinemez.
+- Simülasyon adı boş olamaz ve başka bir simülasyonun adıyla aynı olamaz (Türkçe kurallarla, büyük/küçük harf fark etmez).
 - Emir, işlem veya pozisyonda kullanılan varlık ve gerçekleşmiş emir silinemez (geçmiş korunur).
 - Enum'lar okunabilir metin, para/fiyat alanları `decimal` (18,4), zamanlar UTC saklanır.
 - Bir emrin gerçekleşmesi (emir durumu, bakiye, pozisyon, işlem kaydı) tek transaction'da yazılır.
 
-### Migration'lar (3 adet)
+### Migration'lar (6 adet)
 
 | Migration | İçerik |
 |---|---|
 | `IlkMigration` | Beş tablonun ilk hâli |
 | `ParaBirimiVePiyasa` | Hesap ve varlığa para birimi, varlığa piyasa, işleme tutar ve komisyon; varlıktan fiyat sütunu kaldırıldı |
 | `KurOnbellegi` | Günlük kurlar için `Kurlar` tablosu |
+| `FiyatGecmisi` | Grafikler için `FiyatGecmisi` tablosu |
+| `FiyatKaynagiVeTuru` | Fiyat kaydına kaynak ve tür (dakikalık / günlük) |
+| `HesapTarihleri` | Hesaba oluşturma ve son kullanım zamanı; eski hesaplara ilk emirlerinin zamanı yazılır |
 
 ## Kurulum ve çalıştırma
 
