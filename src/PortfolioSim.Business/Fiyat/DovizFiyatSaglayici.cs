@@ -41,7 +41,7 @@ public class DovizFiyatSaglayici : ReferansliFiyatSaglayiciTemel
     }
 
     /// <summary>"USDTRY" → USD. Son üç harf TRY olmalı, ilk üç harf desteklenen bir para birimi olmalı.</summary>
-    private static bool DovizCiftiCoz(string sembol, out ParaBirimi birim)
+    public static bool DovizCiftiCoz(string sembol, out ParaBirimi birim)
     {
         birim = default;
         return sembol.Length == 6

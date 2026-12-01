@@ -1,3 +1,5 @@
+using PortfolioSim.Domain.Enums;
+
 namespace PortfolioSim.UI.Sunum;
 
 /// <summary>
@@ -5,9 +7,12 @@ namespace PortfolioSim.UI.Sunum;
 /// Metin alanları ekranda gösterilmeye hazırdır (binlik ayraç, para birimi, yüzde işareti).
 /// "...Sayi" ile biten alanlar ekranda görünmez; grid sıralamayı ve kâr/zarar rengini bunlara göre yapar.
 /// </summary>
-public class PozisyonSatiri
+public class PozisyonSatiri : IRozetliSatir
 {
     public string Sembol { get; set; } = string.Empty;
+
+    /// <summary>Sembol rozetinin rengi için (ABD mavi, BIST yeşil, Döviz turuncu).</summary>
+    public Piyasa PiyasaDeger { get; set; }
     public string Adet { get; set; } = string.Empty;
     public string GuncelFiyat { get; set; } = string.Empty;
     public string OrtalamaMaliyet { get; set; } = string.Empty;
