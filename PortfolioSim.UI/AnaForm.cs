@@ -28,6 +28,13 @@ namespace PortfolioSim.UI
         private const string EmirTuruLimit = "Limit";
         private const string EmirTuruStop = "Stop";
 
+        // Emir formunda miktar nasıl girilir: adet ya da hesap para biriminde tutar.
+        private const string MiktarAdet = "Adet";
+        private const string MiktarTutar = "Tutar";
+
+        /// <summary>Emir motoruna verilen komisyon oranı (binde 1); önizleme de aynı oranla hesaplar.</summary>
+        private const decimal KomisyonOrani = 0.001m;
+
         private const string DemoHesapAdi = "Demo Hesap";
         /// <summary>Yeni hesap açılırken diyalogda önerilen başlangıç bakiyesi (kullanıcı değiştirebilir).</summary>
         private const decimal OnerilenBaslangicBakiyesi = 100_000m;
@@ -51,6 +58,9 @@ namespace PortfolioSim.UI
         private PortfoySimOturumu? _oturum;
         private int _hesapId;
         private ParaBirimi _hesapParaBirimi = ParaBirimi.TRY;
+
+        /// <summary>Son ekran tazelemesindeki nakit; emir önizlemesi "işlem sonrası nakit"i bundan hesaplar.</summary>
+        private decimal _sonNakit;
 
         /// <summary>
         /// Veritabanı bağlamı (DbContext) aynı anda iki iş tarafından kullanılamaz. Açılış, fiyat akışı turu ve
@@ -84,12 +94,18 @@ namespace PortfolioSim.UI
             _gunlukKur = kaynaklar.GunlukKur;
             _kurServisi = kaynaklar.KurServisi;
             _fiyatlar = kaynaklar.Fiyatlar;
-            _motor = new EmirMotoru(_fiyatlar, _kurServisi, komisyonOrani: 0.001m);   // binde 1 komisyon
+            _motor = new EmirMotoru(_fiyatlar, _kurServisi, komisyonOrani: KomisyonOrani);
             _hesaplayici = new PortfoyHesaplayici(_fiyatlar, _kurServisi);
 
-            cmbEmirTuru.SelectedIndexChanged += (_, _) => FiyatAlaniniAyarla();
+            cmbEmirTuru.SelectedIndexChanged += (_, _) => { FiyatAlaniniAyarla(); OnizlemeyiGuncelle(); };
             FiyatAlaniniAyarla();
-            lueVarlik.EditValueChanged += (_, _) => SeciliFiyatiGoster();
+            lueVarlik.EditValueChanged += (_, _) => { SeciliFiyatiGoster(); OnizlemeyiGuncelle(); };
+
+            // Önizleme: formdaki her değişiklikte "kaç adet, ne kadar tutar, sonra ne kalır" yeniden hesaplanır.
+            rgMiktarTuru.SelectedIndexChanged += (_, _) => { MiktarAlaniniAyarla(); OnizlemeyiGuncelle(); };
+            rgYon.SelectedIndexChanged += (_, _) => OnizlemeyiGuncelle();
+            txtAdet.TextChanged += (_, _) => OnizlemeyiGuncelle();
+            txtFiyat.TextChanged += (_, _) => OnizlemeyiGuncelle();
 
             // Kâr yeşil, zarar kırmızı (grid hücrelerinde).
             gvPortfoy.RowCellStyle += (_, e) => KarZararRenklendir(gvPortfoy, e, "KarZarar", "KarZararYuzdesi", hamAlan: "KarZararSayi");
@@ -152,6 +168,7 @@ namespace PortfolioSim.UI
 
                 _hesapId = hesap.Id;
                 _hesapParaBirimi = hesap.ParaBirimi;
+                MiktarAlaniniAyarla();
                 Text = $"PortfolioSim — Portföy ve Emir Simülatörü  [{hesap.Ad}, {hesap.ParaBirimi}]";
 
                 await TumunuYenileAsync();
@@ -359,12 +376,6 @@ namespace PortfolioSim.UI
             var yon = rgYon.EditValue is EmirYonu y ? y : EmirYonu.Al;
             string tur = SeciliEmirTuru;
 
-            if (!GirdiOkuyucu.SayiOku(txtAdet.Text, "Adet", out decimal adet, out hata))
-            {
-                txtAdet.Focus();
-                return false;
-            }
-
             decimal? fiyat = null;
             if (tur != EmirTuruPiyasa)
             {
@@ -376,8 +387,152 @@ namespace PortfolioSim.UI
                 fiyat = f;
             }
 
+            decimal adet;
+            if (TutarIleMi)
+            {
+                // Tutar girildi: önizlemedeki hesapla aynı şekilde adede çevrilir (hisse tam adet, döviz kesirli).
+                if (!TutardanAdetHesapla(out adet, out hata))
+                {
+                    txtAdet.Focus();
+                    return false;
+                }
+            }
+            else if (!GirdiOkuyucu.SayiOku(txtAdet.Text, "Adet", out adet, out hata))
+            {
+                txtAdet.Focus();
+                return false;
+            }
+
             girdi = new EmirGirdisi(sembol, yon, tur, adet, fiyat);
             return true;
+        }
+
+        // ================= Tutarla alım ve önizleme =================
+
+        private bool TutarIleMi => rgMiktarTuru.EditValue as string == MiktarTutar;
+
+        /// <summary>Adet/Tutar seçimine göre miktar alanının etiketini ve ipucunu değiştirir.</summary>
+        private void MiktarAlaniniAyarla()
+        {
+            lblMiktar.Text = TutarIleMi ? $"Tutar ({_hesapParaBirimi})" : "Adet";
+            txtAdet.Properties.NullValuePrompt = TutarIleMi ? "örn. 10.000" : "örn. 10";
+            txtAdet.Text = "";
+        }
+
+        /// <summary>
+        /// Önizlemede kullanılacak birim fiyat, HESAP para biriminde. Limit/stop emrinde geçerli bir fiyat yazıldıysa
+        /// o fiyat (emir o fiyattan gerçekleşmeye çalışır), yoksa güncel fiyat. Çeviri Business'taki kur servisiyle.
+        /// </summary>
+        private bool BirimFiyatiBul(out VarlikSatiri varlik, out decimal birimFiyat, out string? hata)
+        {
+            birimFiyat = 0;
+            hata = null;
+            varlik = (lueVarlik.GetSelectedDataRow() as VarlikSatiri)!;
+            if (varlik is null)
+            {
+                hata = "Lütfen bir varlık seçin.";
+                return false;
+            }
+
+            decimal fiyat = varlik.GuncelFiyatSayi;
+            if (SeciliEmirTuru != EmirTuruPiyasa
+                && GirdiOkuyucu.SayiOku(txtFiyat.Text, "Fiyat", out var girilen, out _) && girilen > 0)
+                fiyat = girilen;
+
+            if (fiyat <= 0)
+            {
+                hata = $"{varlik.Sembol} için güncel fiyat yok; biraz sonra tekrar deneyin.";
+                return false;
+            }
+
+            try
+            {
+                birimFiyat = _kurServisi.Cevir(fiyat, varlik.ParaBirimiDeger, _hesapParaBirimi);
+                return true;
+            }
+            catch (PortfoySimException ex)
+            {
+                hata = $"Kur çevrilemedi: {ex.Message}";
+                return false;
+            }
+        }
+
+        /// <summary>Tutar kutusundaki değeri, komisyon dahil o tutarla alınabilecek adede çevirir.</summary>
+        private bool TutardanAdetHesapla(out decimal adet, out string? hata)
+        {
+            adet = 0;
+            string metin = GirdiOkuyucu.BinlikAyraclariniTemizle(txtAdet.Text);
+            if (!GirdiOkuyucu.PozitifTutarOku(metin, "Tutar", out decimal tutar, out hata))
+                return false;
+            if (!BirimFiyatiBul(out var varlik, out decimal birimFiyat, out hata))
+                return false;
+
+            adet = EmirOnizleyici.TutardanAdet(tutar, birimFiyat, KomisyonOrani, varlik.TurDeger);
+            if (adet <= 0)
+            {
+                hata = $"{SatirDonusturucu.Para(tutar, _hesapParaBirimi)} ile 1 {(varlik.TurDeger == VarlikTuru.Hisse ? "adet" : "birim")} " +
+                       $"{varlik.Sembol} bile alınamıyor (1 adet ≈ {SatirDonusturucu.Para(birimFiyat, _hesapParaBirimi)}).";
+                return false;
+            }
+            return true;
+        }
+
+        /// <summary>
+        /// Emir vermeden önce: kaç adet işlem göreceği, tahmini tutar (komisyon dahil) ve işlem sonrası kalan nakit.
+        /// Sadece bilgi amaçlıdır; asıl hesap emir gerçekleşirken Business katmanında yapılır.
+        /// </summary>
+        private void OnizlemeyiGuncelle()
+        {
+            if (lueVarlik.GetSelectedDataRow() is null || string.IsNullOrWhiteSpace(txtAdet.Text))
+            {
+                OnizlemeYaz(TutarIleMi ? "Tutarı girin; kaç adet alınacağı burada görünecek." : "", uyari: false);
+                return;
+            }
+
+            decimal adet;
+            string? hata;
+            if (TutarIleMi)
+            {
+                if (!TutardanAdetHesapla(out adet, out hata))
+                {
+                    OnizlemeYaz(hata!, uyari: true);
+                    return;
+                }
+            }
+            else if (!GirdiOkuyucu.SayiOku(txtAdet.Text, "Adet", out adet, out hata) || adet <= 0)
+            {
+                OnizlemeYaz(hata ?? "Adet sıfırdan büyük olmalı.", uyari: true);
+                return;
+            }
+
+            if (!BirimFiyatiBul(out var varlik, out decimal birimFiyat, out hata))
+            {
+                OnizlemeYaz(hata!, uyari: true);
+                return;
+            }
+
+            var yon = rgYon.EditValue is EmirYonu y ? y : EmirYonu.Al;
+            var o = EmirOnizleyici.Hesapla(yon, adet, birimFiyat, KomisyonOrani, _sonNakit);
+            string adetMetni = SatirDonusturucu.Adet(o.Adet, varlik.TurDeger);
+            string P(decimal t) => SatirDonusturucu.Para(t, _hesapParaBirimi);
+
+            string ilkSatir = yon == EmirYonu.Al
+                ? $"{adetMetni} adet {varlik.Sembol} alınacak, yaklaşık {P(o.Tutar)}"
+                : $"{adetMetni} adet {varlik.Sembol} satılacak, yaklaşık {P(o.Tutar)}";
+            string ikinciSatir = yon == EmirYonu.Al
+                ? $"Tahmini maliyet: {P(o.NetTutar)} (komisyon {P(o.Komisyon)} dahil)"
+                : $"Tahmini gelir: {P(o.NetTutar)} (komisyon {P(o.Komisyon)} düşülmüş)";
+            string ucuncuSatir = o.NakitYetersiz
+                ? $"Nakit yetersiz! {P(-o.KalanNakit)} eksik."
+                : $"İşlem sonrası nakit: {P(o.KalanNakit)}";
+
+            OnizlemeYaz($"{ilkSatir}\n{ikinciSatir}\n{ucuncuSatir}", uyari: o.NakitYetersiz);
+        }
+
+        private void OnizlemeYaz(string metin, bool uyari)
+        {
+            lblOnizleme.Text = metin;
+            lblOnizleme.Appearance.ForeColor = uyari ? ZararRengi : Color.FromArgb(50, 50, 50);
         }
 
         /// <summary>
@@ -458,6 +613,7 @@ namespace PortfolioSim.UI
 
             OzetiGoster(veri.Ozet, veri.BekleyenEmirSayisi);
             SeciliFiyatiGoster();
+            OnizlemeyiGuncelle();
             lblKaynak.Text = veri.KaynakMetni;
             lblKaynak.ToolTip = veri.KaynakAyrintisi;
         }
@@ -556,6 +712,7 @@ namespace PortfolioSim.UI
         {
             lblPortfoyDegeri.Text = SatirDonusturucu.Para(ozet.ToplamDeger, ozet.ParaBirimi);
             lblNakit.Text = SatirDonusturucu.Para(ozet.Nakit, ozet.ParaBirimi);
+            _sonNakit = ozet.Nakit;
             lblKarZarar.Text = SatirDonusturucu.IsaretliPara(ozet.ToplamKarZarar, ozet.ParaBirimi);
             lblKarZarar.Appearance.ForeColor = IsaretRengi(ozet.ToplamKarZarar) ?? Color.Empty;
             lblBekleyenEmir.Text = bekleyenEmirSayisi.ToString();

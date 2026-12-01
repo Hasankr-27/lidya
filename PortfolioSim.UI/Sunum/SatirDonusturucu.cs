@@ -123,6 +123,9 @@ public static class SatirDonusturucu
             Kaynak = kaynak ?? "",
             GuncelFiyatSayi = fiyat ?? 0,
             DegisimSayi = degisim,
+            PiyasaDeger = varlik.Piyasa,
+            TurDeger = varlik.Tur,
+            ParaBirimiDeger = varlik.ParaBirimi,
         };
     }
 

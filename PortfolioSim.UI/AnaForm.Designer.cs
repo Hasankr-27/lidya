@@ -43,7 +43,10 @@ namespace PortfolioSim.UI
         private LabelControl lblSeciliFiyat = null!;
         private RadioGroup rgYon = null!;
         private ComboBoxEdit cmbEmirTuru = null!;
+        private RadioGroup rgMiktarTuru = null!;
+        private LabelControl lblMiktar = null!;
         private TextEdit txtAdet = null!;
+        private LabelControl lblOnizleme = null!;
         private TextEdit txtFiyat = null!;
         private SimpleButton btnEmirVer = null!;
         private LabelControl lblHata = null!;
@@ -74,8 +77,8 @@ namespace PortfolioSim.UI
             SuspendLayout();
 
             Text = "PortfolioSim — Portföy ve Emir Simülatörü";
-            ClientSize = new Size(1200, 750);
-            MinimumSize = new Size(1000, 600);
+            ClientSize = new Size(1240, 800);
+            MinimumSize = new Size(1050, 720);
             StartPosition = FormStartPosition.CenterScreen;
             AutoScaleMode = AutoScaleMode.Font;
 
@@ -164,10 +167,10 @@ namespace PortfolioSim.UI
 
         private void SagPaneliOlustur()
         {
-            panelSag = new PanelControl { Dock = DockStyle.Right, Width = 260, Padding = new Padding(12) };
+            panelSag = new PanelControl { Dock = DockStyle.Right, Width = 270, Padding = new Padding(12) };
 
             const int sol = 14;
-            const int genislik = 230;
+            const int genislik = 240;
             int y = 12;
 
             var baslik = new LabelControl { Text = "Emir ver", Location = new Point(sol, y) };
@@ -192,18 +195,18 @@ namespace PortfolioSim.UI
             lblSeciliFiyat = new LabelControl { Location = new Point(sol, y), Text = " " };
             lblSeciliFiyat.Appearance.ForeColor = Color.Gray;
             panelSag.Controls.Add(lblSeciliFiyat);
-            y += 26;
+            y += 24;
 
             // Yön
             panelSag.Controls.Add(new LabelControl { Text = "Yön", Location = new Point(sol, y) });
             y += 20;
-            rgYon = new RadioGroup { Location = new Point(sol, y), Size = new Size(genislik, 30) };
+            rgYon = new RadioGroup { Location = new Point(sol, y), Size = new Size(genislik, 28) };
             rgYon.Properties.Columns = 2;
             rgYon.Properties.Items.Add(new RadioGroupItem(EmirYonu.Al, "Al"));
             rgYon.Properties.Items.Add(new RadioGroupItem(EmirYonu.Sat, "Sat"));
             rgYon.SelectedIndex = 0;
             panelSag.Controls.Add(rgYon);
-            y += 40;
+            y += 34;
 
             // Emir türü
             panelSag.Controls.Add(new LabelControl { Text = "Emir türü", Location = new Point(sol, y) });
@@ -213,15 +216,24 @@ namespace PortfolioSim.UI
             cmbEmirTuru.Properties.Items.AddRange(new[] { EmirTuruPiyasa, EmirTuruLimit, EmirTuruStop });
             cmbEmirTuru.SelectedIndex = 0;
             panelSag.Controls.Add(cmbEmirTuru);
-            y += 34;
+            y += 32;
 
-            // Adet
-            panelSag.Controls.Add(new LabelControl { Text = "Adet", Location = new Point(sol, y) });
+            // Miktar: adet mi, tutar mı?
+            rgMiktarTuru = new RadioGroup { Location = new Point(sol, y), Size = new Size(genislik, 28) };
+            rgMiktarTuru.Properties.Columns = 2;
+            rgMiktarTuru.Properties.Items.Add(new RadioGroupItem(MiktarAdet, "Adet ile"));
+            rgMiktarTuru.Properties.Items.Add(new RadioGroupItem(MiktarTutar, "Tutar ile"));
+            rgMiktarTuru.SelectedIndex = 0;
+            panelSag.Controls.Add(rgMiktarTuru);
+            y += 32;
+
+            lblMiktar = new LabelControl { Text = "Adet", Location = new Point(sol, y) };
+            panelSag.Controls.Add(lblMiktar);
             y += 20;
             txtAdet = new TextEdit { Location = new Point(sol, y), Width = genislik };
             txtAdet.Properties.NullValuePrompt = "örn. 10";
             panelSag.Controls.Add(txtAdet);
-            y += 34;
+            y += 32;
 
             // Fiyat (limit / stop)
             panelSag.Controls.Add(new LabelControl { Text = "Fiyat (limit / stop, varlığın para biriminde)", Location = new Point(sol, y) });
@@ -229,26 +241,41 @@ namespace PortfolioSim.UI
             txtFiyat = new TextEdit { Location = new Point(sol, y), Width = genislik };
             txtFiyat.Properties.NullValuePrompt = "Piyasa emrinde gerekmez";
             panelSag.Controls.Add(txtFiyat);
-            y += 40;
+            y += 32;
+
+            // Önizleme: kaç adet, tahmini maliyet (komisyon dahil), işlem sonrası nakit.
+            lblOnizleme = new LabelControl
+            {
+                Location = new Point(sol, y),
+                AutoSizeMode = LabelAutoSizeMode.None,
+                Size = new Size(genislik, 66),
+                Text = "",
+            };
+            lblOnizleme.Appearance.TextOptions.WordWrap = WordWrap.Wrap;
+            lblOnizleme.Appearance.TextOptions.VAlignment = VertAlignment.Top;
+            lblOnizleme.Appearance.BackColor = Color.FromArgb(244, 246, 250);
+            lblOnizleme.Padding = new Padding(4);
+            panelSag.Controls.Add(lblOnizleme);
+            y += 72;
 
             btnEmirVer = new SimpleButton { Text = "Emir ver", Location = new Point(sol, y), Size = new Size(genislik, 34) };
             btnEmirVer.Appearance.Font = new Font("Segoe UI", 10f, FontStyle.Bold);
             panelSag.Controls.Add(btnEmirVer);
-            y += 44;
+            y += 42;
 
             // Hata / bilgi mesajı: birkaç satıra sarılır.
             lblHata = new LabelControl
             {
                 Location = new Point(sol, y),
                 AutoSizeMode = LabelAutoSizeMode.None,
-                Size = new Size(genislik, 110),
+                Size = new Size(genislik, 76),
                 Text = "",
             };
             lblHata.Appearance.TextOptions.WordWrap = WordWrap.Wrap;
             lblHata.Appearance.TextOptions.VAlignment = VertAlignment.Top;
             lblHata.Appearance.ForeColor = Color.Firebrick;
             panelSag.Controls.Add(lblHata);
-            y += 120;
+            y += 80;
 
             btnAkis = new SimpleButton { Text = "Fiyat akışını başlat", Location = new Point(sol, y), Size = new Size(genislik, 34) };
             panelSag.Controls.Add(btnAkis);
