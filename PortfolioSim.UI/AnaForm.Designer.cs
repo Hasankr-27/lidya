@@ -5,6 +5,7 @@ using DevExpress.XtraEditors.Controls;
 using DevExpress.XtraGrid;
 using DevExpress.XtraGrid.Columns;
 using DevExpress.XtraGrid.Views.Grid;
+using DevExpress.XtraCharts;
 using DevExpress.XtraTab;
 using PortfolioSim.Domain.Enums;
 using PortfolioSim.UI.Sunum;
@@ -69,6 +70,12 @@ namespace PortfolioSim.UI
         private GridView gvEmirler = null!;
         private GridControl gridVarliklar = null!;
         private GridView gvVarliklar = null!;
+
+        // ---- Grafik sekmesi ----
+        private XtraTabPage tabGrafik = null!;
+        private LookUpEdit lueGrafikVarlik = null!;
+        private ChartControl chartFiyat = null!;
+        private ChartControl chartPortfoy = null!;
 
         private System.Windows.Forms.Timer tmrAkis = null!;
         private System.Windows.Forms.Timer tmrVurgu = null!;
@@ -320,7 +327,8 @@ namespace PortfolioSim.UI
             tabPortfoy = new XtraTabPage { Text = "Portföy" };
             tabEmirler = new XtraTabPage { Text = "Emirler" };
             tabVarliklar = new XtraTabPage { Text = "Varlıklar" };
-            tabAna.TabPages.AddRange(new[] { tabPortfoy, tabEmirler, tabVarliklar });
+            tabGrafik = new XtraTabPage { Text = "Grafik" };
+            tabAna.TabPages.AddRange(new[] { tabPortfoy, tabEmirler, tabVarliklar, tabGrafik });
 
             // Portföy
             (gridPortfoy, gvPortfoy) = GridOlustur(tabPortfoy);
@@ -356,6 +364,65 @@ namespace PortfolioSim.UI
             KolonEkle(gvVarliklar, "GuncelFiyat", "Güncel fiyat", 120, siralamaAlani: "GuncelFiyatSayi");
             KolonEkle(gvVarliklar, "Degisim", "Değişim", 110, siralamaAlani: "DegisimSayi");
             KolonEkle(gvVarliklar, "Kaynak", "Fiyat kaynağı", 250);
+
+            // Grafik
+            GrafikSekmesiniOlustur();
+        }
+
+        // ================= Grafik sekmesi =================
+
+        private void GrafikSekmesiniOlustur()
+        {
+            // Üstte varlık seçici ve kısa açıklama.
+            var ust = new PanelControl { Dock = DockStyle.Top, Height = 44 };
+            var lblSecim = new LabelControl { Text = "Varlık", Location = new Point(10, 14) };
+            lblSecim.Appearance.Font = new Font("Segoe UI", 10f, FontStyle.Bold);
+            lueGrafikVarlik = new LookUpEdit { Location = new Point(64, 10), Width = 260 };
+            lueGrafikVarlik.Properties.DisplayMember = "Gorunen";
+            lueGrafikVarlik.Properties.ValueMember = "Sembol";
+            lueGrafikVarlik.Properties.NullText = "Varlık seçin";
+            lueGrafikVarlik.Properties.DropDownRows = 15;
+            lueGrafikVarlik.Properties.Columns.Add(new LookUpColumnInfo("Sembol", "Sembol", 60));
+            lueGrafikVarlik.Properties.Columns.Add(new LookUpColumnInfo("Ad", "Ad", 170));
+            var lblBilgi = new LabelControl
+            {
+                Text = "Son 100 nokta gösterilir; fiyat akışı çalışırken grafikler canlı güncellenir. Veriler yalnızca bellektedir.",
+                Location = new Point(340, 14),
+            };
+            lblBilgi.Appearance.ForeColor = Color.Gray;
+            ust.Controls.AddRange(new Control[] { lblSecim, lueGrafikVarlik, lblBilgi });
+
+            // Altta iki grafik alt alta: seçili varlığın fiyatı ve portföy toplam değeri.
+            var bolme = new SplitContainerControl { Dock = DockStyle.Fill, Horizontal = false, SplitterPosition = 300 };
+            chartFiyat = CizgiGrafigiOlustur("Fiyat", Color.FromArgb(37, 99, 235));
+            chartPortfoy = CizgiGrafigiOlustur("Portföy toplam değeri", Color.FromArgb(22, 150, 70));
+            bolme.Panel1.Controls.Add(chartFiyat);
+            bolme.Panel2.Controls.Add(chartPortfoy);
+
+            tabGrafik.Controls.Add(bolme);
+            tabGrafik.Controls.Add(ust);
+        }
+
+        /// <summary>Tek seri içeren, zaman eksenli bir çizgi grafik (DevExpress ChartControl).</summary>
+        private static ChartControl CizgiGrafigiOlustur(string baslik, Color renk)
+        {
+            var grafik = new ChartControl { Dock = DockStyle.Fill };
+            grafik.Legend.Visibility = DefaultBoolean.False;
+            grafik.Titles.Add(new ChartTitle { Text = baslik, Font = new Font("Segoe UI", 11f, FontStyle.Bold) });
+
+            var seri = new Series(baslik, ViewType.Line)
+            {
+                ArgumentScaleType = ScaleType.DateTime,   // X ekseni: zaman
+                ValueScaleType = ScaleType.Numerical,     // Y ekseni: fiyat / değer
+            };
+            if (seri.View is LineSeriesView cizgi)
+            {
+                cizgi.Color = renk;
+                cizgi.LineStyle.Thickness = 2;
+                cizgi.MarkerVisibility = DefaultBoolean.False;
+            }
+            grafik.Series.Add(seri);
+            return grafik;
         }
 
         /// <summary>Salt okunur, satır ekleme/silme kapalı bir grid oluşturup sekmeye yerleştirir.</summary>

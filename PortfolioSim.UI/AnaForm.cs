@@ -1,4 +1,8 @@
 using System.Globalization;
+using System.IO;
+using System.Net.Http;
+using DevExpress.Utils;
+using DevExpress.XtraCharts;
 using DevExpress.XtraEditors;
 using DevExpress.XtraGrid;
 using DevExpress.XtraGrid.Views.Grid;
@@ -61,6 +65,9 @@ namespace PortfolioSim.UI
 
         // ---- Canlı hissiyat: değişim yönü ve satır vurgusu (yalnızca UI thread'inde kullanılır) ----
         private readonly SatirVurgusu _vurgu = new();
+
+        /// <summary>Grafik verisi (son 100 nokta), yalnızca bellekte.</summary>
+        private readonly GrafikGecmisi _grafik = new(noktaSayisi: 100);
         private readonly Dictionary<string, decimal> _ekrandakiFiyatlar = new();   // son çizilen fiyatlar
         private decimal? _oncekiPortfoyDegeri;
         private decimal? _oncekiKarZarar;
@@ -123,6 +130,10 @@ namespace PortfolioSim.UI
             gvVarliklar.RowStyle += (_, e) => SatiriVurgula(gvVarliklar, e);
             gvPortfoy.RowStyle += (_, e) => SatiriVurgula(gvPortfoy, e);
             tmrVurgu.Tick += (_, _) => VurguyuCiz();
+
+            // Grafik sekmesi: sekmeye geçince veya varlık değişince yeniden çiz.
+            tabAna.SelectedPageChanged += (_, _) => GrafikleriCiz();
+            lueGrafikVarlik.EditValueChanged += (_, _) => GrafikleriCiz();
 
             btnEmirVer.Click += async (_, _) => await EmirVerAsync();
             btnAkis.Click += (_, _) => AkisiAcKapat();
@@ -626,6 +637,7 @@ namespace PortfolioSim.UI
                 lueVarlik.Properties.DataSource = veri.Varliklar;
 
             OzetiGoster(veri.Ozet, veri.BekleyenEmirSayisi);
+            GrafikVerisiniEkle(veri.Varliklar, veri.Ozet);
             SeciliFiyatiGoster();
             OnizlemeyiGuncelle();
             lblKaynak.Text = $"Son güncelleme: {DateTime.Now:HH:mm:ss}  ·  {veri.KaynakMetni}";
@@ -720,6 +732,69 @@ namespace PortfolioSim.UI
             if (odak >= 0 && odak < satirlar.Count)
                 gorunum.FocusedRowHandle = odak;
             gorunum.TopRowIndex = ustSatir;
+        }
+
+        // ================= Grafik sekmesi =================
+
+        /// <summary>
+        /// Her ekran tazelemesinde çağrılır: tüm varlıkların fiyatını ve portföy toplam değerini bellekteki
+        /// grafik geçmişine ekler (son 100 nokta), Grafik sekmesi açıksa grafikleri yeniden çizer.
+        /// </summary>
+        private void GrafikVerisiniEkle(List<VarlikSatiri> varliklar, PortfoyOzeti ozet)
+        {
+            var simdi = DateTime.Now;
+            foreach (var satir in varliklar.Where(v => v.GuncelFiyatSayi > 0))
+                _grafik.FiyatEkle(satir.Sembol, simdi, satir.GuncelFiyatSayi);
+            _grafik.PortfoyEkle(simdi, ozet.ToplamDeger);
+
+            if (!lueGrafikVarlik.IsPopupOpen)
+                lueGrafikVarlik.Properties.DataSource = varliklar;
+            if (lueGrafikVarlik.EditValue is null && varliklar.Count > 0)
+                lueGrafikVarlik.EditValue = varliklar[0].Sembol;   // varsayılan: listedeki ilk varlık
+
+            GrafikleriCiz();
+        }
+
+        /// <summary>Grafik sekmesi görünüyorsa seçili varlığın fiyat grafiğini ve portföy grafiğini çizer.</summary>
+        private void GrafikleriCiz()
+        {
+            if (tabAna.SelectedTabPage != tabGrafik)
+                return;   // görünmeyen grafiği boşuna çizmeyelim; sekmeye geçilince çizilir
+
+            if (lueGrafikVarlik.GetSelectedDataRow() is VarlikSatiri varlik)
+                SeriyiDoldur(chartFiyat, _grafik.Fiyatlar(varlik.Sembol), $"{varlik.Sembol} — {varlik.Ad}",
+                    $"Fiyat ({varlik.ParaBirimi})", varlik.TurDeger == VarlikTuru.Doviz ? "N4" : "N2");
+
+            SeriyiDoldur(chartPortfoy, _grafik.Portfoy(), "Portföy toplam değeri",
+                $"Değer ({_hesapParaBirimi})", "N2");
+        }
+
+        /// <summary>Grafiğin tek serisini noktalarla doldurur; eksenleri etiketler (X zaman, Y fiyat/değer).</summary>
+        private static void SeriyiDoldur(ChartControl grafik, IReadOnlyList<GrafikNoktasi> noktalar,
+            string baslik, string yEkseni, string sayiBicimi)
+        {
+            var seri = grafik.Series[0];
+            seri.Points.BeginUpdate();
+            seri.Points.Clear();
+            foreach (var nokta in noktalar)
+                seri.Points.Add(new SeriesPoint(nokta.Zaman, (double)nokta.Deger));
+            seri.Points.EndUpdate();
+
+            grafik.Titles[0].Text = baslik;
+
+            if (grafik.Diagram is XYDiagram diyagram)
+            {
+                diyagram.AxisX.Title.Text = "Zaman";
+                diyagram.AxisX.Title.Visibility = DefaultBoolean.True;
+                diyagram.AxisX.DateTimeScaleOptions.MeasureUnit = DateTimeMeasureUnit.Second;
+                diyagram.AxisX.DateTimeScaleOptions.AggregateFunction = AggregateFunction.None;
+                diyagram.AxisX.Label.TextPattern = "{A:HH:mm:ss}";
+
+                diyagram.AxisY.Title.Text = yEkseni;
+                diyagram.AxisY.Title.Visibility = DefaultBoolean.True;
+                diyagram.AxisY.WholeRange.AlwaysShowZeroLevel = false;   // küçük hareketler görünsün
+                diyagram.AxisY.Label.TextPattern = "{V:" + sayiBicimi + "}";
+            }
         }
 
         private void OzetiGoster(PortfoyOzeti ozet, int bekleyenEmirSayisi)
