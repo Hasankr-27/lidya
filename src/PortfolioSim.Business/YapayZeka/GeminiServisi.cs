@@ -172,7 +172,7 @@ public class GeminiServisi : IYapayZekaServisi
 
     /// <summary>
     /// Yanıt örneği: {"candidates":[{"content":{"parts":[{"text":"..."}],"role":"model"},"finishReason":"STOP"}]}
-    /// Metin parçaları birleştirilir. Güvenlik filtresi cevabı engellerse aday ya da metin gelmez.
+    /// Metin parçaları birleştirilir ("thought" parçaları atlanır). Güvenlik filtresi cevabı engellerse aday ya da metin gelmez.
     /// </summary>
     private static string YanitiCozumle(string govde)
     {
@@ -186,7 +186,7 @@ public class GeminiServisi : IYapayZekaServisi
             throw new YapayZekaYanitiAlinamadiException("Gemini yanıtı geçerli JSON değil", ex);
         }
 
-        string metin = string.Concat(yanit?.Candidates?.FirstOrDefault()?.Content?.Parts?.Select(p => p.Text) ?? []).Trim();
+        string metin = string.Concat(yanit?.Candidates?.FirstOrDefault()?.Content?.Parts?.Where(p => p.Thought != true).Select(p => p.Text) ?? []).Trim();
         if (metin.Length == 0)
         {
             string? neden = yanit?.PromptFeedback?.BlockReason ?? yanit?.Candidates?.FirstOrDefault()?.FinishReason;
@@ -198,7 +198,7 @@ public class GeminiServisi : IYapayZekaServisi
     private string Maskele(string metin) => _anahtar is null ? metin : metin.Replace(_anahtar, "***");
 
     // ---- JSON şekilleri (yalnızca bu sınıf kullanır) ----
-    private sealed record Parca(string? Text);
+    private sealed record Parca(string? Text, bool? Thought = null);   // Thought: modelin "düşünme" parçası, kullanıcıya gösterilmez
     private sealed record Icerik(string? Role, List<Parca>? Parts);
     private sealed record UretimAyari(double Temperature);
     private sealed record IstekGovdesiJson(Icerik SystemInstruction, List<Icerik> Contents, UretimAyari GenerationConfig);

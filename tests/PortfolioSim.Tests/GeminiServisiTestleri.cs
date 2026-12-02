@@ -215,6 +215,15 @@ public class GeminiServisiTestleri
     }
 
     [Fact]
+    public async Task DusunmeParcalari_CevabaKatilmaz()
+    {
+        var servis = Servis(new SahteHttpIsleyici((_, _) => Task.FromResult(SahteHttpIsleyici.Json(
+            """{"candidates":[{"content":{"parts":[{"text":"iç düşünce","thought":true},{"text":"Asıl cevap."}]}}]}"""))));
+
+        Assert.Equal("Asıl cevap.", await SorAsync(servis));
+    }
+
+    [Fact]
     public async Task AsistanServisi_GeminiIle_KaynagiMesajaYazar()
     {
         var asistan = new AsistanServisi(Servis(BasariliGemini("Cevap")), "TALIMAT");

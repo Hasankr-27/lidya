@@ -12,6 +12,7 @@ using PortfolioSim.Business.Kur;
 using PortfolioSim.Business.Motor;
 using PortfolioSim.Business.Portfoy;
 using PortfolioSim.Business.Servisler;
+using PortfolioSim.Business.YapayZeka;
 using PortfolioSim.Domain.Emirler;
 using PortfolioSim.Domain.Enums;
 using PortfolioSim.Domain.Exceptions;
@@ -65,6 +66,7 @@ namespace PortfolioSim.UI
         private readonly BilesikFiyatSaglayici _fiyatlar;
         private readonly EmirMotoru _motor;
         private readonly PortfoyHesaplayici _hesaplayici;
+        private readonly AsistanPaneli _asistanPaneli;
 
         /// <summary>Veritabanı oturumu; form açılınca kurulur, kapanınca bırakılır.</summary>
         private PortfoySimOturumu? _oturum;
@@ -128,6 +130,10 @@ namespace PortfolioSim.UI
             _motor = new EmirMotoru(_fiyatlar, _kurServisi, komisyonOrani: KomisyonOrani);
             _hesaplayici = new PortfoyHesaplayici(_fiyatlar, _kurServisi);
 
+            // Asistan: Gemini (GEMINI_API_KEY tanımlıysa), olmazsa çevrimdışı yedek. Komisyon oranı emir motoruyla aynı.
+            _asistanPaneli = new AsistanPaneli(AsistanServisi.Kur(_http, KomisyonOrani)) { Dock = DockStyle.Fill };
+            tabAsistan.Controls.Add(_asistanPaneli);
+
             cmbEmirTuru.SelectedIndexChanged += (_, _) => { FiyatAlaniniAyarla(); OnizlemeyiGuncelle(); };
             FiyatAlaniniAyarla();
             lueVarlik.EditValueChanged += (_, _) => { SeciliFiyatiGoster(); OnizlemeyiGuncelle(); };
@@ -174,7 +180,7 @@ namespace PortfolioSim.UI
             };
             tmrAkis.Tick += async (_, _) => await AkisTuruAsync();
             rgGrafikAraligi.SelectedIndexChanged += (_, _) => GrafikleriCiz();
-            FormClosing += (_, _) => { tmrAkis.Stop(); tmrVurgu.Stop(); _kapanis.Cancel(); };
+            FormClosing += (_, _) => { tmrAkis.Stop(); tmrVurgu.Stop(); _kapanis.Cancel(); _asistanPaneli.IptalEt(); };
 
             Shown += async (_, _) => await AcilistaYukleAsync();
         }

@@ -5,7 +5,7 @@ namespace PortfolioSim.Business.YapayZeka;
 /// <summary>
 /// Gemini bağlantı ayarları. Model adı ve uç nokta koda gömülmez; exe'nin yanındaki yapayzeka.json dosyasından
 /// okunur (dosya Business projesinden çıktı klasörüne kopyalanır). İstenirse ortam değişkenleri dosyayı ezer:
-///   GEMINI_MODEL    → model adı (örn. gemini-2.5-flash)
+///   GEMINI_MODEL    → model adı (örn. gemini-3.5-flash-lite)
 ///   GEMINI_ENDPOINT → uç nokta (örn. https://generativelanguage.googleapis.com/v1beta/)
 /// API anahtarı bu dosyada DEĞİLDİR; yalnızca GEMINI_API_KEY ortam değişkeninden okunur (bkz. GeminiServisi).
 /// </summary>

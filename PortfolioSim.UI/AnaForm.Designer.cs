@@ -92,6 +92,9 @@ namespace PortfolioSim.UI
 
         // ---- Grafik sekmesi ----
         private XtraTabPage tabGrafik = null!;
+
+        // ---- Asistan sekmesi (içeriği AnaForm kurucusunda, servis hazır olunca eklenir: AsistanPaneli) ----
+        private XtraTabPage tabAsistan = null!;
         private LookUpEdit lueGrafikVarlik = null!;
         private CheckEdit chkSadecePortfoy = null!;
         private ChartControl chartFiyat = null!;
@@ -427,7 +430,8 @@ namespace PortfolioSim.UI
             tabVarliklar = new XtraTabPage { Text = "Varlıklar" };
             tabYatirimlar = new XtraTabPage { Text = "Yatırımlarım" };
             tabGrafik = new XtraTabPage { Text = "Grafik" };
-            tabAna.TabPages.AddRange(new[] { tabPortfoy, tabEmirler, tabYatirimlar, tabVarliklar, tabGrafik });
+            tabAsistan = new XtraTabPage { Text = "Asistan" };
+            tabAna.TabPages.AddRange(new[] { tabPortfoy, tabEmirler, tabYatirimlar, tabVarliklar, tabGrafik, tabAsistan });
 
             // Sekme başlıkları grid yazısıyla (11 pt) uyumlu: 12 pt, seçili sekme kalın.
             tabAna.AppearancePage.Header.Font = new Font("Segoe UI", 12f);
