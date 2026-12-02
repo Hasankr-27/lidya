@@ -27,6 +27,17 @@ public class FiyatGecmisiDeposu : VeriDeposu<FiyatKaydi>
             .OrderBy(f => f.Zaman)
             .ToList();
 
+    /// <summary>
+    /// Tek bir varlığın <paramref name="baslangic"/>'tan sonraki tüm kayıtları (dakikalık + günlük), eskiden yeniye.
+    /// Asistanın varlık özeti (30 günlük değişim, aralık) bunu kullanır. Salt okunur.
+    /// </summary>
+    public IReadOnlyList<FiyatKaydi> VarlikKayitlari(int varlikId, DateTime baslangic) =>
+        Baglam.FiyatGecmisi
+            .AsNoTracking()
+            .Where(f => f.VarlikId == varlikId && f.Zaman >= baslangic)
+            .OrderBy(f => f.Zaman)
+            .ToList();
+
     /// <summary>Her varlığın en son DAKİKALIK kaydının zamanı (VarlikId → Zaman). Hiç kaydı olmayan varlık listede yoktur.</summary>
     public Dictionary<int, DateTime> SonDakikalikKayitZamanlari() =>
         Baglam.FiyatGecmisi

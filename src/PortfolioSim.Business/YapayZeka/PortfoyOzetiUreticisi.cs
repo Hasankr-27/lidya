@@ -1,4 +1,3 @@
-using System.Globalization;
 using System.Text;
 using PortfolioSim.Business.Fiyat;
 using PortfolioSim.Business.Portfoy;
@@ -6,6 +5,7 @@ using PortfolioSim.Business.Servisler;
 using PortfolioSim.Domain.Emirler;
 using PortfolioSim.Domain.Enums;
 using PortfolioSim.Domain.Modeller;
+using static PortfolioSim.Business.YapayZeka.OzetBicimi;
 
 namespace PortfolioSim.Business.YapayZeka;
 
@@ -26,7 +26,6 @@ public class PortfoyOzetiUreticisi
 
     public const int SonIslemSayisi = 5;
 
-    private static readonly CultureInfo Tr = CultureInfo.GetCultureInfo("tr-TR");
 
     private readonly PortfoyHesaplayici _hesaplayici;
     private readonly IFiyatSaglayici _fiyatlar;
@@ -127,7 +126,7 @@ public class PortfoyOzetiUreticisi
             sonIslemler);
     }
 
-    private static BekleyenEmirOzeti BekleyenEmir(Emir emir, IReadOnlyDictionary<string, decimal> fiyatlar)
+    internal static BekleyenEmirOzeti BekleyenEmir(Emir emir, IReadOnlyDictionary<string, decimal> fiyatlar)
     {
         (string tur, decimal? seviye) = emir switch
         {
@@ -144,12 +143,8 @@ public class PortfoyOzetiUreticisi
     /// Kayıt bu hesaba mı ait? Veritabanından gelen kayıtta Id karşılaştırılır; henüz kaydedilmemiş
     /// (Id = 0) nesnelerde aynı Hesap nesnesi mi diye bakılır. Başka hesabın verisi özete asla girmez.
     /// </summary>
-    private static bool AyniHesap(Hesap hesap, int kayitHesapId, Hesap? kayitHesabi) =>
+    internal static bool AyniHesap(Hesap hesap, int kayitHesapId, Hesap? kayitHesabi) =>
         hesap.Id != 0 ? kayitHesapId == hesap.Id : ReferenceEquals(kayitHesabi, hesap);
-
-    private static decimal Yuzde(decimal pay, decimal payda) => payda == 0 ? 0 : Math.Round(pay / payda * 100m, 1);
-
-    private static decimal Para(decimal tutar) => Math.Round(tutar, 2, MidpointRounding.AwayFromZero);
 
     // ================= Metin =================
 
@@ -216,22 +211,4 @@ public class PortfoyOzetiUreticisi
 
         return s.ToString();
     }
-
-    private static string PiyasaAdi(Piyasa p) => p switch
-    {
-        Piyasa.ABD => "ABD",
-        Piyasa.BIST => "BIST",
-        Piyasa.Doviz => "Döviz",
-        _ => p.ToString(),
-    };
-
-    private static string YonAdi(EmirYonu y) => y == EmirYonu.Al ? "Alış" : "Satış";
-
-    private static string Sayi(decimal d) => d.ToString("#,0.####", Tr);
-
-    private static string Tutar(decimal d, string birim) => $"{d.ToString("N2", Tr)} {birim}";
-
-    private static string Isaretli(decimal d, string birim) => (d > 0 ? "+" : "") + Tutar(d, birim);
-
-    private static string YuzdeMetni(decimal d, bool isaretli = false) => "%" + (isaretli && d > 0 ? "+" : "") + d.ToString("0.0", Tr);
 }

@@ -28,7 +28,7 @@ public class SahteYapayZekaServisi : IYapayZekaServisi
     public const string TavsiyeCumlesi = "Alım-satım tavsiyesi veremem ve fiyat tahmini yapmam; karar sana ait.";
 
     /// <summary>Talimata eklenebilen veri bölümlerinin başlıkları; en önce geçenin başından itibaren veri sayılır.</summary>
-    private static readonly string[] VeriBasliklari = { PortfoyOzetiUreticisi.Baslik };
+    private static readonly string[] VeriBasliklari = { PortfoyOzetiUreticisi.Baslik, VarlikOzetiUreticisi.Baslik };
 
     private readonly string _komisyonMetni;
 
