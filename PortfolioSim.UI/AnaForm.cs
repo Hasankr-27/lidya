@@ -67,6 +67,7 @@ namespace PortfolioSim.UI
         private readonly EmirMotoru _motor;
         private readonly PortfoyHesaplayici _hesaplayici;
         private readonly AsistanPaneli _asistanPaneli;
+        private readonly PortfoyOzetiUreticisi _ozetUreticisi;
 
         /// <summary>Veritabanı oturumu; form açılınca kurulur, kapanınca bırakılır.</summary>
         private PortfoySimOturumu? _oturum;
@@ -131,7 +132,9 @@ namespace PortfolioSim.UI
             _hesaplayici = new PortfoyHesaplayici(_fiyatlar, _kurServisi);
 
             // Asistan: Gemini (GEMINI_API_KEY tanımlıysa), olmazsa çevrimdışı yedek. Komisyon oranı emir motoruyla aynı.
-            _asistanPaneli = new AsistanPaneli(AsistanServisi.Kur(_http, KomisyonOrani)) { Dock = DockStyle.Fill };
+            // Portföy sorularında yalnızca AKTİF simülasyonun özeti gönderilir (bkz. PortfoyOzetiAlAsync).
+            _ozetUreticisi = new PortfoyOzetiUreticisi(_hesaplayici, _fiyatlar);
+            _asistanPaneli = new AsistanPaneli(AsistanServisi.Kur(_http, KomisyonOrani, PortfoyOzetiAlAsync)) { Dock = DockStyle.Fill };
             tabAsistan.Controls.Add(_asistanPaneli);
 
             cmbEmirTuru.SelectedIndexChanged += (_, _) => { FiyatAlaniniAyarla(); OnizlemeyiGuncelle(); };
@@ -360,6 +363,29 @@ namespace PortfolioSim.UI
                 oturum.Hesaplar.ParaYatir(h.Id, baslangic);
                 return oturum.Hesaplar.Ac(h.Id);   // en son kullanılan: uygulama yeniden açılınca bu gelir
             });
+        }
+
+        /// <summary>
+        /// Asistanın portföy soruları için aktif simülasyonun özeti. Yalnızca ekranda açık olan hesabın Id'si verilir;
+        /// diğer simülasyonlar hiçbir zaman okunmaz. Veritabanı bağlamı tek iş kabul ettiği için kilit alınır ve
+        /// iş arka planda yapılır (arayüz donmaz). Henüz simülasyon açılmadıysa null: asistan sayı vermez.
+        /// </summary>
+        private async Task<string?> PortfoyOzetiAlAsync(CancellationToken iptal)
+        {
+            var oturum = _oturum;
+            int hesapId = _hesapId;
+            if (oturum is null || hesapId == 0)
+                return null;
+
+            await _kilit.WaitAsync(iptal);
+            try
+            {
+                return await Task.Run(() => _ozetUreticisi.UretAsync(oturum, hesapId), iptal);
+            }
+            finally
+            {
+                _kilit.Release();
+            }
         }
 
         /// <summary>Ekranı verilen hesaba bağlar (başlık, para birimi, emir formu).</summary>

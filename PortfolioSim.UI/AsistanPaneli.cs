@@ -25,6 +25,12 @@ public sealed class AsistanPaneli : XtraUserControl
 {
     public static readonly string[] HazirSorular = { "Limit emri nedir?", "Stop emri ne işe yarar?", "Komisyon nasıl hesaplanıyor?" };
 
+    /// <summary>Portföy soruları: bunlarda aktif simülasyonun özeti modele gönderilir (bkz. NiyetSiniflandirici).</summary>
+    public static readonly string[] PortfoySorulari =
+    {
+        "Portföyümde risk nerede yoğunlaşıyor?", "En çok nerede zarardayım?", "Nakit oranım ne?", "Bekleyen emirlerim ne durumda?",
+    };
+
     private const int Kenar = 14;
     private const int BalonArasi = 10;
     private const double BalonOrani = 0.72;   // balon en fazla alanın bu kadarı genişlikte
@@ -41,6 +47,7 @@ public sealed class AsistanPaneli : XtraUserControl
     private readonly CancellationTokenSource _kapanis = new();
 
     private readonly XtraScrollableControl _mesajAlani;
+    private readonly Panel _icerik;
     private readonly LabelControl _lblGosterge;
     private readonly MemoEdit _txtMesaj;
     private readonly SimpleButton _btnGonder;
@@ -82,19 +89,14 @@ public sealed class AsistanPaneli : XtraUserControl
         ust.Controls.Add(_btnTemizle);
 
         // ---- Sohbet geçmişi ----
-        _mesajAlani = new XtraScrollableControl { Dock = DockStyle.Fill, AlwaysScrollActiveControlIntoView = false, AutoScrollMargin = new Size(0, Kenar) };
+        _mesajAlani = new XtraScrollableControl { Dock = DockStyle.Fill, AlwaysScrollActiveControlIntoView = false };
+        _icerik = new Panel { Location = Point.Empty, BackColor = Color.Transparent };   // balonlar bunun içinde
+        _mesajAlani.Controls.Add(_icerik);
         _mesajAlani.Resize += (_, _) => Yerlestir();
 
-        // ---- Hazır sorular ----
-        var hazirSerit = new FlowLayoutPanel { Dock = DockStyle.Bottom, Height = 44, Padding = new Padding(Kenar - 3, 6, Kenar, 2), WrapContents = false, BackColor = Color.Transparent };
-        foreach (string soru in HazirSorular)
-        {
-            var dugme = new SimpleButton { Text = soru, AutoSize = true, Height = 32, Margin = new Padding(3, 0, 6, 0) };
-            dugme.Appearance.Font = DugmeYazisi;
-            dugme.Click += async (_, _) => await GonderAsync(soru);
-            _hazirDugmeler.Add(dugme);
-            hazirSerit.Controls.Add(dugme);
-        }
+        // ---- Hazır sorular: üstte kavramlar (genel bilgi), altta portföy (aktif simülasyonun özeti gönderilir) ----
+        var kavramSerit = HazirSoruSeridi("Kavramlar", HazirSorular);
+        var portfoySerit = HazirSoruSeridi("Portföyüm", PortfoySorulari);
 
         // ---- Mesaj kutusu + Gönder ----
         var girdiSatiri = new PanelControl { Dock = DockStyle.Bottom, Height = 74, BorderStyle = DevExpress.XtraEditors.Controls.BorderStyles.NoBorder, Padding = new Padding(Kenar, 6, Kenar, 6) };
@@ -102,7 +104,7 @@ public sealed class AsistanPaneli : XtraUserControl
         _txtMesaj.Properties.Appearance.Font = MesajYazisi;
         _txtMesaj.Properties.MaxLength = AsistanServisi.EnUzunSoru;
         _txtMesaj.Properties.ScrollBars = ScrollBars.None;
-        _txtMesaj.Properties.NullValuePrompt = "Bir finans kavramı sorun… (Enter gönderir, Shift+Enter yeni satır)";
+        _txtMesaj.Properties.NullValuePrompt = "Bir kavram ya da portföyünüzü sorun… (Enter gönderir, Shift+Enter yeni satır)";
         _txtMesaj.KeyDown += async (_, e) =>
         {
             if (e.KeyCode == Keys.Enter && !e.Shift)
@@ -134,7 +136,8 @@ public sealed class AsistanPaneli : XtraUserControl
 
         // Dock sırası: son eklenen önce yerleşir → üst şerit en üstte, not en altta, sohbet kalan alanda.
         Controls.Add(_mesajAlani);
-        Controls.Add(hazirSerit);
+        Controls.Add(kavramSerit);
+        Controls.Add(portfoySerit);
         Controls.Add(girdiSatiri);
         Controls.Add(not);
         Controls.Add(ust);
@@ -147,6 +150,39 @@ public sealed class AsistanPaneli : XtraUserControl
 
     /// <summary>Pencere kapanırken bekleyen isteği iptal eder.</summary>
     public void IptalEt() => _kapanis.Cancel();
+
+    /// <summary>
+    /// Başında küçük bir etiket olan hazır soru şeridi. Dar pencerede düğmeler alt satıra kayar
+    /// (AutoSize + WrapContents), hiçbiri kesilmez.
+    /// </summary>
+    private FlowLayoutPanel HazirSoruSeridi(string baslik, IEnumerable<string> sorular)
+    {
+        var serit = new FlowLayoutPanel
+        {
+            Dock = DockStyle.Bottom,
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            WrapContents = true,
+            Padding = new Padding(Kenar - 3, 4, Kenar, 0),
+            BackColor = Color.Transparent,
+        };
+
+        var etiket = new LabelControl { Text = baslik, AutoSizeMode = LabelAutoSizeMode.None, Size = new Size(78, 32), Margin = new Padding(3, 0, 4, 4) };
+        etiket.Appearance.Font = KucukYazi;
+        etiket.Appearance.ForeColor = Tema.IkincilMetin;
+        etiket.Appearance.TextOptions.VAlignment = VertAlignment.Center;
+        serit.Controls.Add(etiket);
+
+        foreach (string soru in sorular)
+        {
+            var dugme = new SimpleButton { Text = soru, AutoSize = true, Height = 32, Margin = new Padding(3, 0, 6, 4) };
+            dugme.Appearance.Font = DugmeYazisi;
+            dugme.Click += async (_, _) => await GonderAsync(soru);
+            _hazirDugmeler.Add(dugme);
+            serit.Controls.Add(dugme);
+        }
+        return serit;
+    }
 
     // ================= Gönderme =================
 
@@ -214,8 +250,8 @@ public sealed class AsistanPaneli : XtraUserControl
             if (_yaziyor is { } y)
             {
                 _ogeler.Remove(y);
-                _mesajAlani.Controls.Remove(y.Ust);
-                _mesajAlani.Controls.Remove(y.Balon);
+                _icerik.Controls.Remove(y.Ust);
+                _icerik.Controls.Remove(y.Balon);
                 y.Ust.Dispose();
                 y.Balon.Dispose();
                 _yaziyor = null;
@@ -251,7 +287,8 @@ public sealed class AsistanPaneli : XtraUserControl
     // ================= Balonlar =================
 
     private void KarsilamaEkle() => BalonEkle(
-        "Merhaba! Emir türleri, komisyon ve temel finans kavramlarını açıklayabilirim. " +
+        "Merhaba! Emir türleri, komisyon ve temel finans kavramlarını açıklayabilirim; aktif simülasyonunun " +
+        "dağılımını, kâr/zararını ve bekleyen emirlerini de özetleyebilirim. " +
         "Alım-satım tavsiyesi vermem ve fiyat tahmini yapmam.",
         kullanicininMi: false, ustYazi: "Asistan", yaziRengi: Tema.Metin);
 
@@ -260,7 +297,7 @@ public sealed class AsistanPaneli : XtraUserControl
         bool kullanici = mesaj.Rol == SohbetRolu.Kullanici;
         string ustYazi = kullanici
             ? $"Siz · {mesaj.Zaman:HH:mm}"
-            : $"Asistan · {mesaj.Kaynak} · {mesaj.Zaman:HH:mm}";
+            : $"Asistan · {mesaj.Kaynak}" + (mesaj.PortfoyVerisiKullanildi ? " · portföy verisiyle" : "") + $" · {mesaj.Zaman:HH:mm}";
         string metin = kullanici ? mesaj.Metin : SohbetMetni.Temizle(mesaj.Metin);
         BalonEkle(metin, kullanici, ustYazi, Tema.Metin);
     }
@@ -278,25 +315,29 @@ public sealed class AsistanPaneli : XtraUserControl
         ust.Appearance.Font = KucukYazi;
         ust.Appearance.ForeColor = Tema.IkincilMetin;
 
-        _mesajAlani.Controls.Add(ust);
-        _mesajAlani.Controls.Add(balon);
+        _icerik.Controls.Add(ust);
+        _icerik.Controls.Add(balon);
         var oge = (ust, balon);
         _ogeler.Add(oge);
         Yerlestir();
-        _mesajAlani.ScrollControlIntoView(balon);
+        YeniMesajaKaydir(ust, balon);
         return oge;
     }
 
-    /// <summary>Balonları alttan alta dizer: kullanıcınınkiler sağa, asistanınkiler sola yaslı.</summary>
+    /// <summary>
+    /// Balonları iç panelde alttan alta dizer: kullanıcınınkiler sağa, asistanınkiler sola yaslı.
+    /// Konumlar iç panele göredir ve kaydırmadan bağımsızdır; kaydırmayı yalnızca dış alan (_mesajAlani) yapar.
+    /// İç panelin yüksekliği içeriğin yüksekliğidir, böylece kaydırma çubuğu tüm sohbeti kapsar.
+    /// </summary>
     private void Yerlestir()
     {
-        int genislik = _mesajAlani.ClientSize.Width - 2 * Kenar - SystemInformation.VerticalScrollBarWidth;
+        int alanGenisligi = _mesajAlani.ClientSize.Width - SystemInformation.VerticalScrollBarWidth;
+        int genislik = alanGenisligi - 2 * Kenar;
         if (genislik <= 50)
             return;
         int enGenis = (int)(genislik * BalonOrani);
-        int kaydirma = _mesajAlani.AutoScrollPosition.Y;   // kaydırılmışken konumlar buna göre verilir
 
-        _mesajAlani.SuspendLayout();
+        _icerik.SuspendLayout();
         int y = Kenar;
         foreach (var (ust, balon) in _ogeler)
         {
@@ -304,12 +345,27 @@ public sealed class AsistanPaneli : XtraUserControl
             int x = balon.KullanicininMi ? Kenar + genislik - balon.Width : Kenar;
             int ustX = balon.KullanicininMi ? Kenar + genislik - ust.Width : Kenar + 2;
 
-            ust.Location = new Point(ustX, y + kaydirma);
+            ust.Location = new Point(ustX, y);
             y += ust.Height + 3;
-            balon.Location = new Point(x, y + kaydirma);
+            balon.Location = new Point(x, y);
             y += balon.Height + BalonArasi;
         }
-        _mesajAlani.ResumeLayout();
+        _icerik.Size = new Size(alanGenisligi, y + Kenar);
+        _icerik.ResumeLayout();
+    }
+
+    /// <summary>
+    /// Yeni mesaj görünsün: sığıyorsa sohbetin en altına, alandan uzunsa okumaya başından başlansın diye
+    /// mesajın üst satırına kaydırır.
+    /// </summary>
+    private void YeniMesajaKaydir(LabelControl ust, SohbetBalonu balon)
+    {
+        int gorunen = _mesajAlani.ClientSize.Height;
+        int mesajYuksekligi = balon.Bottom - ust.Top + Kenar;
+        int hedef = mesajYuksekligi <= gorunen
+            ? _icerik.Height - gorunen   // en alt
+            : ust.Top - Kenar;           // uzun mesajın başı
+        _mesajAlani.AutoScrollPosition = new Point(0, Math.Max(0, hedef));
     }
 
     private void SohbetiTemizle()
@@ -321,7 +377,7 @@ public sealed class AsistanPaneli : XtraUserControl
             balon.Dispose();
         }
         _ogeler.Clear();
-        _mesajAlani.Controls.Clear();
+        _icerik.Controls.Clear();
         KarsilamaEkle();
     }
 
