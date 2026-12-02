@@ -5,4 +5,9 @@
     <ProjectReference Include="..\PortfolioSim.Data\PortfolioSim.Data.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- Asistanın talimat metinleri ayrı dosyalarda; derlemeye gömülür (bkz. YapayZeka/SistemTalimati.cs). -->
+    <EmbeddedResource Include="YapayZeka\Talimatlar\*.txt" LogicalName="PortfolioSim.Business.YapayZeka.Talimatlar.%(Filename)%(Extension)" />
+  </ItemGroup>
+
 </Project>

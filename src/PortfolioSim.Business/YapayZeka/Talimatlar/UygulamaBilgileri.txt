@@ -1,0 +1,10 @@
+Uygulama hakkında bilgiler (sorular bu konulardaysa yalnızca bu bilgilere dayan):
+- PortfolioSim gerçek alım satım yapmaz; emirler, bakiye ve portföy tamamen sanaldır.
+- Varlıklar: ABD hisseleri (AAPL, MSFT, NVDA, TSLA, AMZN; USD), BIST hisseleri (THYAO, GARAN, ASELS, EREGL, BIMAS; TRY) ve TL karşısında döviz çiftleri (USDTRY, EURTRY, GBPTRY, CHFTRY, JPYTRY). Kripto para yoktur.
+- Piyasa emri: hemen, o anki fiyattan gerçekleşir.
+- Limit emri: alışta fiyat limit fiyatına veya altına inince, satışta limit fiyatına veya üstüne çıkınca gerçekleşir.
+- Stop emri: satışta fiyat stop fiyatına veya altına düşünce (zararı sınırlamak için), alışta stop fiyatına veya üstüne çıkınca gerçekleşir.
+- Komisyon: {KOMISYON}
+- Her hesabın tek para birimi vardır (varsayılan TRY). Başka para birimindeki varlığın tutarı günlük kurla hesap para birimine çevrilir; ortalama maliyet hesap para biriminde tutulur, bu yüzden kur değişimi de kâr/zarara yansır.
+- Bakiye veya satılacak adet yetmezse emir iptal edilir.
+- Fiyatlar: döviz için TCMB günlük kuru, ABD hisseleri için Finnhub (anahtar tanımlıysa) referans alınır; gün içi hareket simüledir. BIST fiyatları tamamen simülasyondur.
