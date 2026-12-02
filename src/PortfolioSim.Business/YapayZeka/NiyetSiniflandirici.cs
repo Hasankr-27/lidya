@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.RegularExpressions;
+using PortfolioSim.Domain.Modeller;
 
 namespace PortfolioSim.Business.YapayZeka;
 
@@ -11,28 +12,104 @@ public enum SoruNiyeti
 
     /// <summary>Kullanıcının kendi portföyü (ör. "Nakit oranım ne?"): portföy özeti sistem bağlamına eklenir.</summary>
     Portfoy,
+
+    /// <summary>
+    /// Bir varlık için tavsiye/değerlendirme isteği (ör. "AAPL almamı önerir misin?"): o varlığın özeti
+    /// (fiyat, dönem, pozisyon, alım etkisi, şirket verisi) sistem bağlamına eklenir.
+    /// </summary>
+    Varlik,
 }
 
 /// <summary>
 /// Basit, anahtar kelimeye dayalı niyet ayrımı. Amaç gereksiz veri göndermemek (token tasarrufu, gizlilik):
-/// portföy özeti yalnızca soru portföyle ilgiliyse modele gider.
+/// portföy özeti yalnızca soru portföyle ilgiliyse, varlık özeti yalnızca bir varlık için tavsiye/değerlendirme
+/// isteniyorsa modele gider.
 ///
 /// "emir" kelimesi tek başına yetmez: "Limit emri nedir?" genel bir sorudur. Emirde yalnızca "emirlerim",
 /// "emrim", "bekleyen emir" gibi kullanıcının KENDİ emirlerini anlatan biçimler sayılır.
 /// "kâr" için kelime başı aranır; "karşı", "karar" yanlışlıkla yakalanmaz.
+///
+/// Varlıklar katalogdaki sembol ve adlarla, ayrıca günlük dildeki karşılıklarıyla ("Apple", "dolar", "THY") bulunur.
+/// Kısa adlar tam kelime olarak aranır: "yen" Japon yeni sayılır ama "yeni simülasyon" sayılmaz.
 /// </summary>
 public static partial class NiyetSiniflandirici
 {
+    /// <summary>Bir mesajda en fazla bu kadar varlığın özeti eklenir (token tasarrufu).</summary>
+    public const int EnFazlaVarlik = 2;
+
     private static readonly CultureInfo Tr = CultureInfo.GetCultureInfo("tr-TR");
+
+    /// <summary>Katalogdaki sembol ve adlara ek olarak kullanıcıların yazdığı karşılıklar (küçük harf).</summary>
+    private static readonly Dictionary<string, string[]> EkAdlar = new()
+    {
+        ["THYAO"] = ["thy"],
+        ["GARAN"] = ["garanti"],
+        ["ASELS"] = ["aselsan"],
+        ["EREGL"] = ["ereğli", "erdemir"],
+        ["BIMAS"] = ["bim"],
+        ["USDTRY"] = ["usd", "dolar", "doları", "dolara", "dolardan"],
+        ["EURTRY"] = ["eur", "euro", "euroyu", "euroya", "eurodan", "avro"],
+        ["GBPTRY"] = ["gbp", "sterlin", "sterlini"],
+        ["CHFTRY"] = ["chf", "frank", "frangı"],
+        ["JPYTRY"] = ["jpy", "yen"],
+    };
+
+    /// <summary>Her varlık için tek bir desen: (?&lt;!\w)(aapl|apple)(?:'\w*)?(?!\w) — kesme işaretli ek serbest ("AAPL'ı").</summary>
+    private static readonly List<(string Sembol, Regex Desen)> VarlikDesenleri = VarlikKatalogu.Olustur()
+        .Select(v =>
+        {
+            var adlar = new[] { v.Sembol.ToLower(Tr), v.Ad.ToLower(Tr) }
+                .Concat(EkAdlar.GetValueOrDefault(v.Sembol, []))
+                .Distinct()
+                .OrderByDescending(a => a.Length)
+                .Select(Regex.Escape);
+            return (v.Sembol, new Regex($@"(?<!\w)(?:{string.Join("|", adlar)})(?:['’]\w*)?(?!\w)", RegexOptions.CultureInvariant));
+        })
+        .ToList();
 
     public static SoruNiyeti Siniflandir(string? mesaj)
     {
         if (string.IsNullOrWhiteSpace(mesaj))
             return SoruNiyeti.GenelBilgi;
-        return PortfoyIfadesi().IsMatch(mesaj.ToLower(Tr)) ? SoruNiyeti.Portfoy : SoruNiyeti.GenelBilgi;
+        if (DegerlendirmeIstiyorMu(mesaj) && SembolleriBul(mesaj).Count > 0)
+            return SoruNiyeti.Varlik;
+        return PortfoyIfadesiVarMi(mesaj) ? SoruNiyeti.Portfoy : SoruNiyeti.GenelBilgi;
     }
 
     public static bool PortfoyleIlgiliMi(string? mesaj) => Siniflandir(mesaj) == SoruNiyeti.Portfoy;
+
+    /// <summary>Mesajda kullanıcının kendi portföyünü anlatan bir ifade var mı? (Varlık sorusunda da olabilir.)</summary>
+    public static bool PortfoyIfadesiVarMi(string? mesaj) =>
+        !string.IsNullOrWhiteSpace(mesaj) && PortfoyIfadesi().IsMatch(mesaj.ToLower(Tr));
+
+    /// <summary>Mesaj bir tavsiye ya da değerlendirme istiyor mu? (al, sat, önerir misin, alayım mı, nasıl, iyi mi...)</summary>
+    public static bool DegerlendirmeIstiyorMu(string? mesaj) =>
+        !string.IsNullOrWhiteSpace(mesaj) && DegerlendirmeIfadesi().IsMatch(mesaj.ToLower(Tr));
+
+    /// <summary>Mesajda geçen varlıkların sembolleri, mesajdaki sırasıyla ve tekrarsız. Hiçbiri yoksa boş liste.</summary>
+    public static IReadOnlyList<string> SembolleriBul(string? mesaj)
+    {
+        if (string.IsNullOrWhiteSpace(mesaj))
+            return [];
+        string kucuk = mesaj.ToLower(Tr);
+        return VarlikDesenleri
+            .Select(v => (v.Sembol, Eslesme: v.Desen.Match(kucuk)))
+            .Where(x => x.Eslesme.Success)
+            .OrderBy(x => x.Eslesme.Index)
+            .Select(x => x.Sembol)
+            .ToList();
+    }
+
+    /// <summary>"10 adet", "2,5 lot", "3 tane" gibi bir miktar yazılmışsa onu döndürür; yoksa null.</summary>
+    public static decimal? AdetBul(string? mesaj)
+    {
+        if (string.IsNullOrWhiteSpace(mesaj))
+            return null;
+        var m = AdetIfadesi().Match(mesaj.ToLower(Tr));
+        return m.Success && decimal.TryParse(m.Groups[1].Value.Replace(',', '.'), NumberStyles.Number, CultureInfo.InvariantCulture, out var adet) && adet > 0
+            ? adet
+            : null;
+    }
 
     [GeneratedRegex(
         @"portf[öo]y|pozisyon|bakiye|nakit|zarar|\bk[âa]r(\b|d[ae]|[ıi]m|[ıi]n)|\brisk|a[ğg][ıi]rl[ıi]k|da[ğg][ıi]l[ıi]m|yo[ğg]unla[şs]" +
@@ -40,4 +117,17 @@ public static partial class NiyetSiniflandirici
         @"|ald[ıi][ğg][ıi]m|satt[ıi][ğg][ıi]m|i[şs]lemlerim|maliyetim|getirim",
         RegexOptions.CultureInvariant)]
     private static partial Regex PortfoyIfadesi();
+
+    /// <summary>
+    /// "al"/"sat" yalnızca alım-satım çekimleriyle sayılır (al, alayım, alsam, almalı, almamı, alınır...);
+    /// "aldığım" gibi geçmiş zaman portföy sorusudur, burada sayılmaz.
+    /// </summary>
+    [GeneratedRegex(
+        @"(?<!\w)(al|sat)(ay[ıi]m|sam|mal[ıi]|mam[ıi]?|mak|[ıi]n[ıi]r|[ıi]l[ıi]r|[ıi]r|al[ıi]m)?(?!\w)" +
+        @"|(?<!\w)(al[ıi]m|sat[ıi]m)(?!\w)|öner|tavsiye|nas[ıi]l|iyi mi|mant[ıi]kl[ıi]|de[ğg]erlendir|yorumla|ne dersin|ne düşünüyorsun",
+        RegexOptions.CultureInvariant)]
+    private static partial Regex DegerlendirmeIfadesi();
+
+    [GeneratedRegex(@"(\d+(?:[.,]\d+)?)\s*(?:adet|tane|lot|hisse)", RegexOptions.CultureInvariant)]
+    private static partial Regex AdetIfadesi();
 }

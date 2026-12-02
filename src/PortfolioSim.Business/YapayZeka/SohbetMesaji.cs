@@ -13,7 +13,9 @@ public enum SohbetRolu
 /// </summary>
 /// <param name="Kaynak">Asistan mesajında cevabı üreten servis ("Gemini", "Çevrimdışı yedek"); kullanıcı mesajında null.</param>
 /// <param name="PortfoyVerisiKullanildi">Asistan mesajında: cevap üretilirken portföy özeti modele gönderildi mi?</param>
-public sealed record SohbetMesaji(SohbetRolu Rol, string Metin, DateTime Zaman, string? Kaynak = null, bool PortfoyVerisiKullanildi = false)
+/// <param name="Varliklar">Asistan mesajında: özeti modele gönderilen varlıkların sembolleri (yoksa null/boş).</param>
+public sealed record SohbetMesaji(SohbetRolu Rol, string Metin, DateTime Zaman, string? Kaynak = null, bool PortfoyVerisiKullanildi = false,
+    IReadOnlyList<string>? Varliklar = null)
 {
     public static SohbetMesaji Kullanicidan(string metin) => new(SohbetRolu.Kullanici, metin, DateTime.Now);
 
