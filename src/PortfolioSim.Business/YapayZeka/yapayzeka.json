@@ -1,0 +1,7 @@
+{
+  "Gemini": {
+    "UcNokta": "https://generativelanguage.googleapis.com/v1beta/",
+    "Model": "gemini-2.5-flash",
+    "ZamanAsimiSaniye": 20
+  }
+}

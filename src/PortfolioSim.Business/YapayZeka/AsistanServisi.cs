@@ -53,6 +53,19 @@ public sealed class AsistanServisi
         return cevapMesaji;
     }
 
+    /// <summary>
+    /// Uygulamanın asistanını kurar: Gemini (anahtar GEMINI_API_KEY'den, model/uç nokta yapayzeka.json'dan),
+    /// kullanılamazsa çevrimdışı yedek. Arayüz yalnızca bu metodu çağırır.
+    /// </summary>
+    /// <param name="komisyonOrani">Emir motorunun oranı; talimatta ve yedek cevapta aynı oran anlatılır.</param>
+    public static AsistanServisi Kur(HttpClient http, decimal komisyonOrani)
+    {
+        var yedek = new SahteYapayZekaServisi(komisyonOrani);
+        var ayarlar = GeminiAyarlari.Oku(out string? ayarHatasi);
+        var gemini = new GeminiServisi(http, GeminiServisi.AnahtariOku(), ayarlar, yedek, ayarHatasi);
+        return new AsistanServisi(gemini, SistemTalimati.Olustur(komisyonOrani));
+    }
+
     /// <summary>Modele gönderilecek bağlam: geçmişin son 10 mesajı (kopyası).</summary>
     public List<SohbetMesaji> BaglamMesajlari() => _gecmis.TakeLast(BaglamMesajSayisi).ToList();
 
