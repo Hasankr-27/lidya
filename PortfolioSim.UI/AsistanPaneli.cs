@@ -15,6 +15,8 @@ namespace PortfolioSim.UI;
 ///   │ (asistan balonu, solda)                                                     │
 ///   │                                              (kullanıcı balonu, sağda)      │
 ///   │ Veriler getiriliyor... → Asistan yazıyor...                                 │
+///   │ [Görünüm kartı: analist, fiyat hedefi, teknik — koddan hesaplanır]           │
+///   │ (asistanın açıklaması)                                                      │
 ///   │ (haber başlıkları balonu: kaynak ve tarihleriyle, varsa)                    │
 ///   ├ [Limit emri nedir?] [Stop emri ne işe yarar?] [Komisyon nasıl hesaplanıyor?] ┤
 ///   ├ [ mesaj kutusu (Enter gönderir, Shift+Enter yeni satır) ]         [Gönder]   ┤
@@ -60,8 +62,8 @@ public sealed class AsistanPaneli : XtraUserControl
     private readonly System.Windows.Forms.Timer _tmrYaziyor = new() { Interval = 400 };
 
     /// <summary>Ekrandaki balonlar ve üstlerindeki "Siz · 14:05" etiketleri, sırayla.</summary>
-    private readonly List<(LabelControl Ust, SohbetBalonu Balon)> _ogeler = new();
-    private (LabelControl Ust, SohbetBalonu Balon)? _yaziyor;
+    private readonly List<(LabelControl Ust, SohbetOgesi Balon)> _ogeler = new();
+    private (LabelControl Ust, SohbetOgesi Balon)? _yaziyor;
     private int _noktaSayisi;
     private bool _bekleniyor;
 
@@ -70,6 +72,7 @@ public sealed class AsistanPaneli : XtraUserControl
 
     private readonly Color _kullaniciZemini;
     private readonly Color _asistanZemini;
+    private readonly Color _kartZemini;
 
     /// <param name="seciliSembol">Sağ paneldeki emir formunda seçili varlığın sembolü (seçili değilse null).</param>
     public AsistanPaneli(AsistanServisi asistan, Func<string?> seciliSembol)
@@ -78,6 +81,7 @@ public sealed class AsistanPaneli : XtraUserControl
         _seciliSembol = seciliSembol;
         _kullaniciZemini = Tema.Karistir(Tema.Zemin, Tema.Vurgu, 0.38);
         _asistanZemini = Tema.Karistir(Tema.Zemin, Color.White, 0.09);
+        _kartZemini = Tema.Karistir(Tema.Zemin, Color.White, 0.05);
 
         // ---- Üst şerit: başlık, aktif servis göstergesi, temizle ----
         var ust = new PanelControl { Dock = DockStyle.Top, Height = 44, BorderStyle = DevExpress.XtraEditors.Controls.BorderStyles.NoBorder, Padding = new Padding(Kenar, 6, Kenar, 6) };
@@ -98,8 +102,9 @@ public sealed class AsistanPaneli : XtraUserControl
             Text = "Seçili varlığı değerlendir",
             Dock = DockStyle.Right,
             Width = 210,
-            ToolTip = "Sağ paneldeki emir formunda seçili varlık için fiyat, dönem, pozisyon ve alım etkisi özetini;\n" +
-                      "ABD hisselerinde ayrıca son haberleri ve analist görünümünü (Finnhub) tek seferde getirir.",
+            ToolTip = "Sağ paneldeki emir formunda seçili varlık için görünüm kartını (koddan hesaplanan analist görünümü,\n" +
+                      "fiyat hedefi ve teknik görünüm), fiyat/pozisyon/alım etkisi özetini ve ABD hisselerinde son haberleri\n" +
+                      "tek seferde getirir; ardından asistan değerleri açıklar.",
         };
         _btnDegerlendir.Appearance.Font = new Font("Segoe UI", 10f, FontStyle.Bold);
         _btnDegerlendir.Click += async (_, _) => await SeciliVarligiDegerlendirAsync();
@@ -246,6 +251,7 @@ public sealed class AsistanPaneli : XtraUserControl
             if (IsDisposed)
                 return;
             BeklemeyiAyarla(false);
+            KartlariEkle(cevap);   // önce koddan hesaplanan kart, sonra asistanın açıklaması
             MesajEkle(cevap);
             HaberleriEkle(cevap);
         }
@@ -372,7 +378,7 @@ public sealed class AsistanPaneli : XtraUserControl
             ustYazi: $"Haber başlıkları · kaynak: {FinnhubSirketVerisiKaynagi.Kaynak} · yorum değildir", yaziRengi: Tema.Metin);
     }
 
-    private (LabelControl, SohbetBalonu) BalonEkle(string metin, bool kullanicininMi, string ustYazi, Color yaziRengi,
+    private (LabelControl, SohbetOgesi) BalonEkle(string metin, bool kullanicininMi, string ustYazi, Color yaziRengi,
         Font? yazi = null, string? olcumMetni = null)
     {
         Color zemin = kullanicininMi ? _kullaniciZemini : _asistanZemini;
@@ -381,17 +387,32 @@ public sealed class AsistanPaneli : XtraUserControl
             yaziRengi = Color.White;
 
         var balon = new SohbetBalonu(metin, kullanicininMi, yazi ?? MesajYazisi, zemin, yaziRengi) { OlcumMetni = olcumMetni };
+        return OgeEkle(ustYazi, balon);
+    }
+
+    /// <summary>
+    /// Görünüm kartını sohbete ekler (asistanın açıklamasından ÖNCE). Değerler koddan gelir; kart yalnızca gösterir.
+    /// </summary>
+    private void KartlariEkle(SohbetMesaji cevap)
+    {
+        foreach (var kart in cevap.Kartlar ?? [])
+            OgeEkle($"Görünüm · {kart.Sembol} · bilgi amaçlıdır", new GorunumKartiKontrolu(kart, _kartZemini));
+    }
+
+    /// <summary>Her öğe (balon ya da kart) üstünde küçük bir etiketle eklenir; yerleşim öğenin türünü bilmez.</summary>
+    private (LabelControl, SohbetOgesi) OgeEkle(string ustYazi, SohbetOgesi oge)
+    {
         var ust = new LabelControl { Text = ustYazi, AutoSizeMode = LabelAutoSizeMode.Horizontal };
         ust.Appearance.Font = KucukYazi;
         ust.Appearance.ForeColor = Tema.IkincilMetin;
 
         _icerik.Controls.Add(ust);
-        _icerik.Controls.Add(balon);
-        var oge = (ust, balon);
-        _ogeler.Add(oge);
+        _icerik.Controls.Add(oge);
+        var ikili = (ust, oge);
+        _ogeler.Add(ikili);
         Yerlestir();
-        YeniMesajaKaydir(ust, balon);
-        return oge;
+        YeniMesajaKaydir(ust, oge);
+        return ikili;
     }
 
     /// <summary>
@@ -411,7 +432,8 @@ public sealed class AsistanPaneli : XtraUserControl
         int y = Kenar;
         foreach (var (ust, balon) in _ogeler)
         {
-            balon.Size = balon.BoyutHesapla(enGenis);
+            // Görünüm kartı etiket + değer sütunları için daha geniş yer alır (en az 640 px, alan izin verdikçe).
+            balon.Size = balon.BoyutHesapla(balon is GorunumKartiKontrolu ? Math.Min(genislik, Math.Max(enGenis, 640)) : enGenis);
             int x = balon.KullanicininMi ? Kenar + genislik - balon.Width : Kenar;
             int ustX = balon.KullanicininMi ? Kenar + genislik - ust.Width : Kenar + 2;
 
@@ -428,7 +450,7 @@ public sealed class AsistanPaneli : XtraUserControl
     /// Yeni mesaj görünsün: sığıyorsa sohbetin en altına, alandan uzunsa okumaya başından başlansın diye
     /// mesajın üst satırına kaydırır.
     /// </summary>
-    private void YeniMesajaKaydir(LabelControl ust, SohbetBalonu balon)
+    private void YeniMesajaKaydir(LabelControl ust, SohbetOgesi balon)
     {
         int gorunen = _mesajAlani.ClientSize.Height;
         int mesajYuksekligi = balon.Bottom - ust.Top + Kenar;
