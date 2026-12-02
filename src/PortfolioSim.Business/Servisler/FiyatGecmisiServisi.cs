@@ -67,7 +67,7 @@ public class FiyatGecmisiServisi
         return yeniler;
     }
 
-    /// <summary>Grafikte gösterilecek kayıtlar (dakikalık son 24 saat + günlük son 30 iş günü), eskiden yeniye.</summary>
+    /// <summary>Grafikte gösterilecek kayıtlar (dakikalık son 24 saat + günlük son 60 iş günü), eskiden yeniye.</summary>
     public IReadOnlyList<FiyatKaydi> GosterimKayitlari(DateTime simdiUtc) =>
         _depo.GosterimKayitlari(simdiUtc - GosterimSuresi, GunlukBaslangic(simdiUtc));
 

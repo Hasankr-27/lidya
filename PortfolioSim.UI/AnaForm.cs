@@ -275,7 +275,7 @@ namespace PortfolioSim.UI
         }
 
         /// <summary>
-        /// Günlük fiyat geçmişini arka planda tamamlar (Business: GecmisDoldurucu): ilk açılışta son 30 iş günü,
+        /// Günlük fiyat geçmişini arka planda tamamlar (Business: GecmisDoldurucu): ilk açılışta son 60 iş günü,
         /// sonraki açılışlarda yalnızca eksik günler. TCMB/Finnhub istekleri aralıklı atıldığı için yarım dakika
         /// sürebilir; bu sırada arayüz kilitlenmez. Bitince yeni günler grafiğe eklenir ve grafik tazelenir.
         /// Kaynak hataları rapor günlüğüne yazılır (Grafik sekmesindeki bilgi yazısının tooltip'i).

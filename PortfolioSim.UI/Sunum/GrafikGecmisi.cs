@@ -116,10 +116,14 @@ public sealed class GrafikGecmisi
         return kalici.TakeWhile(n => n.Zaman < ilkCanli).Concat(canli).ToList();
     }
 
+    /// <summary>"30 gün" görünümünde gösterilen iş günü sayısı.</summary>
+    public const int GrafikGunSayisi = 30;
+
     /// <summary>"30 gün" görünümü: günlük seri + en son bilinen fiyat (bugünün noktası), eskiden yeniye.</summary>
     public IReadOnlyList<GrafikNoktasi> GunlukFiyatlar(string sembol)
     {
-        var liste = _gunluk.TryGetValue(sembol, out var gunluk) ? gunluk.Values.ToList() : new List<GrafikNoktasi>();
+        // Veritabanında 60 iş günü tutulur (görünüm kartının 50 günlük ortalaması için); grafik son 30 iş gününü gösterir.
+        var liste = _gunluk.TryGetValue(sembol, out var gunluk) ? gunluk.Values.TakeLast(GrafikGunSayisi).ToList() : new List<GrafikNoktasi>();
         var son = Fiyatlar(sembol).LastOrDefault();
         if (son.Zaman != default && (liste.Count == 0 || son.Zaman > liste[^1].Zaman))
             liste.Add(son);
