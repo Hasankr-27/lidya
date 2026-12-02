@@ -68,6 +68,7 @@ namespace PortfolioSim.UI
         private readonly PortfoyHesaplayici _hesaplayici;
         private readonly AsistanPaneli _asistanPaneli;
         private readonly PortfoyOzetiUreticisi _ozetUreticisi;
+        private readonly VarlikOzetiUreticisi _varlikOzetiUreticisi;
 
         /// <summary>Veritabanı oturumu; form açılınca kurulur, kapanınca bırakılır.</summary>
         private PortfoySimOturumu? _oturum;
@@ -133,8 +134,12 @@ namespace PortfolioSim.UI
 
             // Asistan: Gemini (GEMINI_API_KEY tanımlıysa), olmazsa çevrimdışı yedek. Komisyon oranı emir motoruyla aynı.
             // Portföy sorularında yalnızca AKTİF simülasyonun özeti gönderilir (bkz. PortfoyOzetiAlAsync).
+            // Tavsiye/değerlendirme sorularında ayrıca o varlığın özeti (ABD hisselerinde Finnhub haber/analist verisiyle).
             _ozetUreticisi = new PortfoyOzetiUreticisi(_hesaplayici, _fiyatlar);
-            _asistanPaneli = new AsistanPaneli(AsistanServisi.Kur(_http, KomisyonOrani, PortfoyOzetiAlAsync)) { Dock = DockStyle.Fill };
+            _varlikOzetiUreticisi = new VarlikOzetiUreticisi(_hesaplayici, _fiyatlar, _kurServisi, KomisyonOrani, kaynaklar.SirketVerisi);
+            _asistanPaneli = new AsistanPaneli(
+                AsistanServisi.Kur(_http, KomisyonOrani, PortfoyOzetiAlAsync, VarlikOzetiAlAsync),
+                seciliSembol: () => (lueVarlik.GetSelectedDataRow() as VarlikSatiri)?.Sembol) { Dock = DockStyle.Fill };
             tabAsistan.Controls.Add(_asistanPaneli);
 
             cmbEmirTuru.SelectedIndexChanged += (_, _) => { FiyatAlaniniAyarla(); OnizlemeyiGuncelle(); };
@@ -381,6 +386,31 @@ namespace PortfolioSim.UI
             try
             {
                 return await Task.Run(() => _ozetUreticisi.UretAsync(oturum, hesapId), iptal);
+            }
+            finally
+            {
+                _kilit.Release();
+            }
+        }
+
+        /// <summary>
+        /// Asistanın tavsiye/değerlendirme soruları için bir varlığın özeti (yalnızca aktif simülasyonun verisiyle).
+        /// Önce şirket verisi alınır: yalnızca ağa çıkar, veritabanına dokunmaz, bu yüzden kilit beklemez ve fiyat akışını
+        /// durdurmaz. Sonra kilit alınıp özet arka planda üretilir (arayüz donmaz). Simülasyon açık değilse null.
+        /// </summary>
+        private async Task<VarlikDegerlendirmesi?> VarlikOzetiAlAsync(VarlikOzetiIstegi istek, CancellationToken iptal)
+        {
+            var oturum = _oturum;
+            int hesapId = _hesapId;
+            if (oturum is null || hesapId == 0)
+                return null;
+
+            var sirket = await _varlikOzetiUreticisi.SirketVerisiGetirAsync(istek.Sembol, iptal);
+
+            await _kilit.WaitAsync(iptal);
+            try
+            {
+                return await Task.Run(() => _varlikOzetiUreticisi.UretAsync(oturum, hesapId, istek, sirket), iptal);
             }
             finally
             {

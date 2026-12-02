@@ -1,5 +1,6 @@
 using DevExpress.Utils;
 using DevExpress.XtraEditors;
+using PortfolioSim.Business.Sirket;
 using PortfolioSim.Business.YapayZeka;
 using PortfolioSim.Domain.Exceptions;
 using PortfolioSim.UI.Sunum;
@@ -10,10 +11,11 @@ namespace PortfolioSim.UI;
 /// "Asistan" sekmesi: finans kavramlarını açıklayan yapay zeka sohbeti.
 /// İş mantığı içermez; soruyu AsistanServisi'ne iletir, cevabı balon olarak gösterir.
 ///
-///   ┌ Başlık ........................................ ● Gemini  [Sohbeti temizle] ┐
+///   ┌ Başlık ........... ● Gemini  [Seçili varlığı değerlendir]  [Sohbeti temizle] ┐
 ///   │ (asistan balonu, solda)                                                     │
 ///   │                                              (kullanıcı balonu, sağda)      │
-///   │ Asistan yazıyor...                                                          │
+///   │ Veriler getiriliyor... → Asistan yazıyor...                                 │
+///   │ (haber başlıkları balonu: kaynak ve tarihleriyle, varsa)                    │
 ///   ├ [Limit emri nedir?] [Stop emri ne işe yarar?] [Komisyon nasıl hesaplanıyor?] ┤
 ///   ├ [ mesaj kutusu (Enter gönderir, Shift+Enter yeni satır) ]         [Gönder]   ┤
 ///   └ Yapay zeka yatırım tavsiyesi vermez. Eğitim amaçlıdır.                       ┘
@@ -52,6 +54,8 @@ public sealed class AsistanPaneli : XtraUserControl
     private readonly MemoEdit _txtMesaj;
     private readonly SimpleButton _btnGonder;
     private readonly SimpleButton _btnTemizle;
+    private readonly SimpleButton _btnDegerlendir;
+    private readonly Func<string?> _seciliSembol;
     private readonly List<SimpleButton> _hazirDugmeler = new();
     private readonly System.Windows.Forms.Timer _tmrYaziyor = new() { Interval = 400 };
 
@@ -61,12 +65,17 @@ public sealed class AsistanPaneli : XtraUserControl
     private int _noktaSayisi;
     private bool _bekleniyor;
 
+    /// <summary>Bekleme balonunun yazısı: "Veriler getiriliyor" ya da "Asistan yazıyor" (AsistanServisi bildirir).</summary>
+    private string _yaziyorMetni = AsistanServisi.DurumYaziyor;
+
     private readonly Color _kullaniciZemini;
     private readonly Color _asistanZemini;
 
-    public AsistanPaneli(AsistanServisi asistan)
+    /// <param name="seciliSembol">Sağ paneldeki emir formunda seçili varlığın sembolü (seçili değilse null).</param>
+    public AsistanPaneli(AsistanServisi asistan, Func<string?> seciliSembol)
     {
         _asistan = asistan;
+        _seciliSembol = seciliSembol;
         _kullaniciZemini = Tema.Karistir(Tema.Zemin, Tema.Vurgu, 0.38);
         _asistanZemini = Tema.Karistir(Tema.Zemin, Color.White, 0.09);
 
@@ -84,8 +93,22 @@ public sealed class AsistanPaneli : XtraUserControl
         _lblGosterge.Appearance.Font = GostergeYazisi;
         _lblGosterge.Appearance.TextOptions.VAlignment = VertAlignment.Center;
 
+        _btnDegerlendir = new SimpleButton
+        {
+            Text = "Seçili varlığı değerlendir",
+            Dock = DockStyle.Right,
+            Width = 210,
+            ToolTip = "Sağ paneldeki emir formunda seçili varlık için fiyat, dönem, pozisyon ve alım etkisi özetini;\n" +
+                      "ABD hisselerinde ayrıca son haberleri ve analist görünümünü (Finnhub) tek seferde getirir.",
+        };
+        _btnDegerlendir.Appearance.Font = new Font("Segoe UI", 10f, FontStyle.Bold);
+        _btnDegerlendir.Click += async (_, _) => await SeciliVarligiDegerlendirAsync();
+
+        // Dock sırası: son eklenen en sağa yerleşir → [● Gemini] [Seçili varlığı değerlendir] [Sohbeti temizle]
         ust.Controls.Add(baslik);
         ust.Controls.Add(_lblGosterge);
+        ust.Controls.Add(_btnDegerlendir);
+        ust.Controls.Add(new Panel { Dock = DockStyle.Right, Width = 8, BackColor = Color.Transparent });
         ust.Controls.Add(_btnTemizle);
 
         // ---- Sohbet geçmişi ----
@@ -186,7 +209,22 @@ public sealed class AsistanPaneli : XtraUserControl
 
     // ================= Gönderme =================
 
-    private async Task GonderAsync(string metin)
+    /// <summary>"Seçili varlığı değerlendir": sağ paneldeki varlık için özet + haber + analist görünümü tek seferde.</summary>
+    private async Task SeciliVarligiDegerlendirAsync()
+    {
+        if (_bekleniyor)
+            return;
+        if (_seciliSembol() is not { } sembol)
+        {
+            BalonEkle("Önce sağ paneldeki emir formundan bir varlık seçin; asistan o varlığın verilerini getirsin.",
+                kullanicininMi: false, ustYazi: "Uyarı", yaziRengi: Tema.Uyari);
+            return;
+        }
+        await GonderAsync(AsistanServisi.DegerlendirmeSorusu(sembol), degerlendirilecek: sembol);
+    }
+
+    /// <param name="degerlendirilecek">Düğmeden geldiyse varlığın sembolü; soru yine sohbete yazılır.</param>
+    private async Task GonderAsync(string metin, string? degerlendirilecek = null)
     {
         if (_bekleniyor || string.IsNullOrWhiteSpace(metin))
             return;
@@ -196,13 +234,20 @@ public sealed class AsistanPaneli : XtraUserControl
         MesajEkle(SohbetMesaji.Kullanicidan(soru));
         BeklemeyiAyarla(true);
 
+        // Asistan veri çekerken "Veriler getiriliyor...", modeli beklerken "Asistan yazıyor..." gösterilir.
+        // Progress, bildirimi arayüz iş parçacığına taşır.
+        var durum = new Progress<string>(d => _yaziyorMetni = d);
+
         try
         {
-            var cevap = await _asistan.SorAsync(soru, _kapanis.Token);   // arayüz donmaz; istek arkada sürer
+            var cevap = degerlendirilecek is null   // arayüz donmaz; istek arkada sürer
+                ? await _asistan.SorAsync(soru, _kapanis.Token, durum)
+                : await _asistan.VarlikDegerlendirAsync(degerlendirilecek, _kapanis.Token, durum);
             if (IsDisposed)
                 return;
             BeklemeyiAyarla(false);
             MesajEkle(cevap);
+            HaberleriEkle(cevap);
         }
         catch (OperationCanceledException)
         {
@@ -234,14 +279,16 @@ public sealed class AsistanPaneli : XtraUserControl
         _bekleniyor = bekleniyor;
         _btnGonder.Enabled = !bekleniyor;
         _btnTemizle.Enabled = !bekleniyor;
+        _btnDegerlendir.Enabled = !bekleniyor;
         foreach (var dugme in _hazirDugmeler)
             dugme.Enabled = !bekleniyor;
 
         if (bekleniyor)
         {
             _noktaSayisi = 0;
-            _yaziyor = BalonEkle("Asistan yazıyor", kullanicininMi: false, ustYazi: "Asistan", yaziRengi: Tema.IkincilMetin,
-                yazi: YaziyorYazisi, olcumMetni: "Asistan yazıyor...");   // en uzun hâline göre boyutlanır
+            _yaziyorMetni = AsistanServisi.DurumYaziyor;
+            _yaziyor = BalonEkle(_yaziyorMetni, kullanicininMi: false, ustYazi: "Asistan", yaziRengi: Tema.IkincilMetin,
+                yazi: YaziyorYazisi, olcumMetni: AsistanServisi.DurumVerilerGetiriliyor + "...");   // en uzun hâline göre boyutlanır
             _tmrYaziyor.Start();
         }
         else
@@ -265,7 +312,7 @@ public sealed class AsistanPaneli : XtraUserControl
         if (_yaziyor is not { } y)
             return;
         _noktaSayisi = (_noktaSayisi + 1) % 4;
-        y.Balon.Text = "Asistan yazıyor" + new string('.', _noktaSayisi);
+        y.Balon.Text = _yaziyorMetni + new string('.', _noktaSayisi);
     }
 
     // ================= Gösterge =================
@@ -288,18 +335,41 @@ public sealed class AsistanPaneli : XtraUserControl
 
     private void KarsilamaEkle() => BalonEkle(
         "Merhaba! Emir türleri, komisyon ve temel finans kavramlarını açıklayabilirim; aktif simülasyonunun " +
-        "dağılımını, kâr/zararını ve bekleyen emirlerini de özetleyebilirim. " +
+        "dağılımını, kâr/zararını ve bekleyen emirlerini de özetleyebilirim. Bir varlığı sorarsan (ör. \"AAPL alayım mı?\") " +
+        "ya da \"Seçili varlığı değerlendir\"e basarsan fiyat, pozisyon, haber ve analist verilerini getiririm. " +
         "Alım-satım tavsiyesi vermem ve fiyat tahmini yapmam.",
         kullanicininMi: false, ustYazi: "Asistan", yaziRengi: Tema.Metin);
 
     private void MesajEkle(SohbetMesaji mesaj)
     {
         bool kullanici = mesaj.Rol == SohbetRolu.Kullanici;
+        string veri = string.Join("", new[]
+        {
+            mesaj.PortfoyVerisiKullanildi ? " · portföy verisiyle" : "",
+            mesaj.Varliklar is { Count: > 0 } v ? $" · {string.Join(", ", v)} verisiyle" : "",
+        });
         string ustYazi = kullanici
             ? $"Siz · {mesaj.Zaman:HH:mm}"
-            : $"Asistan · {mesaj.Kaynak}" + (mesaj.PortfoyVerisiKullanildi ? " · portföy verisiyle" : "") + $" · {mesaj.Zaman:HH:mm}";
+            : $"Asistan · {mesaj.Kaynak}{veri} · {mesaj.Zaman:HH:mm}";
         string metin = kullanici ? mesaj.Metin : SohbetMetni.Temizle(mesaj.Metin);
         BalonEkle(metin, kullanici, ustYazi, Tema.Metin);
+    }
+
+    /// <summary>
+    /// Cevapta kullanılan haber başlıkları ayrı bir balonda, kaynak ve tarihleriyle listelenir
+    /// (model atlasa bile kullanıcı neye dayanıldığını görür). Haber yoksa balon eklenmez.
+    /// </summary>
+    private void HaberleriEkle(SohbetMesaji cevap)
+    {
+        if (cevap.Haberler is not { Count: > 0 } haberler)
+            return;
+
+        var satirlar = haberler
+            .GroupBy(h => h.Sembol)
+            .SelectMany(g => new[] { $"{g.Key} — son {FinnhubSirketVerisiKaynagi.HaberGunSayisi} gün:" }
+                .Concat(g.Select(h => $"• {h.ZamanUtc.ToLocalTime():dd.MM.yyyy} · {h.Kaynak} — {h.Baslik}")));
+        BalonEkle(string.Join(Environment.NewLine, satirlar), kullanicininMi: false,
+            ustYazi: $"Haber başlıkları · kaynak: {FinnhubSirketVerisiKaynagi.Kaynak} · yorum değildir", yaziRengi: Tema.Metin);
     }
 
     private (LabelControl, SohbetBalonu) BalonEkle(string metin, bool kullanicininMi, string ustYazi, Color yaziRengi,
