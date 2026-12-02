@@ -136,6 +136,30 @@ public class AsistanTestleri
     }
 
     [Fact]
+    public void SistemTalimati_TavsiyeSorusundaTekCumleVeVerilerKurali()
+    {
+        string talimat = SistemTalimati.Olustur(0.001m);
+
+        Assert.Contains("tek kısa cümlede tavsiye vermediğini ve kararın kullanıcıya ait olduğunu söyle", talimat);
+        Assert.Contains("SANA VERİLEN VERİLERİ düzenli biçimde aktar", talimat);
+        Assert.Contains("Uzun bir ret paragrafı yazma", talimat);
+        Assert.Contains("kaynağı ve tarihi mutlaka yaz", talimat);
+        Assert.Contains("bu veriye ulaşamadım", talimat);
+    }
+
+    [Fact]
+    public async Task SahteServis_TavsiyeSorusu_VeriVarsaTekCumleArdindanVeriyiGosterir()
+    {
+        string talimat = "KURALLAR" + Environment.NewLine + PortfoyOzetiUreticisi.Baslik + Environment.NewLine + "Nakit: 100,00 TRY";
+
+        string cevap = await new SahteYapayZekaServisi().CevapUretAsync(talimat, [], "THYAO almalı mıyım?", CancellationToken.None);
+
+        Assert.StartsWith(SahteYapayZekaServisi.TavsiyeCumlesi, cevap);
+        Assert.Contains("Nakit: 100,00 TRY", cevap);
+        Assert.DoesNotContain("KURALLAR", cevap);   // kurallar kullanıcıya gösterilmez
+    }
+
+    [Fact]
     public void SistemTalimati_KomisyonsuzHesapta_KomisyonAlinmazDer()
     {
         Assert.Contains("komisyon alınmaz", SistemTalimati.Olustur(0m));

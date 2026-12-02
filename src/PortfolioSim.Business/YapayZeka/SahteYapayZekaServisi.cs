@@ -7,8 +7,8 @@ namespace PortfolioSim.Business.YapayZeka;
 /// Üç yerde kullanılır: testlerde, internetsiz demoda ve Gemini'ye ulaşılamadığında yedek olarak.
 ///
 /// Soruda geçen anahtar kelimeye göre (limit, stop, komisyon...) önceden yazılmış açıklamayı döndürür.
-/// Alım-satım tavsiyesi ya da fiyat tahmini isteyen sorulara kibarca "veremem" der; gerçek model de
-/// sistem talimatıyla aynı kurala uyar. Portföy sorusunda talimatta portföy özeti varsa, yorum yapmadan
+/// Alım-satım tavsiyesi ya da fiyat tahmini isteyen sorulara tek cümlede "veremem, karar senin" der ve eldeki
+/// verileri (varsa) gösterir; gerçek model de sistem talimatıyla aynı kurala uyar. Portföy sorusunda talimatta portföy özeti varsa, yorum yapmadan
 /// özetin kendisini gösterir (sayılar zaten C# tarafında hesaplanmıştır).
 /// </summary>
 public class SahteYapayZekaServisi : IYapayZekaServisi
@@ -23,6 +23,12 @@ public class SahteYapayZekaServisi : IYapayZekaServisi
         "almalı", "satmalı", "alayım mı", "satayım mı", "alsam mı", "satsam mı", "alınır mı", "satılır mı",
         "tavsiye", "öner", "yükselir mi", "düşer mi", "artar mı", "azalır mı", "tahmin",
     };
+
+    /// <summary>Tavsiye isteğine verilen tek cümlelik cevap; ardından veriler gelir.</summary>
+    public const string TavsiyeCumlesi = "Alım-satım tavsiyesi veremem ve fiyat tahmini yapmam; karar sana ait.";
+
+    /// <summary>Talimata eklenebilen veri bölümlerinin başlıkları; en önce geçenin başından itibaren veri sayılır.</summary>
+    private static readonly string[] VeriBasliklari = { PortfoyOzetiUreticisi.Baslik };
 
     private readonly string _komisyonMetni;
 
@@ -45,15 +51,19 @@ public class SahteYapayZekaServisi : IYapayZekaServisi
     {
         string s = soru.ToLower(Tr);
 
+        // Talimata eklenmiş veri (portföy/varlık özeti) varsa, yorum yapılmadan aynen gösterilir.
+        string? veri = VeriBolumu(sistemTalimati);
+
+        // Tavsiye isteği: tek cümlede "tavsiye vermiyorum, karar senin", ardından eldeki veriler (uzun ret paragrafı yok).
         if (TavsiyeIfadeleri.Any(s.Contains))
-            return "Alım-satım tavsiyesi veremem ve fiyat tahmini yapamam; bu bir eğitim simülatörüdür. " +
-                   "İstersen emir türlerini, komisyonu ya da kâr/zararın nasıl hesaplandığını açıklayabilirim.";
+            return veri is null
+                ? TavsiyeCumlesi + " İstersen emir türlerini, komisyonu ya da kâr/zararın nasıl hesaplandığını açıklayabilirim."
+                : TavsiyeCumlesi + " Elimdeki veriler şöyle:" + Environment.NewLine + Environment.NewLine + veri;
 
         // Portföy sorusu: AsistanServisi özeti talimata eklediyse, yorum yapmadan özetin kendisi gösterilir.
-        int ozetBasi = sistemTalimati.IndexOf(PortfoyOzetiUreticisi.Baslik, StringComparison.Ordinal);
-        if (ozetBasi >= 0)
+        if (veri is not null)
             return "Çevrimdışı yedek moddayım, bu yüzden yorum yapamıyorum. Simülasyonunun güncel özeti şöyle:" +
-                   Environment.NewLine + Environment.NewLine + sistemTalimati[ozetBasi..];
+                   Environment.NewLine + Environment.NewLine + veri;
 
         if (NiyetSiniflandirici.PortfoyleIlgiliMi(soru))
             return "Portföy verilerine şu an ulaşamıyorum. Simülasyon yüklendikten sonra tekrar sorabilirsin.";
@@ -76,5 +86,16 @@ public class SahteYapayZekaServisi : IYapayZekaServisi
 
         return "Şu an çevrimdışı yedek moddayım, bu yüzden yalnızca hazır konuları açıklayabiliyorum: " +
                "piyasa, limit ve stop emirleri, komisyon ve portföy özetin. Bu konulardan birini sorabilirsin.";
+    }
+
+    /// <summary>Sistem talimatında AsistanServisi'nin eklediği veri bölümü (yoksa null).</summary>
+    private static string? VeriBolumu(string sistemTalimati)
+    {
+        int bas = VeriBasliklari
+            .Select(b => sistemTalimati.IndexOf(b, StringComparison.Ordinal))
+            .Where(i => i >= 0)
+            .DefaultIfEmpty(-1)
+            .Min();
+        return bas >= 0 ? sistemTalimati[bas..] : null;
     }
 }
