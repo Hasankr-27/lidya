@@ -154,10 +154,10 @@ PortfolioSim.Tests ────────▶ Business, Data, Domain
 
 | Kavram | Nerede |
 |---|---|
-| Soyut sınıf | `Emir`, `KurServisiTemel` (şablon metod), `GunlukKurServisiTemel` (önbellek + son başarılı kur), `ReferansliFiyatSaglayiciTemel` (gerçek referans + simüle hareket), `PortfoySimException` |
+| Soyut sınıf | `Emir`, `SohbetOgesi` (mesaj balonu ve görünüm kartı), `KurServisiTemel` (şablon metod), `GunlukKurServisiTemel` (önbellek + son başarılı kur), `ReferansliFiyatSaglayiciTemel` (gerçek referans + simüle hareket), `PortfoySimException` |
 | Kalıtım ve çok biçimlilik | `PiyasaEmri`, `LimitEmri`, `StopEmri`; her biri `KosulSaglandiMi` metodunu kendi kuralıyla yazar. `TcmbKurServisi` (XML) ve `FrankfurterKurServisi` (JSON) aynı soyut atadan türer, birbirinin yerine takılabilir. `DovizFiyatSaglayici` ve `FinnhubFiyatSaglayici` referans fiyatı farklı yerden alır |
 | Arayüz (interface) | `IYapayZekaServisi` (`GeminiServisi`, `SahteYapayZekaServisi`), `ISirketVerisiKaynagi` (`FinnhubSirketVerisiKaynagi`), `IFiyatSaglayici` (`SimuleFiyatSaglayici`, `DovizFiyatSaglayici`, `FinnhubFiyatSaglayici`, `BilesikFiyatSaglayici`), `IKurServisi`, `IKurOnbellegi`, `IVeriDeposu<T>` |
-| Generic yapılar | `IVeriDeposu<T>`, `VeriDeposu<T>`, `UcSonucu<T>` (Finnhub uç sonucu: veri ya da neden), generic `UcGetirAsync<T>`, `List<T>`, `Dictionary<K,V>`, `Task<T>` |
+| Generic yapılar | `IVeriDeposu<T>`, `VeriDeposu<T>`, `UcSonucu<T>` (Finnhub uç sonucu: veri ya da neden; görünüm kartında da kullanılır), generic `UcGetirAsync<T>`, `List<T>`, `Dictionary<K,V>`, `Task<T>` |
 | Kapsülleme | `private set` property'ler; `Hesap.Bakiye` yalnızca `ParaYatir`/`ParaCek` ile değişir; pozisyon listesi `IReadOnlyList` olarak açılır |
 | Özel exception | Ortak atası `PortfoySimException` olan `YetersizBakiyeException`, `YetersizPozisyonException`, `GecersizEmirException`, `KurBulunamadiException`, `FiyatAlinamadiException` ve ondan türeyen `HizSiniriAsildiException`, `YapayZekaYanitiAlinamadiException`, `GecersizSoruException` |
 | İstisna yönetimi | `EmirMotoru` içinde `try/catch`; hatalı emir iptal edilir, diğerleri işlenmeye devam eder |
@@ -330,6 +330,34 @@ Soru ──▶ NiyetSiniflandirici ──varlık + değerlendirme──▶ Varli
   "Asistan yazıyor..." der; şirket verisi veritabanı kilidi alınmadan çekildiği için arayüz ve fiyat akışı donmaz.
 - Testler gerçek API'ye istek atmaz: başarılı yanıt, 429, hız sınırı, boş haber listesi, ağ/JSON hatası, anahtar
   yokluğu ve BIST/döviz varlığında isteğin atlanması `SahteHttpIsleyici` ile denenir.
+
+### Görünüm kartı (koddan hesaplanır, yapay zeka üretmez)
+
+"Seçili varlığı değerlendir" ya da bir varlık sorusu, asistanın cevabından önce bir **Görünüm kartı** gösterir.
+Karttaki **her değer C# tarafında hesaplanır** (`GorunumKartiHesaplayici`, saf fonksiyonlar); yapay zekanın işi yalnızca
+bu değerleri Türkçe açıklamaktır. Model kendi yönlü tahminini eklemez: "analistler şöyle bekliyor" diyebilir,
+"bence yükselir" diyemez (sistem talimatında kural).
+
+| Bölüm | Varlıklar | Nasıl hesaplanır |
+|---|---|---|
+| **Analist görünümü** | Yalnızca ABD | Finnhub `stock/recommendation`. "Al + güçlü al" toplamın yarısından fazlaysa **Olumlu ▲**, "sat + güçlü sat" yarısından fazlaysa **Olumsuz ▼**, aksi hâlde **Karışık**. Ham sayılar, oranlar ve "Kaynak: Finnhub, <dönem>" |
+| **Fiyat hedefi** | Yalnızca ABD | Finnhub `stock/price-target` konsensüs (ortalama) hedefi; güncel fiyata göre % fark ve ▲/▼, hedef aralığı, kaynak ve tarih |
+| **Teknik görünüm** | Hepsi | `FiyatGecmisi`'nden: 30 günlük değişim, dönem en düşük/en yüksek, fiyatın aralıktaki konumu (alt / orta / üst üçte bir), 20 ve 50 günlük basit hareketli ortalama ve fiyatın bunlara göre yeri. Not: *"Geçmiş veriden hesaplanmıştır; aritmetiktir, tahmin değildir."* |
+
+- Kartın altında sabit uyarı: *"Analist beklentileri bir tahmindir, gerçekleşme garantisi yoktur. Bu kart bilgi
+  amaçlıdır, yatırım tavsiyesi değildir."*
+- **BIST ve döviz**: analist ve fiyat hedefi bölümleri "bu varlık için veri yok" der; yalnızca teknik görünüm hesaplanır.
+- **Eksik veri uydurulmaz**: hareketli ortalama için yeterli günlük kapanış yoksa "Yetersiz veri (N günlük kapanış var,
+  20 gerekli)" yazar; geçmiş 30 günden kısaysa değişimin yanında "yalnızca N günlük geçmiş var" notu çıkar.
+- **Fiyat hedefi ucu Finnhub'ın ücretsiz planında kapalıdır (HTTP 403)**. Bu durumda kart "Veriye ulaşılamadı
+  (Finnhub HTTP 403 ...)" der; plan kısıtı uca bağlı olduğundan 403 alınan uç 30 dakika boyunca yeniden denenmez.
+  Ücretli bir anahtarla kod değişmeden çalışır.
+- Günlük kapanış = o günün son kaydı; bugün henüz kapanmadığı için ortalamaya girmez. 50 günlük ortalama için
+  günlük fiyat geçmişi **60 iş günü** doldurulup saklanır (fiyat grafiğinin "30 gün" görünümü yine son 30 iş günüdür).
+  ABD hisselerinde Finnhub mum verisi ücretsiz planda kapalı olduğundan geçmiş yalnızca uygulama açıkken birikir;
+  bu yüzden ABD hisselerinde ortalamalar ilk günlerde "yetersiz veri" gösterir.
+- Ekrandaki kart (`GorunumKartiKontrolu`) ile modele giden metin **aynı satırlardan** (`GorunumKartiMetni`) üretilir;
+  ikisi asla farklı sayı göstermez. Kart ve mesaj balonu ortak `SohbetOgesi` atasından türer.
 
 ### Gemini anahtarını tanımlama
 
