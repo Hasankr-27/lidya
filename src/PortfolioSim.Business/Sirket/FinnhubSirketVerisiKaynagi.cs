@@ -8,11 +8,13 @@ using PortfolioSim.Domain.Modeller;
 namespace PortfolioSim.Business.Sirket;
 
 /// <summary>
-/// ABD hisseleri (Piyasa.ABD) için Finnhub'dan şirket verisi alır. Üç uç kullanılır:
+/// ABD hisseleri (Piyasa.ABD) için Finnhub'dan şirket verisi alır. Dört uç kullanılır:
 ///   GET company-news?symbol=AAPL&amp;from=YYYY-MM-DD&amp;to=YYYY-MM-DD  → son 7 günün haberleri (en fazla 5 başlık;
 ///       Finnhub bu ucu yalnızca Kuzey Amerika şirketleri için sunar)
 ///   GET stock/recommendation?symbol=AAPL                         → analist tavsiye eğilimi (al/tut/sat sayıları, dönemiyle)
 ///   GET stock/metric?symbol=AAPL&amp;metric=all                     → temel veriler (F/K, 52 hafta en yüksek/en düşük)
+///   GET stock/price-target?symbol=AAPL                           → analistlerin konsensüs fiyat hedefi (ücretsiz planda
+///       kapalı olabilir: HTTP 403 → "erişilemedi"; 403 alınan uç 30 dakika boyunca yeniden denenmez)
 ///
 /// Anahtar FINNHUB_API_KEY'den okunur (FinnhubFiyatSaglayici ile aynı) ve "X-Finnhub-Token" başlığına konur.
 /// Kurallar:
@@ -44,6 +46,9 @@ public sealed class FinnhubSirketVerisiKaynagi : ISirketVerisiKaynagi
     // "uç|sembol" → başarılı sonuç ve alındığı an.
     private readonly Dictionary<string, (object Veri, DateTime Zaman)> _onbellek = new(StringComparer.OrdinalIgnoreCase);
 
+    // Uç → planda kapalı (401/403) cevabı ve alındığı an. Plan kısıtı sembole değil uca bağlıdır; 30 dk yeniden denenmez.
+    private readonly Dictionary<string, (string Hata, DateTime Zaman)> _erisimYok = new(StringComparer.OrdinalIgnoreCase);
+
     /// <param name="anahtar">Finnhub anahtarı; null/boşsa hiç istek atılmaz, her uç "anahtar tanımlı değil" olur.</param>
     /// <param name="dakikadaEnFazlaIstek">
     /// Bu sınıfın kendi sınırı. Fiyat sağlayıcısı da aynı anahtarı kullandığı için (ücretsiz plan ~60/dk) düşük tutulur.
@@ -70,7 +75,7 @@ public sealed class FinnhubSirketVerisiKaynagi : ISirketVerisiKaynagi
         string bugun = simdi.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
         string baslangic = simdi.AddDays(-HaberGunSayisi).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
 
-        // Uçlar sırayla çağrılır (aynı anda üç istek yerine); hız sınırı böylece öngörülebilir.
+        // Uçlar sırayla çağrılır (aynı anda dört istek yerine); hız sınırı böylece öngörülebilir.
         var haberler = await UcGetirAsync<IReadOnlyList<HaberBasligi>>("haber", sembol,
             $"company-news?symbol={s}&from={baslangic}&to={bugun}", govde => HaberleriCozumle(sembol, govde), iptal);
         var analist = await UcGetirAsync<AnalistGorunumu>("analist", sembol,
@@ -78,7 +83,10 @@ public sealed class FinnhubSirketVerisiKaynagi : ISirketVerisiKaynagi
         var temel = await UcGetirAsync<TemelVeriler>("temel", sembol,
             $"stock/metric?symbol={s}&metric=all", govde => TemeliCozumle(govde, simdi), iptal);
 
-        return new SirketVerisi(sembol, true, haberler, analist, temel);
+        var hedef = await UcGetirAsync<FiyatHedefi>("hedef", sembol,
+            $"stock/price-target?symbol={s}", FiyatHedefiniCozumle, iptal);
+
+        return new SirketVerisi(sembol, true, haberler, analist, temel, hedef);
     }
 
     /// <summary>
@@ -99,6 +107,9 @@ public sealed class FinnhubSirketVerisiKaynagi : ISirketVerisiKaynagi
             if (_onbellek.TryGetValue(anahtar, out var kayit) && simdi - kayit.Zaman < OnbellekSuresi)
                 return UcSonucu<T>.Tamam((T)kayit.Veri);
 
+            if (_erisimYok.TryGetValue(uc, out var yasak) && simdi - yasak.Zaman < OnbellekSuresi)
+                return UcSonucu<T>.Alinamadi(yasak.Hata);
+
             if (!_sinirlayici.IzinAl(simdi, out var bekleme))
                 return UcSonucu<T>.Alinamadi($"Finnhub istek sınırı doldu, {Math.Ceiling(bekleme.TotalSeconds):0} sn sonra tekrar denenebilir");
         }
@@ -114,6 +125,12 @@ public sealed class FinnhubSirketVerisiKaynagi : ISirketVerisiKaynagi
         catch (OperationCanceledException) when (iptal.IsCancellationRequested)
         {
             throw;   // kullanıcı vazgeçti: sessizce yutulmaz
+        }
+        catch (VeriYokException ex) when (ex.ErisimYok)
+        {
+            lock (_kilit)
+                _erisimYok[uc] = (ex.Message, simdi);
+            return UcSonucu<T>.Alinamadi(ex.Message);
         }
         catch (VeriYokException ex)
         {
@@ -147,7 +164,7 @@ public sealed class FinnhubSirketVerisiKaynagi : ISirketVerisiKaynagi
                 throw new VeriYokException("Finnhub HTTP 429 (istek sınırı aşıldı)");
             }
             if (yanit.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)
-                throw new VeriYokException($"Finnhub HTTP {(int)yanit.StatusCode} (anahtar geçersiz ya da bu uç planda kapalı)");
+                throw new VeriYokException($"Finnhub HTTP {(int)yanit.StatusCode} (anahtar geçersiz ya da bu uç planda kapalı)", erisimYok: true);
             if (!yanit.IsSuccessStatusCode)
                 throw new VeriYokException($"Finnhub HTTP {(int)yanit.StatusCode} döndürdü");
 
@@ -221,6 +238,25 @@ public sealed class FinnhubSirketVerisiKaynagi : ISirketVerisiKaynagi
         return veri;
     }
 
+    /// <summary>
+    /// Örnek: {"lastUpdated":"2026-11-28 00:00:00","symbol":"AAPL","targetHigh":420,"targetLow":250,"targetMean":372.5,"targetMedian":375}
+    /// Ortalama hedef yoksa ya da sıfırsa veri yok sayılır.
+    /// </summary>
+    private static FiyatHedefi FiyatHedefiniCozumle(string govde)
+    {
+        using var belge = JsonDocument.Parse(govde);
+        var k = belge.RootElement;
+        if (k.ValueKind != JsonValueKind.Object || Sayi(k, "targetMean") is not { } ortalama || ortalama <= 0)
+            throw new VeriYokException("Finnhub bu sembol için fiyat hedefi döndürmedi");
+
+        DateOnly? tarih = k.TryGetProperty("lastUpdated", out var t) && t.ValueKind == JsonValueKind.String
+                          && t.GetString() is { Length: >= 10 } metin
+                          && DateOnly.TryParseExact(metin[..10], "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var d)
+            ? d
+            : null;
+        return new FiyatHedefi(ortalama, Sayi(k, "targetMedian"), Sayi(k, "targetHigh"), Sayi(k, "targetLow"), tarih, Kaynak);
+    }
+
     private static decimal? Sayi(JsonElement m, string ad) =>
         m.TryGetProperty(ad, out var e) && e.ValueKind == JsonValueKind.Number && e.TryGetDecimal(out var d) ? Math.Round(d, 2) : null;
 
@@ -237,5 +273,9 @@ public sealed class FinnhubSirketVerisiKaynagi : ISirketVerisiKaynagi
     private sealed record TavsiyeYaniti(string? Period, int StrongBuy, int Buy, int Hold, int Sell, int StrongSell);
 
     /// <summary>Bir ucun verisi alınamadı; mesaj kullanıcıya/asistana gösterilecek neden. Sınıf dışına çıkmaz.</summary>
-    private sealed class VeriYokException(string neden) : Exception(neden);
+    private sealed class VeriYokException(string neden, bool erisimYok = false) : Exception(neden)
+    {
+        /// <summary>401/403: anahtar ya da plan bu uca izin vermiyor; tekrar denemek boşuna.</summary>
+        public bool ErisimYok { get; } = erisimYok;
+    }
 }

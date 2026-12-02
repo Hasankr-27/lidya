@@ -41,6 +41,10 @@ public class SirketVerisiTestleri
          "metricType":"all","symbol":"AAPL"}
         """;
 
+    private const string HedefJson = """
+        {"lastUpdated":"2026-11-28 00:00:00","symbol":"AAPL","targetHigh":420,"targetLow":250,"targetMean":372.5,"targetMedian":375}
+        """;
+
     /// <summary>Uç adına göre yanıt veren sahte Finnhub. Bir uç için verilen fonksiyon null dönerse normal yanıt gelir.</summary>
     private static SahteHttpIsleyici SahteFinnhub(string haberler = "", Func<string, HttpResponseMessage?>? ozel = null) => new((istek, _) =>
     {
@@ -50,6 +54,7 @@ public class SirketVerisiTestleri
         string govde = yol.EndsWith("company-news") ? (haberler == "" ? HaberlerJson : haberler)
             : yol.EndsWith("stock/recommendation") ? AnalistJson
             : yol.EndsWith("stock/metric") ? MetrikJson
+            : yol.EndsWith("stock/price-target") ? HedefJson
             : throw new InvalidOperationException("Beklenmeyen uç: " + yol);
         return Task.FromResult(SahteHttpIsleyici.Json(govde));
     });
@@ -90,6 +95,11 @@ public class SirketVerisiTestleri
         Assert.Equal(169.21m, temel.Dusuk52Hafta);
         Assert.Equal(new DateOnly(2026, 4, 8), temel.Dusuk52HaftaTarihi);
 
+        var hedef = veri.FiyatHedefi.Veri!;
+        Assert.Equal(372.5m, hedef.Ortalama);
+        Assert.Equal((250m, 420m), (hedef.EnDusuk, hedef.EnYuksek));
+        Assert.Equal(new DateOnly(2026, 11, 28), hedef.Tarih);
+
         // Haberler son 7 gün için istenir; anahtar adreste değil başlıkta.
         Assert.Contains(isleyici.Istekler, u => u.Query.Contains("from=2026-11-25&to=2026-12-02"));
         Assert.All(isleyici.Istekler, u => Assert.DoesNotContain("test-anahtari", u.ToString()));
@@ -106,11 +116,11 @@ public class SirketVerisiTestleri
         await kaynak.GetirAsync(Ornek.Aapl());
         zaman.Simdi = Simdi.AddMinutes(29);
         await kaynak.GetirAsync(Ornek.Aapl());
-        Assert.Equal(3, isleyici.Istekler.Count);
+        Assert.Equal(4, isleyici.Istekler.Count);   // dört uç birer kez
 
         zaman.Simdi = Simdi.AddMinutes(31);
         await kaynak.GetirAsync(Ornek.Aapl());
-        Assert.Equal(6, isleyici.Istekler.Count);
+        Assert.Equal(8, isleyici.Istekler.Count);
     }
 
     // ================= Hatalar: sessizce atlanır =================
@@ -181,6 +191,25 @@ public class SirketVerisiTestleri
         Assert.Empty(isleyici.Istekler);
         Assert.Contains("FINNHUB_API_KEY tanımlı değil", veri.Haberler.Hata);
         Assert.Contains("FINNHUB_API_KEY tanımlı değil", veri.Analist.Hata);
+    }
+
+    [Fact]
+    public async Task FiyatHedefi403_Alinamadi_30DakikaBoyuncaYenidenDenenmez()
+    {
+        var isleyici = SahteFinnhub(ozel: yol => yol.EndsWith("stock/price-target")
+            ? SahteHttpIsleyici.Json("""{"error":"You don't have access to this resource."}""", HttpStatusCode.Forbidden)
+            : null);
+        var zaman = new SabitZaman(Simdi);
+        var kaynak = Kaynak(isleyici, zaman);
+
+        var ilk = await kaynak.GetirAsync(Ornek.Aapl());
+        zaman.Simdi = Simdi.AddMinutes(10);
+        var ikinci = await kaynak.GetirAsync(Ornek.Msft());   // başka sembol: plan kısıtı uca bağlı
+
+        Assert.Contains("HTTP 403", ilk.FiyatHedefi.Hata);
+        Assert.Contains("HTTP 403", ikinci.FiyatHedefi.Hata);
+        Assert.Single(isleyici.Istekler, u => u.AbsolutePath.EndsWith("stock/price-target"));
+        Assert.True(ilk.Analist.Basarili);   // diğer uçlar etkilenmez
     }
 
     // ================= BIST ve döviz =================

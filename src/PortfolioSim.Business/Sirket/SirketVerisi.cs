@@ -37,6 +37,14 @@ public sealed record TemelVeriler(
     string Kaynak);
 
 /// <summary>
+/// Analistlerin konsensüs fiyat hedefi (Finnhub stock/price-target). Fiyatlar varlığın para birimindedir.
+/// Bu bir TAHMİNDİR, gerçekleşme garantisi yoktur; her zaman kaynak ve tarihiyle gösterilir.
+/// </summary>
+/// <param name="Ortalama">Konsensüs (ortalama) hedef.</param>
+/// <param name="Tarih">Kaynağın verdiği son güncelleme tarihi; yoksa null.</param>
+public sealed record FiyatHedefi(decimal Ortalama, decimal? Medyan, decimal? EnYuksek, decimal? EnDusuk, DateOnly? Tarih, string Kaynak);
+
+/// <summary>
 /// Bir şirketin dış kaynaktan gelen verileri. <see cref="Destekleniyor"/> false ise (BIST, döviz) hiç istek atılmamıştır;
 /// asistan bu verilerin bulunmadığını açıkça söyler.
 /// </summary>
@@ -45,7 +53,8 @@ public sealed record SirketVerisi(
     bool Destekleniyor,
     UcSonucu<IReadOnlyList<HaberBasligi>> Haberler,
     UcSonucu<AnalistGorunumu> Analist,
-    UcSonucu<TemelVeriler> Temel)
+    UcSonucu<TemelVeriler> Temel,
+    UcSonucu<FiyatHedefi> FiyatHedefi)
 {
     public const string DesteklenmiyorNedeni = "bu varlık için kaynak yok (şirket verisi yalnızca ABD hisseleri için bağlı)";
 
@@ -53,5 +62,6 @@ public sealed record SirketVerisi(
     public static SirketVerisi Desteklenmeyen(string sembol) => new(sembol, false,
         UcSonucu<IReadOnlyList<HaberBasligi>>.Alinamadi(DesteklenmiyorNedeni),
         UcSonucu<AnalistGorunumu>.Alinamadi(DesteklenmiyorNedeni),
-        UcSonucu<TemelVeriler>.Alinamadi(DesteklenmiyorNedeni));
+        UcSonucu<TemelVeriler>.Alinamadi(DesteklenmiyorNedeni),
+        UcSonucu<FiyatHedefi>.Alinamadi(DesteklenmiyorNedeni));
 }
