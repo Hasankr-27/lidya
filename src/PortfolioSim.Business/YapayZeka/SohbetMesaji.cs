@@ -12,9 +12,11 @@ public enum SohbetRolu
 /// Sohbet geçmişi yalnızca bellekte tutulur, veritabanına yazılmaz.
 /// </summary>
 /// <param name="Kaynak">Asistan mesajında cevabı üreten servis ("Gemini", "Çevrimdışı yedek"); kullanıcı mesajında null.</param>
-public sealed record SohbetMesaji(SohbetRolu Rol, string Metin, DateTime Zaman, string? Kaynak = null)
+/// <param name="PortfoyVerisiKullanildi">Asistan mesajında: cevap üretilirken portföy özeti modele gönderildi mi?</param>
+public sealed record SohbetMesaji(SohbetRolu Rol, string Metin, DateTime Zaman, string? Kaynak = null, bool PortfoyVerisiKullanildi = false)
 {
     public static SohbetMesaji Kullanicidan(string metin) => new(SohbetRolu.Kullanici, metin, DateTime.Now);
 
-    public static SohbetMesaji Asistandan(string metin, string kaynak) => new(SohbetRolu.Asistan, metin, DateTime.Now, kaynak);
+    public static SohbetMesaji Asistandan(string metin, string kaynak, bool portfoyVerisiKullanildi = false) =>
+        new(SohbetRolu.Asistan, metin, DateTime.Now, kaynak, portfoyVerisiKullanildi);
 }

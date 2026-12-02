@@ -17,7 +17,7 @@ public class PortfoyOzetiTestleri
     ///   AAPL   10 adet, maliyet 20.000 TRY → fiyat 45 USD × 40 = 1.800 TRY → değer 18.000 (K/Z −2.000, −%10)
     ///   Nakit 50.000 → toplam 101.000 TRY
     /// </summary>
-    private static (Hesap Hesap, PortfoyOzetiUreticisi Uretici, SahteFiyatSaglayici Fiyatlar) OrnekPortfoy()
+    internal static (Hesap Hesap, PortfoyOzetiUreticisi Uretici, SahteFiyatSaglayici Fiyatlar) OrnekPortfoy()
     {
         var hesap = Ornek.TryHesap(100_000m);
         hesap.AlisUygula(Ornek.Thyao(), 100, 30_000m);

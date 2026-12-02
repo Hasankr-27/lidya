@@ -8,7 +8,8 @@ namespace PortfolioSim.Business.YapayZeka;
 ///
 /// Soruda geçen anahtar kelimeye göre (limit, stop, komisyon...) önceden yazılmış açıklamayı döndürür.
 /// Alım-satım tavsiyesi ya da fiyat tahmini isteyen sorulara kibarca "veremem" der; gerçek model de
-/// sistem talimatıyla aynı kurala uyar.
+/// sistem talimatıyla aynı kurala uyar. Portföy sorusunda talimatta portföy özeti varsa, yorum yapmadan
+/// özetin kendisini gösterir (sayılar zaten C# tarafında hesaplanmıştır).
 /// </summary>
 public class SahteYapayZekaServisi : IYapayZekaServisi
 {
@@ -36,17 +37,26 @@ public class SahteYapayZekaServisi : IYapayZekaServisi
     public Task<string> CevapUretAsync(string sistemTalimati, List<SohbetMesaji> gecmis, string kullaniciMesaji, CancellationToken iptal)
     {
         iptal.ThrowIfCancellationRequested();
-        return Task.FromResult(SablonSec(kullaniciMesaji));
+        return Task.FromResult(SablonSec(kullaniciMesaji, sistemTalimati));
     }
 
     /// <summary>Soruya uyan şablonu seçer. Tavsiye kontrolü önce yapılır: "limit emriyle THYAO almalı mıyım?" reddedilir.</summary>
-    private string SablonSec(string soru)
+    private string SablonSec(string soru, string sistemTalimati)
     {
         string s = soru.ToLower(Tr);
 
         if (TavsiyeIfadeleri.Any(s.Contains))
             return "Alım-satım tavsiyesi veremem ve fiyat tahmini yapamam; bu bir eğitim simülatörüdür. " +
                    "İstersen emir türlerini, komisyonu ya da kâr/zararın nasıl hesaplandığını açıklayabilirim.";
+
+        // Portföy sorusu: AsistanServisi özeti talimata eklediyse, yorum yapmadan özetin kendisi gösterilir.
+        int ozetBasi = sistemTalimati.IndexOf(PortfoyOzetiUreticisi.Baslik, StringComparison.Ordinal);
+        if (ozetBasi >= 0)
+            return "Çevrimdışı yedek moddayım, bu yüzden yorum yapamıyorum. Simülasyonunun güncel özeti şöyle:" +
+                   Environment.NewLine + Environment.NewLine + sistemTalimati[ozetBasi..];
+
+        if (NiyetSiniflandirici.PortfoyleIlgiliMi(soru))
+            return "Portföy verilerine şu an ulaşamıyorum. Simülasyon yüklendikten sonra tekrar sorabilirsin.";
 
         if (s.Contains("limit"))
             return "Limit emri, fiyatı senin belirlediğin bir sınırda işlem yapmak için kullanılır. " +
@@ -65,6 +75,6 @@ public class SahteYapayZekaServisi : IYapayZekaServisi
             return "Piyasa emri hemen, o anki fiyattan gerçekleşir. Fiyat koşulu yoktur; hızlıdır ama fiyatı sen seçmezsin.";
 
         return "Şu an çevrimdışı yedek moddayım, bu yüzden yalnızca hazır konuları açıklayabiliyorum: " +
-               "piyasa, limit ve stop emirleri ile komisyon. Bu konulardan birini sorabilirsin.";
+               "piyasa, limit ve stop emirleri, komisyon ve portföy özetin. Bu konulardan birini sorabilirsin.";
     }
 }
