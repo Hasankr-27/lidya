@@ -27,7 +27,8 @@ bakiye ve portföy güncellenir.
 - [x] Gerçek ABD hisse fiyatları (Finnhub)
 - [ ] Gerçek BIST fiyatları (şimdilik simülasyon)
 - [ ] DevExpress Windows Forms arayüzü
-- [ ] Yapay zeka özeti/açıklaması (alım-satım tavsiyesi vermez)
+- [x] Yapay zeka asistanı, 1. aşama: finans kavramlarını açıklar (Gemini, çevrimdışı yedek; alım-satım tavsiyesi vermez)
+- [ ] Yapay zeka asistanı, sonraki aşamalar: portföy özeti, şirket bilgisi
 
 ## Teknolojiler
 
@@ -154,10 +155,10 @@ PortfolioSim.Tests ────────▶ Business, Data, Domain
 |---|---|
 | Soyut sınıf | `Emir`, `KurServisiTemel` (şablon metod), `GunlukKurServisiTemel` (önbellek + son başarılı kur), `ReferansliFiyatSaglayiciTemel` (gerçek referans + simüle hareket), `PortfoySimException` |
 | Kalıtım ve çok biçimlilik | `PiyasaEmri`, `LimitEmri`, `StopEmri`; her biri `KosulSaglandiMi` metodunu kendi kuralıyla yazar. `TcmbKurServisi` (XML) ve `FrankfurterKurServisi` (JSON) aynı soyut atadan türer, birbirinin yerine takılabilir. `DovizFiyatSaglayici` ve `FinnhubFiyatSaglayici` referans fiyatı farklı yerden alır |
-| Arayüz (interface) | `IFiyatSaglayici` (`SimuleFiyatSaglayici`, `DovizFiyatSaglayici`, `FinnhubFiyatSaglayici`, `BilesikFiyatSaglayici`), `IKurServisi`, `IKurOnbellegi`, `IVeriDeposu<T>` |
+| Arayüz (interface) | `IYapayZekaServisi` (`GeminiServisi`, `SahteYapayZekaServisi`), `IFiyatSaglayici` (`SimuleFiyatSaglayici`, `DovizFiyatSaglayici`, `FinnhubFiyatSaglayici`, `BilesikFiyatSaglayici`), `IKurServisi`, `IKurOnbellegi`, `IVeriDeposu<T>` |
 | Generic yapılar | `IVeriDeposu<T>`, `VeriDeposu<T>`, `List<T>`, `Dictionary<K,V>`, `Task<T>` |
 | Kapsülleme | `private set` property'ler; `Hesap.Bakiye` yalnızca `ParaYatir`/`ParaCek` ile değişir; pozisyon listesi `IReadOnlyList` olarak açılır |
-| Özel exception | Ortak atası `PortfoySimException` olan `YetersizBakiyeException`, `YetersizPozisyonException`, `GecersizEmirException`, `KurBulunamadiException`, `FiyatAlinamadiException` ve ondan türeyen `HizSiniriAsildiException` |
+| Özel exception | Ortak atası `PortfoySimException` olan `YetersizBakiyeException`, `YetersizPozisyonException`, `GecersizEmirException`, `KurBulunamadiException`, `FiyatAlinamadiException` ve ondan türeyen `HizSiniriAsildiException`, `YapayZekaYanitiAlinamadiException`, `GecersizSoruException` |
 | İstisna yönetimi | `EmirMotoru` içinde `try/catch`; hatalı emir iptal edilir, diğerleri işlenmeye devam eder |
 | Katmanlı mimari | Domain / Data / Business ayrımı |
 
@@ -229,14 +230,69 @@ Veritabanı şeması `src/PortfolioSim.Data/Migrations` altındadır. Modelde de
 dotnet ef migrations add MigrationAdi --project src/PortfolioSim.Data
 ```
 
+## Yapay zeka
+
+Uygulamadaki **Asistan** sekmesi, finans kavramlarını (emir türleri, komisyon, temel kavramlar) açıklayan bir
+sohbet asistanıdır. Bu ilk aşamada yalnızca genel bilgi sorularını yanıtlar; portföy verisi ve şirket bilgisi
+sonraki aşamalarda eklenecektir.
+
+> ⚠️ Yapay zeka **yatırım tavsiyesi vermez**. Eğitim amaçlıdır.
+
+### Hangi servis?
+
+| Servis | Ne zaman | Gösterge |
+|---|---|---|
+| **Google Gemini** (`GeminiServisi`) | `GEMINI_API_KEY` tanımlı ve Gemini yanıt veriyorsa | `● Gemini` |
+| **Çevrimdışı yedek** (`SahteYapayZekaServisi`) | Anahtar yok, ağ hatası, kota aşımı (HTTP 429), 20 sn zaman aşımı, bozuk yanıt | `● Çevrimdışı yedek` |
+
+- İki servis de `IYapayZekaServisi` arayüzünü uygular; sohbeti yöneten `AsistanServisi` hangisiyle konuştuğunu bilmez.
+- Gemini'ye ulaşılamazsa uygulama **çökmez**: aynı soru, internete çıkmayan şablon servise sorulur. Yedeğe düşme nedeni
+  göstergenin ipucunda görünür. 429 alınınca 1 dakika Gemini'ye istek atılmaz.
+- Gemini'ye `POST {UcNokta}models/{Model}:generateContent` isteği `HttpClient` ile atılır. **Model adı ve uç nokta koda
+  gömülü değildir**; exe'nin yanındaki `yapayzeka.json` dosyasından okunur (`GEMINI_MODEL` / `GEMINI_ENDPOINT` ortam
+  değişkenleri dosyayı ezer). Varsayılan model `gemini-3.5-flash-lite`.
+- Modele tüm sohbet değil, yalnızca **son 10 mesaj** bağlam olarak gönderilir. Sohbet **yalnızca bellekte** tutulur,
+  veritabanına yazılmaz; uygulama kapanınca silinir.
+- Sistem talimatı kodda değil, ayrı dosyadadır: `src/PortfolioSim.Business/YapayZeka/Talimatlar/SistemTalimati.txt`.
+  Yanına emir türleri ve komisyon gibi uygulamanın sabit kuralları (`UygulamaBilgileri.txt`) eklenir; komisyon oranı
+  emir motorunun kullandığı orandan gelir.
+- Testler gerçek API'ye istek atmaz: Gemini'nin başarılı yanıtı, 429, zaman aşımı, ağ hatası ve anahtar yokken yedeğe
+  düşme sahte `HttpMessageHandler` (`SahteHttpIsleyici`) ile denenir.
+
+### Gemini anahtarını tanımlama
+
+1. [Google AI Studio](https://aistudio.google.com/apikey) üzerinden ücretsiz bir API anahtarı alın.
+2. Anahtarı **`GEMINI_API_KEY`** ortam değişkenine yazın. Anahtar koda, `yapayzeka.json`'a veya repoya **yazılmaz**;
+   istekte URL'ye değil `x-goog-api-key` başlığına konur, hata mesajlarında maskelenir.
+
+   ```powershell
+   setx GEMINI_API_KEY "<anahtarınız>"     # kalıcı; sonra Visual Studio'yu / terminali yeniden açın
+   ```
+
+3. Uygulamayı açın; Asistan sekmesinin sağ üstünde `● Gemini` görünmelidir. Anahtar yoksa `● Çevrimdışı yedek` yazar
+   ve asistan hazır sorulara şablon cevaplarla yanıt verir.
+
+### Neden tavsiye vermiyor?
+
+- Uygulama bir **eğitim simülatörüdür**; gerçek para ve gerçek alım-satım yoktur. Asistanın görevi kavramları
+  açıklamaktır, karar vermek değil.
+- Dil modelleri piyasayı bilemez ve kendinden emin görünen yanlış cevaplar üretebilir. "Şunu al/sat" ya da
+  "yarın yükselir" gibi bir cevap, öğrenciyi yanlış yönlendirebilecek bir **yatırım tavsiyesi** olur; bu da hem
+  sorumluluk hem de mevzuat açısından (yatırım danışmanlığı lisans gerektirir) uygun değildir.
+- Bu yüzden kural iki yerde uygulanır: sistem talimatı modele tavsiye ve fiyat tahminini yasaklar; çevrimdışı yedek de
+  "almalı mıyım", "yükselir mi" gibi soruları reddeder. Arayüzde sabit not: *"Yapay zeka yatırım tavsiyesi vermez.
+  Eğitim amaçlıdır."*
+
 ## Gizli bilgiler
 
 API anahtarı, parola ve bağlantı bilgileri repoya **girmez**. `.env` ve `appsettings.Development.json`
-dosyaları `.gitignore` ile hariç tutulur. Finnhub anahtarı yalnızca `FINNHUB_API_KEY` ortam değişkeninden okunur
-(bkz. [Finnhub anahtarını tanımlama](#finnhub-anahtarını-tanımlama)); TCMB ve Frankfurter anahtar istemez.
+dosyaları `.gitignore` ile hariç tutulur. Finnhub anahtarı yalnızca `FINNHUB_API_KEY`, Gemini anahtarı yalnızca
+`GEMINI_API_KEY` ortam değişkeninden okunur (bkz. [Finnhub anahtarını tanımlama](#finnhub-anahtarını-tanımlama),
+[Gemini anahtarını tanımlama](#gemini-anahtarını-tanımlama)); TCMB ve Frankfurter anahtar istemez.
+`yapayzeka.json` yalnızca model adı ve uç noktayı içerir, anahtar içermez.
 
 ## Yapay zeka kullanımı
 
 Bu projenin geliştirilmesinde yapay zeka kod yardımcısı (Claude Code) kullanılmıştır; sınıf tasarımı,
-kod yazımı ve testlerde destek alınmıştır. Uygulamaya eklenecek yapay zeka özelliği alım-satım tavsiyesi
-vermez, yalnızca portföy ve işlemleri özetleyip açıklar.
+kod yazımı ve testlerde destek alınmıştır. Uygulamadaki yapay zeka özelliği (Asistan, Google Gemini) alım-satım
+tavsiyesi vermez, yalnızca finans kavramlarını açıklar (bkz. [Yapay zeka](#yapay-zeka)).
