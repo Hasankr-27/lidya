@@ -48,10 +48,10 @@ public static class GorunumKartiHesaplayici
         {
             analist = sirket.Analist.Veri is { } a
                 ? AnalistiYorumla(a) is { } oz ? UcSonucu<AnalistOzeti>.Tamam(oz) : UcSonucu<AnalistOzeti>.Alinamadi("analist sayısı sıfır")
-                : UcSonucu<AnalistOzeti>.Alinamadi(sirket.Analist.Hata ?? "bilinmeyen neden");
+                : sirket.Analist.HatayiTasi<AnalistOzeti>();
             hedef = sirket.FiyatHedefi.Veri is { } h
                 ? UcSonucu<FiyatHedefiOzeti>.Tamam(HedefFarki(h, guncelFiyat))
-                : UcSonucu<FiyatHedefiOzeti>.Alinamadi(sirket.FiyatHedefi.Hata ?? "bilinmeyen neden");
+                : sirket.FiyatHedefi.HatayiTasi<FiyatHedefiOzeti>();   // "planda kapalı" bilgisi de taşınır
         }
 
         return new GorunumKarti(varlik.Sembol, varlik.Ad, varlik.Piyasa, varlik.ParaBirimi, guncelFiyat, simdiUtc, analistVar,

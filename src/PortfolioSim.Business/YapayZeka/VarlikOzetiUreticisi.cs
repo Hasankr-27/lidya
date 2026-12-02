@@ -238,6 +238,10 @@ public class VarlikOzetiUreticisi
     /// Haber, analist ve temel veri bölümü. Her satırda kaynak ve tarih yazılır; alınamayan veri "ulaşılamadı (neden)"
     /// olarak açıkça belirtilir ki model boşluğu tahminle doldurmasın.
     /// </summary>
+    /// <summary>Uç sonucu alınamadıysa: planda kapalıysa sakin not, değilse "ulaşılamadı (neden)".</summary>
+    private static string Ulasilamadi<T>(UcSonucu<T> sonuc) where T : class =>
+        sonuc.PlandaKapali ? $"{FinnhubSirketVerisiKaynagi.PlandaKapaliMetni}." : $"bu veriye ulaşılamadı ({sonuc.Hata}).";
+
     private static void SirketBolumu(StringBuilder s, VarlikBaglami b, SirketVerisi? sirket)
     {
         s.AppendLine();
@@ -258,7 +262,7 @@ public class VarlikOzetiUreticisi
         s.AppendLine(sirket.Analist.Veri is { } an
             ? $"Analist görünümü ({an.Kaynak}, {Tarih(an.Donem.ToDateTime(TimeOnly.MinValue))} dönemi; asistanın görüşü değil, dış kaynak verisi): " +
               $"güçlü al {an.GucluAl}, al {an.Al}, tut {an.Tut}, sat {an.Sat}, güçlü sat {an.GucluSat} (toplam {an.Toplam} analist)"
-            : $"Analist görünümü: bu veriye ulaşılamadı ({sirket.Analist.Hata}).");
+            : $"Analist görünümü: {Ulasilamadi(sirket.Analist)}");
 
         if (sirket.Temel.Veri is { } t)
         {
@@ -273,11 +277,11 @@ public class VarlikOzetiUreticisi
         }
         else
         {
-            s.AppendLine($"Temel veriler: bu veriye ulaşılamadı ({sirket.Temel.Hata}).");
+            s.AppendLine($"Temel veriler: {Ulasilamadi(sirket.Temel)}");
         }
 
         if (sirket.Haberler.Veri is not { } haberler)
-            s.Append($"Son {FinnhubSirketVerisiKaynagi.HaberGunSayisi} günün haberleri: bu veriye ulaşılamadı ({sirket.Haberler.Hata}).");
+            s.Append($"Son {FinnhubSirketVerisiKaynagi.HaberGunSayisi} günün haberleri: {Ulasilamadi(sirket.Haberler)}");
         else if (haberler.Count == 0)
             s.Append($"Son {FinnhubSirketVerisiKaynagi.HaberGunSayisi} günün haberleri: kaynakta bu dönem için haber yok.");
         else

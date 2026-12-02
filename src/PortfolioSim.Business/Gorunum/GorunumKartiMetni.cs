@@ -36,6 +36,9 @@ public static class GorunumKartiMetni
     /// <summary>Modele giden bölümün başlığı.</summary>
     public const string Baslik = "GÖRÜNÜM KARTI";
 
+    /// <summary>Uç planda kapalıyken (HTTP 403) gösterilen sakin not; satırın etiketiyle "Fiyat hedefi: Finnhub ücretsiz planında kapalı." olur.</summary>
+    public const string PlandaKapaliNotu = Sirket.FinnhubSirketVerisiKaynagi.PlandaKapaliMetni + ".";
+
     public static string BolumAdi(KartBolumu b) => b switch
     {
         KartBolumu.Analist => "Analist görünümü",
@@ -75,6 +78,12 @@ public static class GorunumKartiMetni
             s.Add(new(b, "Durum", "Bu varlık için analist verisi yok (yalnızca ABD hisseleri için Finnhub bağlı).", KartTonu.Eksik));
             return;
         }
+        if (k.Analist.PlandaKapali)
+        {
+            // Plan sınırı bir arıza değil: hata mesajı yerine sakin bir not.
+            s.Add(new(b, "Analist eğilimi", PlandaKapaliNotu, KartTonu.Not));
+            return;
+        }
         if (k.Analist.Veri is not { } a)
         {
             s.Add(new(b, "Durum", $"Veriye ulaşılamadı ({k.Analist.Hata}).", KartTonu.Eksik));
@@ -102,6 +111,11 @@ public static class GorunumKartiMetni
         if (!k.AnalistVerisiVar)
         {
             s.Add(new(b, "Durum", "Bu varlık için fiyat hedefi verisi yok (yalnızca ABD hisseleri).", KartTonu.Eksik));
+            return;
+        }
+        if (k.FiyatHedefi.PlandaKapali)
+        {
+            s.Add(new(b, "Fiyat hedefi", PlandaKapaliNotu, KartTonu.Not));
             return;
         }
         if (k.FiyatHedefi.Veri is not { } f)
