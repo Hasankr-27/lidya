@@ -4,13 +4,22 @@ namespace PortfolioSim.Business.Sirket;
 /// Tek bir uçtan (haber, analist, temel veri) gelen sonuç: ya veri ya da neden alınamadığı.
 /// Generic: üç uç da aynı biçimde ele alınır; çağıran taraf "veri yoksa nedenini yaz" der, hata fırlatılmaz.
 /// </summary>
-public sealed record UcSonucu<T>(T? Veri, string? Hata) where T : class
+/// <param name="PlandaKapali">
+/// true: uç, kullanılan anahtarın planında kapalı (HTTP 403). Bu bir arıza değil, kalıcı bir sınırdır; arayüz hata
+/// mesajı yerine sakin bir not gösterir (ör. "Fiyat hedefi: Finnhub ücretsiz planında kapalı.").
+/// </param>
+public sealed record UcSonucu<T>(T? Veri, string? Hata, bool PlandaKapali = false) where T : class
 {
     public bool Basarili => Veri is not null;
 
     public static UcSonucu<T> Tamam(T veri) => new(veri, null);
 
     public static UcSonucu<T> Alinamadi(string neden) => new(null, neden);
+
+    public static UcSonucu<T> Kapali(string neden) => new(null, neden, PlandaKapali: true);
+
+    /// <summary>Başarısız sonucu (nedeni ve "planda kapalı" bilgisiyle) başka bir veri türüne taşır.</summary>
+    public UcSonucu<U> HatayiTasi<U>() where U : class => new(null, Hata ?? "bilinmeyen neden", PlandaKapali);
 }
 
 /// <summary>Bir haber başlığı (hangi varlıkla ilgili olduğu dahil); tarih UTC. Asistan başlığı kaynağı ve tarihiyle aktarır, yorumlamaz.</summary>

@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Net;
 using System.Text.Json;
 using PortfolioSim.Business.Fiyat;
+using PortfolioSim.Business.Servisler;
 using PortfolioSim.Domain.Enums;
 using PortfolioSim.Domain.Modeller;
 
@@ -14,13 +15,16 @@ namespace PortfolioSim.Business.Sirket;
 ///   GET stock/recommendation?symbol=AAPL                         → analist tavsiye eğilimi (al/tut/sat sayıları, dönemiyle)
 ///   GET stock/metric?symbol=AAPL&amp;metric=all                     → temel veriler (F/K, 52 hafta en yüksek/en düşük)
 ///   GET stock/price-target?symbol=AAPL                           → analistlerin konsensüs fiyat hedefi (ücretsiz planda
-///       kapalı olabilir: HTTP 403 → "erişilemedi"; 403 alınan uç 30 dakika boyunca yeniden denenmez)
+///       kapalıdır: HTTP 403)
 ///
 /// Anahtar FINNHUB_API_KEY'den okunur (FinnhubFiyatSaglayici ile aynı) ve "X-Finnhub-Token" başlığına konur.
 /// Kurallar:
 ///   - BIST ve döviz varlıklarında hiç istek atılmaz (SirketVerisi.Desteklenmeyen).
 ///   - Her uç için sembol başına 30 dakikalık önbellek (yalnızca başarılı yanıtlar saklanır).
 ///   - Hız sınırı: dakikada en fazla N istek; sunucu 429 derse 1 dakika hiç istek atılmaz.
+///   - HTTP 403 = uç planda kapalı: KapaliUcKaydi'na yazılır (uygulamada veritabanına), 7 gün boyunca, uygulama
+///     yeniden açılsa bile o uca istek atılmaz; sonuç "planda kapalı" olur ve kart sakin bir not gösterir.
+///   - HTTP 401 = anahtar geçersiz: 30 dakika o uca istek atılmaz (anahtar düzeltilebilir, kalıcı yazılmaz).
 ///   - Hata FIRLATILMAZ: 429, 401/403, ağ hatası, zaman aşımı, bozuk JSON → o uç "alınamadı (neden)" olur,
 ///     diğer uçlar etkilenmez. Uygulama çökmez; asistan "bu veriye ulaşamadım" der.
 /// </summary>
@@ -33,6 +37,9 @@ public sealed class FinnhubSirketVerisiKaynagi : ISirketVerisiKaynagi
     public static readonly TimeSpan OnbellekSuresi = TimeSpan.FromMinutes(30);
     public static readonly TimeSpan HizSiniriBeklemesi = TimeSpan.FromMinutes(1);
 
+    /// <summary>Planda kapalı uçların sakin açıklaması (hata değil, plan sınırı).</summary>
+    public const string PlandaKapaliMetni = "Finnhub ücretsiz planında kapalı";
+
     private static readonly JsonSerializerOptions JsonAyarlari = new() { PropertyNameCaseInsensitive = true };
 
     private readonly HttpClient _http;
@@ -42,19 +49,21 @@ public sealed class FinnhubSirketVerisiKaynagi : ISirketVerisiKaynagi
     private readonly Uri _temelAdres;
     private readonly DakikalikHizSinirlayici _sinirlayici;
     private readonly object _kilit = new();
+    private readonly KapaliUcKaydi _kapaliUclar;
 
     // "uç|sembol" → başarılı sonuç ve alındığı an.
     private readonly Dictionary<string, (object Veri, DateTime Zaman)> _onbellek = new(StringComparer.OrdinalIgnoreCase);
 
-    // Uç → planda kapalı (401/403) cevabı ve alındığı an. Plan kısıtı sembole değil uca bağlıdır; 30 dk yeniden denenmez.
-    private readonly Dictionary<string, (string Hata, DateTime Zaman)> _erisimYok = new(StringComparer.OrdinalIgnoreCase);
+    // Uç → 401 (anahtar geçersiz) cevabı ve alındığı an; 30 dk yeniden denenmez. 403 ise _kapaliUclar'da (kalıcı).
+    private readonly Dictionary<string, (string Hata, DateTime Zaman)> _anahtarGecersiz = new(StringComparer.OrdinalIgnoreCase);
 
     /// <param name="anahtar">Finnhub anahtarı; null/boşsa hiç istek atılmaz, her uç "anahtar tanımlı değil" olur.</param>
     /// <param name="dakikadaEnFazlaIstek">
     /// Bu sınıfın kendi sınırı. Fiyat sağlayıcısı da aynı anahtarı kullandığı için (ücretsiz plan ~60/dk) düşük tutulur.
     /// </param>
+    /// <param name="kapaliUclar">Planda kapalı uçların kaydı; verilmezse yalnızca bellekte (uygulama VeritabaniKapaliUcKaydi verir).</param>
     public FinnhubSirketVerisiKaynagi(HttpClient http, string? anahtar, TimeProvider? zaman = null,
-        TimeSpan? zamanAsimi = null, int dakikadaEnFazlaIstek = 10, Uri? temelAdres = null)
+        TimeSpan? zamanAsimi = null, int dakikadaEnFazlaIstek = 10, Uri? temelAdres = null, KapaliUcKaydi? kapaliUclar = null)
     {
         _http = http;
         _anahtar = string.IsNullOrWhiteSpace(anahtar) ? null : anahtar.Trim();
@@ -62,6 +71,7 @@ public sealed class FinnhubSirketVerisiKaynagi : ISirketVerisiKaynagi
         _zamanAsimi = zamanAsimi ?? TimeSpan.FromSeconds(10);
         _temelAdres = temelAdres ?? FinnhubFiyatSaglayici.VarsayilanAdres;
         _sinirlayici = new DakikalikHizSinirlayici(dakikadaEnFazlaIstek);
+        _kapaliUclar = kapaliUclar ?? new BellekKapaliUcKaydi();
     }
 
     public async Task<SirketVerisi> GetirAsync(Varlik varlik, CancellationToken iptal = default)
@@ -107,9 +117,17 @@ public sealed class FinnhubSirketVerisiKaynagi : ISirketVerisiKaynagi
             if (_onbellek.TryGetValue(anahtar, out var kayit) && simdi - kayit.Zaman < OnbellekSuresi)
                 return UcSonucu<T>.Tamam((T)kayit.Veri);
 
-            if (_erisimYok.TryGetValue(uc, out var yasak) && simdi - yasak.Zaman < OnbellekSuresi)
+            if (_anahtarGecersiz.TryGetValue(uc, out var yasak) && simdi - yasak.Zaman < OnbellekSuresi)
                 return UcSonucu<T>.Alinamadi(yasak.Hata);
+        }
 
+        // Planda kapalı uç (kalıcı kayıt): istek atılmaz, hız sınırından da pay harcanmaz.
+        string ucYolu = yol.Split('?')[0];
+        if (_kapaliUclar.KapaliMi(Kaynak, ucYolu, _anahtar, simdi))
+            return UcSonucu<T>.Kapali(PlandaKapaliMetni);
+
+        lock (_kilit)
+        {
             if (!_sinirlayici.IzinAl(simdi, out var bekleme))
                 return UcSonucu<T>.Alinamadi($"Finnhub istek sınırı doldu, {Math.Ceiling(bekleme.TotalSeconds):0} sn sonra tekrar denenebilir");
         }
@@ -120,16 +138,22 @@ public sealed class FinnhubSirketVerisiKaynagi : ISirketVerisiKaynagi
             T veri = cozumle(govde);
             lock (_kilit)
                 _onbellek[anahtar] = (veri, simdi);
+            _kapaliUclar.AcikIsaretle(Kaynak, ucYolu);   // süre dolup yeniden denendiyse ve açıldıysa kayıt silinir
             return UcSonucu<T>.Tamam(veri);
         }
         catch (OperationCanceledException) when (iptal.IsCancellationRequested)
         {
             throw;   // kullanıcı vazgeçti: sessizce yutulmaz
         }
-        catch (VeriYokException ex) when (ex.ErisimYok)
+        catch (VeriYokException ex) when (ex.HttpKodu == 403)
+        {
+            _kapaliUclar.KapaliIsaretle(Kaynak, ucYolu, _anahtar, 403, simdi);
+            return UcSonucu<T>.Kapali(PlandaKapaliMetni);
+        }
+        catch (VeriYokException ex) when (ex.HttpKodu == 401)
         {
             lock (_kilit)
-                _erisimYok[uc] = (ex.Message, simdi);
+                _anahtarGecersiz[uc] = (ex.Message, simdi);
             return UcSonucu<T>.Alinamadi(ex.Message);
         }
         catch (VeriYokException ex)
@@ -163,8 +187,10 @@ public sealed class FinnhubSirketVerisiKaynagi : ISirketVerisiKaynagi
                     _sinirlayici.SunucuDurdurdu(simdi, HizSiniriBeklemesi);
                 throw new VeriYokException("Finnhub HTTP 429 (istek sınırı aşıldı)");
             }
-            if (yanit.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)
-                throw new VeriYokException($"Finnhub HTTP {(int)yanit.StatusCode} (anahtar geçersiz ya da bu uç planda kapalı)", erisimYok: true);
+            if (yanit.StatusCode == HttpStatusCode.Unauthorized)
+                throw new VeriYokException("Finnhub HTTP 401 (anahtar geçersiz)", httpKodu: 401);
+            if (yanit.StatusCode == HttpStatusCode.Forbidden)
+                throw new VeriYokException("Finnhub HTTP 403 (bu uç planda kapalı)", httpKodu: 403);
             if (!yanit.IsSuccessStatusCode)
                 throw new VeriYokException($"Finnhub HTTP {(int)yanit.StatusCode} döndürdü");
 
@@ -273,9 +299,9 @@ public sealed class FinnhubSirketVerisiKaynagi : ISirketVerisiKaynagi
     private sealed record TavsiyeYaniti(string? Period, int StrongBuy, int Buy, int Hold, int Sell, int StrongSell);
 
     /// <summary>Bir ucun verisi alınamadı; mesaj kullanıcıya/asistana gösterilecek neden. Sınıf dışına çıkmaz.</summary>
-    private sealed class VeriYokException(string neden, bool erisimYok = false) : Exception(neden)
+    private sealed class VeriYokException(string neden, int? httpKodu = null) : Exception(neden)
     {
-        /// <summary>401/403: anahtar ya da plan bu uca izin vermiyor; tekrar denemek boşuna.</summary>
-        public bool ErisimYok { get; } = erisimYok;
+        /// <summary>401: anahtar geçersiz; 403: uç planda kapalı. Diğer hatalarda null.</summary>
+        public int? HttpKodu { get; } = httpKodu;
     }
 }

@@ -194,7 +194,7 @@ public class SirketVerisiTestleri
     }
 
     [Fact]
-    public async Task FiyatHedefi403_Alinamadi_30DakikaBoyuncaYenidenDenenmez()
+    public async Task FiyatHedefi403_PlandaKapali_SakinNot_YenidenIstekAtilmaz()
     {
         var isleyici = SahteFinnhub(ozel: yol => yol.EndsWith("stock/price-target")
             ? SahteHttpIsleyici.Json("""{"error":"You don't have access to this resource."}""", HttpStatusCode.Forbidden)
@@ -206,8 +206,9 @@ public class SirketVerisiTestleri
         zaman.Simdi = Simdi.AddMinutes(10);
         var ikinci = await kaynak.GetirAsync(Ornek.Msft());   // başka sembol: plan kısıtı uca bağlı
 
-        Assert.Contains("HTTP 403", ilk.FiyatHedefi.Hata);
-        Assert.Contains("HTTP 403", ikinci.FiyatHedefi.Hata);
+        Assert.True(ilk.FiyatHedefi.PlandaKapali);
+        Assert.Equal(FinnhubSirketVerisiKaynagi.PlandaKapaliMetni, ilk.FiyatHedefi.Hata);   // hata kodu deÄil, sakin aÃ§Ä±klama
+        Assert.True(ikinci.FiyatHedefi.PlandaKapali);
         Assert.Single(isleyici.Istekler, u => u.AbsolutePath.EndsWith("stock/price-target"));
         Assert.True(ilk.Analist.Basarili);   // diğer uçlar etkilenmez
     }
@@ -268,13 +269,27 @@ public class SirketVerisiTestleri
     public async Task OzetMetni_AlinamayanUc_UlasilamadiVeNedeniYazilir()
     {
         var isleyici = SahteFinnhub(ozel: yol => yol.EndsWith("stock/recommendation")
+            ? SahteHttpIsleyici.Json("{}", HttpStatusCode.InternalServerError)
+            : null);
+        var veri = await Kaynak(isleyici).GetirAsync(Ornek.Aapl());
+
+        string metin = await OzetMetni(veri);
+
+        Assert.Contains("Analist görünümü: bu veriye ulaşılamadı (Finnhub HTTP 500", metin);
+    }
+
+    [Fact]
+    public async Task OzetMetni_PlandaKapaliUc_HataDegilSakinNot()
+    {
+        var isleyici = SahteFinnhub(ozel: yol => yol.EndsWith("stock/recommendation")
             ? SahteHttpIsleyici.Json("{}", HttpStatusCode.Forbidden)
             : null);
         var veri = await Kaynak(isleyici).GetirAsync(Ornek.Aapl());
 
         string metin = await OzetMetni(veri);
 
-        Assert.Contains("Analist görünümü: bu veriye ulaşılamadı (Finnhub HTTP 403", metin);
+        Assert.Contains("Analist görünümü: Finnhub ücretsiz planında kapalı.", metin);
+        Assert.DoesNotContain("HTTP 403", metin);
     }
 
     [Fact]

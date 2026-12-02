@@ -125,7 +125,8 @@ namespace PortfolioSim.UI
             InitializeComponent();
 
             var kaynaklar = VeriKaynaklari.Kur(_http, _piyasa, VeritabaniKurOnbellegi.DosyaIle(VeritabaniYolu),
-                FinnhubFiyatSaglayici.AnahtariOku());   // anahtar yoksa ABD hisseleri sessizce simülasyondan gelir
+                FinnhubFiyatSaglayici.AnahtariOku(),   // anahtar yoksa ABD hisseleri sessizce simülasyondan gelir
+                kapaliUclar: VeritabaniKapaliUcKaydi.DosyaIle(VeritabaniYolu));   // planda kapalı uçlar her açılışta denenmez
             _gunlukKur = kaynaklar.GunlukKur;
             _kurServisi = kaynaklar.KurServisi;
             _fiyatlar = kaynaklar.Fiyatlar;

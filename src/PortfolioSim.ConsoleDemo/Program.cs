@@ -24,7 +24,8 @@ const string demoHesapAdi = "Demo Hesap";
 // Kurulum Business katmanındaki VeriKaynaklari sınıfında; arayüz de aynısını kullanır.
 using var http = new HttpClient();
 var piyasa = new SimuleFiyatSaglayici(seed: 7, oynaklik: 0.02m);
-var kaynaklar = VeriKaynaklari.Kur(http, piyasa, VeritabaniKurOnbellegi.DosyaIle(), FinnhubFiyatSaglayici.AnahtariOku());
+var kaynaklar = VeriKaynaklari.Kur(http, piyasa, VeritabaniKurOnbellegi.DosyaIle(), FinnhubFiyatSaglayici.AnahtariOku(),
+    kapaliUclar: VeritabaniKapaliUcKaydi.DosyaIle());
 var gunlukKur = kaynaklar.GunlukKur;     // TCMB: açılışta bir istek, sonra saatte bir tazelenir
 var kurServisi = kaynaklar.KurServisi;
 var fiyatlar = kaynaklar.Fiyatlar;

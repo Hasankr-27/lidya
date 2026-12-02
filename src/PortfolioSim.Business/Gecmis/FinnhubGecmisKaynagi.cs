@@ -1,6 +1,7 @@
 using System.Net;
 using System.Text.Json;
 using PortfolioSim.Business.Fiyat;
+using PortfolioSim.Business.Servisler;
 using PortfolioSim.Domain.Enums;
 using PortfolioSim.Domain.Modeller;
 
@@ -11,8 +12,9 @@ namespace PortfolioSim.Business.Gecmis;
 /// GET https://finnhub.io/api/v1/stock/candle?symbol=AAPL&amp;resolution=D&amp;from=UNIX&amp;to=UNIX
 /// Yanıt: {"s":"ok","t":[unix...],"c":[kapanış...],...} veya {"s":"no_data"}.
 ///
-/// Mum verisi Finnhub'ın ücretsiz katmanında kapalı olabilir (HTTP 403). O durumda hata VERİLMEZ: günlüğe bir
-/// satır yazılır ve ABD geçmişi atlanır (diğer sembollere de boşuna istek atılmaz). Anahtar yoksa hiç istek atılmaz.
+/// Mum verisi Finnhub'ın ücretsiz katmanında kapalıdır (HTTP 403). O durumda hata VERİLMEZ: günlüğe bir satır yazılır,
+/// ABD geçmişi atlanır ve uç KapaliUcKaydi'na yazılır; sonraki açılışlarda (7 gün boyunca) hiç istek atılmaz.
+/// Anahtar yoksa hiç istek atılmaz.
 /// Anahtar adrese değil "X-Finnhub-Token" başlığına konur (bkz. FinnhubFiyatSaglayici).
 /// </summary>
 public class FinnhubGecmisKaynagi : AralikliGecmisKaynagi
@@ -21,15 +23,22 @@ public class FinnhubGecmisKaynagi : AralikliGecmisKaynagi
 
     private readonly string? _anahtar;
     private readonly Uri _temelAdres;
+    private readonly KapaliUcKaydi _kapaliUclar;
+
+    /// <summary>Kapalı uç kaydındaki adı.</summary>
+    public const string MumUcu = "stock/candle";
 
     public override string Ad => FiyatKaynaklari.Finnhub;
 
     /// <param name="istekAraligi">İki istek arası bekleme (varsayılan 1,5 sn; ücretsiz plan dakikada ~60 istek).</param>
-    public FinnhubGecmisKaynagi(HttpClient http, string? anahtar, TimeSpan? istekAraligi = null, Uri? temelAdres = null)
+    /// <param name="kapaliUclar">Planda kapalı uçların kaydı; verilmezse yalnızca bellekte (uygulama veritabanını verir).</param>
+    public FinnhubGecmisKaynagi(HttpClient http, string? anahtar, TimeSpan? istekAraligi = null, Uri? temelAdres = null,
+        KapaliUcKaydi? kapaliUclar = null)
         : base(http, istekAraligi ?? TimeSpan.FromSeconds(1.5))
     {
         _anahtar = string.IsNullOrWhiteSpace(anahtar) ? null : anahtar.Trim();
         _temelAdres = temelAdres ?? FinnhubFiyatSaglayici.VarsayilanAdres;
+        _kapaliUclar = kapaliUclar ?? new BellekKapaliUcKaydi();
     }
 
     public override bool Destekler(Varlik varlik) => varlik.Piyasa == Piyasa.ABD;
@@ -41,6 +50,11 @@ public class FinnhubGecmisKaynagi : AralikliGecmisKaynagi
         if (_anahtar is null)
         {
             gunluk.Add($"Finnhub: {FinnhubFiyatSaglayici.AnahtarOrtamDegiskeni} tanımlı değil, ABD geçmişi atlandı.");
+            return kayitlar;
+        }
+        if (istekler.Count > 0 && _kapaliUclar.KapaliMi(FiyatKaynaklari.Finnhub, MumUcu, _anahtar, DateTime.UtcNow))
+        {
+            gunluk.Add("Finnhub: mum verisi ücretsiz planda kapalı (kayıtlı), ABD geçmişi istek atılmadan atlandı.");
             return kayitlar;
         }
 
@@ -57,6 +71,8 @@ public class FinnhubGecmisKaynagi : AralikliGecmisKaynagi
 
             if (sonuc.Kod is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)
             {
+                if (sonuc.Kod == HttpStatusCode.Forbidden)   // planda kapalı: kalıcı olarak hatırla
+                    _kapaliUclar.KapaliIsaretle(FiyatKaynaklari.Finnhub, MumUcu, _anahtar, 403, DateTime.UtcNow);
                 gunluk.Add($"Finnhub: mum verisine erişim yok (HTTP {(int)sonuc.Kod}; ücretsiz katmanda kapalı olabilir), ABD geçmişi atlandı.");
                 return kayitlar;   // diğer semboller için de aynı cevap gelir; boşuna istek atma
             }

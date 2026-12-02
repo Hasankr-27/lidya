@@ -61,8 +61,14 @@ public sealed class VeriKaynaklari
     /// Kur servisi; verilmezse TcmbKurServisi. Örneğin new FrankfurterKurServisi(http) verilebilir:
     /// ikisi de GunlukKurServisiTemel olduğu için başka hiçbir şey değişmez (çok biçimlilik).
     /// </param>
+    /// <param name="kapaliUclar">
+    /// Planda kapalÄ± API uÃ§larÄ±nÄ±n kaydÄ± (uygulamada VeritabaniKapaliUcKaydi: kapanÄ±p aÃ§Ä±lsa da hatÄ±rlanÄ±r);
+    /// verilmezse yalnÄ±zca bellekte.
+    /// </param>
+    /// </param>
     public static VeriKaynaklari Kur(HttpClient http, SimuleFiyatSaglayici piyasa, IKurOnbellegi? kurOnbellegi,
-        string? finnhubAnahtari, GunlukKurServisiTemel? gunlukKur = null, TimeProvider? zaman = null)
+        string? finnhubAnahtari, GunlukKurServisiTemel? gunlukKur = null, TimeProvider? zaman = null,
+        Servisler.KapaliUcKaydi? kapaliUclar = null)
     {
         gunlukKur ??= new TcmbKurServisi(http, kurOnbellegi, zaman);
 
@@ -70,6 +76,7 @@ public sealed class VeriKaynaklari
             ? null
             : new FinnhubFiyatSaglayici(http, piyasa, finnhubAnahtari, zaman);
 
-        return new VeriKaynaklari(piyasa, gunlukKur, finnhub, new Sirket.FinnhubSirketVerisiKaynagi(http, finnhubAnahtari, zaman));
+        return new VeriKaynaklari(piyasa, gunlukKur, finnhub, new Sirket.FinnhubSirketVerisiKaynagi(http, finnhubAnahtari, zaman,
+            kapaliUclar: kapaliUclar));
     }
 }
