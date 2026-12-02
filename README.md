@@ -154,7 +154,7 @@ PortfolioSim.Tests ────────▶ Business, Data, Domain
 
 | Kavram | Nerede |
 |---|---|
-| Soyut sınıf | `Emir`, `SohbetOgesi` (mesaj balonu ve görünüm kartı), `KurServisiTemel` (şablon metod), `GunlukKurServisiTemel` (önbellek + son başarılı kur), `ReferansliFiyatSaglayiciTemel` (gerçek referans + simüle hareket), `PortfoySimException` |
+| Soyut sınıf | `Emir`, `SohbetOgesi` (mesaj balonu ve görünüm kartı), `KapaliUcKaydi` (bellek / veritabanı), `KurServisiTemel` (şablon metod), `GunlukKurServisiTemel` (önbellek + son başarılı kur), `ReferansliFiyatSaglayiciTemel` (gerçek referans + simüle hareket), `PortfoySimException` |
 | Kalıtım ve çok biçimlilik | `PiyasaEmri`, `LimitEmri`, `StopEmri`; her biri `KosulSaglandiMi` metodunu kendi kuralıyla yazar. `TcmbKurServisi` (XML) ve `FrankfurterKurServisi` (JSON) aynı soyut atadan türer, birbirinin yerine takılabilir. `DovizFiyatSaglayici` ve `FinnhubFiyatSaglayici` referans fiyatı farklı yerden alır |
 | Arayüz (interface) | `IYapayZekaServisi` (`GeminiServisi`, `SahteYapayZekaServisi`), `ISirketVerisiKaynagi` (`FinnhubSirketVerisiKaynagi`), `IFiyatSaglayici` (`SimuleFiyatSaglayici`, `DovizFiyatSaglayici`, `FinnhubFiyatSaglayici`, `BilesikFiyatSaglayici`), `IKurServisi`, `IKurOnbellegi`, `IVeriDeposu<T>` |
 | Generic yapılar | `IVeriDeposu<T>`, `VeriDeposu<T>`, `UcSonucu<T>` (Finnhub uç sonucu: veri ya da neden; görünüm kartında da kullanılır), generic `UcGetirAsync<T>`, `List<T>`, `Dictionary<K,V>`, `Task<T>` |
@@ -180,6 +180,7 @@ SQLite + Entity Framework Core. Uygulama açılışında (`PortfoySimOturumu`) `
 | **Kurlar** | `ParaBirimi` (benzersiz), `TlKarsiligi`, `KurTarihi`, `CekilmeZamani`, `Kaynak` | Günlük kur önbelleği; her para birimi için tek kayıt, her gün güncellenir |
 | **Islemler** | `EmirId`, `HesapId`, `VarlikId`, `Yon`, `Adet`, `Fiyat`, `Tutar`, `Komisyon`, `Zaman` | `Fiyat` varlığın, `Tutar` ve `Komisyon` hesabın para biriminde |
 | **FiyatGecmisi** | `VarlikId`, `Fiyat`, `Zaman`, `Tur` (dakikalık / günlük), `Kaynak` | Grafikler için; varlığa aittir, hesaba değil |
+| **KapaliUclar** | `Saglayici` + `Uc` (birlikte benzersiz), `AnahtarIzi`, `HttpKodu`, `DogrulamaZamani` | Planda kapalı API uçları (HTTP 403); her açılışta yeniden denenmesin diye. Anahtar değil, yalnızca kısa SHA-256 izi saklanır |
 
 ### İlişkiler
 
@@ -197,7 +198,7 @@ Emirler  1───* Islemler
 - Enum'lar okunabilir metin, para/fiyat alanları `decimal` (18,4), zamanlar UTC saklanır.
 - Bir emrin gerçekleşmesi (emir durumu, bakiye, pozisyon, işlem kaydı) tek transaction'da yazılır.
 
-### Migration'lar (6 adet)
+### Migration'lar (7 adet)
 
 | Migration | İçerik |
 |---|---|
@@ -207,6 +208,7 @@ Emirler  1───* Islemler
 | `FiyatGecmisi` | Grafikler için `FiyatGecmisi` tablosu |
 | `FiyatKaynagiVeTuru` | Fiyat kaydına kaynak ve tür (dakikalık / günlük) |
 | `HesapTarihleri` | Hesaba oluşturma ve son kullanım zamanı; eski hesaplara ilk emirlerinin zamanı yazılır |
+| `KapaliUclar` | Planda kapalı API uçlarını hatırlayan `KapaliUclar` tablosu |
 
 ## Kurulum ve çalıştırma
 
@@ -349,15 +351,39 @@ bu değerleri Türkçe açıklamaktır. Model kendi yönlü tahminini eklemez: "
 - **BIST ve döviz**: analist ve fiyat hedefi bölümleri "bu varlık için veri yok" der; yalnızca teknik görünüm hesaplanır.
 - **Eksik veri uydurulmaz**: hareketli ortalama için yeterli günlük kapanış yoksa "Yetersiz veri (N günlük kapanış var,
   20 gerekli)" yazar; geçmiş 30 günden kısaysa değişimin yanında "yalnızca N günlük geçmiş var" notu çıkar.
-- **Fiyat hedefi ucu Finnhub'ın ücretsiz planında kapalıdır (HTTP 403)**. Bu durumda kart "Veriye ulaşılamadı
-  (Finnhub HTTP 403 ...)" der; plan kısıtı uca bağlı olduğundan 403 alınan uç 30 dakika boyunca yeniden denenmez.
-  Ücretli bir anahtarla kod değişmeden çalışır.
+- **Fiyat hedefi ucu Finnhub'ın ücretsiz planında kapalıdır (HTTP 403)**. Kart bunu hata olarak değil, sakin bir not
+  olarak gösterir: *"Fiyat hedefi: Finnhub ücretsiz planında kapalı."* (analist ucu kapalı olsaydı o da aynı şekilde).
+  Ücretli bir anahtarla kod değişmeden çalışır. Ayrıntı: aşağıdaki **Ücretsiz API sınırları**.
 - Günlük kapanış = o günün son kaydı; bugün henüz kapanmadığı için ortalamaya girmez. 50 günlük ortalama için
   günlük fiyat geçmişi **60 iş günü** doldurulup saklanır (fiyat grafiğinin "30 gün" görünümü yine son 30 iş günüdür).
   ABD hisselerinde Finnhub mum verisi ücretsiz planda kapalı olduğundan geçmiş yalnızca uygulama açıkken birikir;
   bu yüzden ABD hisselerinde ortalamalar ilk günlerde "yetersiz veri" gösterir.
 - Ekrandaki kart (`GorunumKartiKontrolu`) ile modele giden metin **aynı satırlardan** (`GorunumKartiMetni`) üretilir;
   ikisi asla farklı sayı göstermez. Kart ve mesaj balonu ortak `SohbetOgesi` atasından türer.
+
+### Ücretsiz API sınırları
+
+Proje Finnhub'ın **ücretsiz** anahtarıyla çalışır. Uçlar 02.12.2026'da bu anahtarla gerçek istekle denendi:
+
+| Uç | Ücretsiz planda | Ne için | Karta / uygulamaya etkisi |
+|---|---|---|---|
+| `quote` | ✅ açık (200) | ABD hisselerinin anlık fiyatı | Güncel fiyat gerçek |
+| `company-news` | ✅ açık (200) | Son 7 günün haber başlıkları | Haber listesi gösterilir |
+| `stock/recommendation` | ✅ açık (200) | Analist al/tut/sat sayıları | Kartın **Analist görünümü** bölümü dolu (Olumlu ▲ / Olumsuz ▼ / Karışık) |
+| `stock/metric` | ✅ açık (200) | F/K, 52 hafta en yüksek/en düşük | Varlık özetinde temel veriler |
+| `stock/price-target` | ❌ kapalı (403) | Konsensüs fiyat hedefi | Kartın **Fiyat hedefi** bölümü: *"Fiyat hedefi: Finnhub ücretsiz planında kapalı."* |
+| `stock/candle` | ❌ kapalı (403) | Geçmiş günlük kapanışlar | ABD geçmişi yalnızca uygulama açıkken birikir; **20/50 günlük ortalamalar** ABD'de ilk günlerde "yetersiz veri" der. BIST (simüle) ve döviz (TCMB arşivi) etkilenmez |
+
+Kapalı uçlar nasıl ele alınır:
+
+- **403 bir arıza değil, plan sınırıdır.** Uç `UcSonucu.PlandaKapali` olarak işaretlenir; arayüz hata mesajı yerine
+  soluk bir not gösterir, asistan da "bu veriye ulaşamadım" yerine "ücretsiz planda kapalı" der.
+- **Her açılışta yeniden denenmez.** 403 alınan uç veritabanındaki `KapaliUclar` tablosuna yazılır (`VeritabaniKapaliUcKaydi`);
+  **7 gün** boyunca, uygulama kapanıp açılsa bile o uca hiç istek atılmaz. Süre dolunca bir kez denenir; açılmışsa kayıt
+  silinir. Böylece ücretsiz planın dakikada ~60 isteklik sınırı boşuna harcanmaz.
+- **Anahtar değişirse hemen denenir.** Kayıtta anahtarın kendisi değil, SHA-256 özetinin ilk 12 karakteri (iz)
+  tutulur; ücretli bir anahtara geçildiğinde iz tutmaz ve uç beklemeden yeniden denenir.
+- **401 (anahtar geçersiz) kalıcı yazılmaz**; yalnızca 30 dakika beklenir, çünkü anahtar düzeltilebilir.
 
 ### Gemini anahtarını tanımlama
 
