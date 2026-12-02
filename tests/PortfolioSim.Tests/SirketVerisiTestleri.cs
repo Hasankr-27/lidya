@@ -1,0 +1,288 @@
+using System.Net;
+using PortfolioSim.Business.Portfoy;
+using PortfolioSim.Business.Sirket;
+using PortfolioSim.Business.YapayZeka;
+using PortfolioSim.Domain.Modeller;
+
+namespace PortfolioSim.Tests;
+
+/// <summary>
+/// Finnhub şirket verisi (haber, analist, temel) ve varlık özetindeki yeri. Gerçek API'ye istek atılmaz:
+/// SahteHttpIsleyici uçları taklit eder.
+/// </summary>
+public class SirketVerisiTestleri
+{
+    private static readonly DateTimeOffset Simdi = new(2026, 12, 2, 9, 0, 0, TimeSpan.Zero);
+    private static readonly Uri TemelAdres = new("https://finnhub.test/api/v1/");
+
+    private static long Unix(int gunOnce) => Simdi.AddDays(-gunOnce).Date.AddHours(12).ToUnixTimeSecondsUtc();
+
+    private static readonly string HaberlerJson = $$"""
+        [
+          {"datetime":{{Unix(3)}},"headline":"Üçüncü haber","source":"CNBC","url":"https://ornek.test/3"},
+          {"datetime":{{Unix(1)}},"headline":"En yeni haber","source":"Reuters","url":"https://ornek.test/1"},
+          {"datetime":{{Unix(2)}},"headline":"","source":"Boş","url":""},
+          {"datetime":{{Unix(2)}},"headline":"İkinci haber","source":"Bloomberg","url":"https://ornek.test/2"},
+          {"datetime":{{Unix(4)}},"headline":"Dördüncü haber","source":"Yahoo","url":"https://ornek.test/4"},
+          {"datetime":{{Unix(5)}},"headline":"Beşinci haber","source":"MarketWatch","url":"https://ornek.test/5"},
+          {"datetime":{{Unix(6)}},"headline":"Altıncı haber","source":"Reuters","url":"https://ornek.test/6"}
+        ]
+        """;
+
+    private const string AnalistJson = """
+        [
+          {"buy":22,"hold":8,"period":"2026-10-01","sell":1,"strongBuy":12,"strongSell":0,"symbol":"AAPL"},
+          {"buy":24,"hold":7,"period":"2026-11-01","sell":0,"strongBuy":13,"strongSell":0,"symbol":"AAPL"}
+        ]
+        """;
+
+    private const string MetrikJson = """
+        {"metric":{"52WeekHigh":288.62,"52WeekHighDate":"2026-10-30","52WeekLow":169.2101,"52WeekLowDate":"2026-04-08","peTTM":35.123},
+         "metricType":"all","symbol":"AAPL"}
+        """;
+
+    /// <summary>Uç adına göre yanıt veren sahte Finnhub. Bir uç için verilen fonksiyon null dönerse normal yanıt gelir.</summary>
+    private static SahteHttpIsleyici SahteFinnhub(string haberler = "", Func<string, HttpResponseMessage?>? ozel = null) => new((istek, _) =>
+    {
+        string yol = istek.RequestUri!.AbsolutePath;
+        if (ozel?.Invoke(yol) is { } yanit)
+            return Task.FromResult(yanit);
+        string govde = yol.EndsWith("company-news") ? (haberler == "" ? HaberlerJson : haberler)
+            : yol.EndsWith("stock/recommendation") ? AnalistJson
+            : yol.EndsWith("stock/metric") ? MetrikJson
+            : throw new InvalidOperationException("Beklenmeyen uç: " + yol);
+        return Task.FromResult(SahteHttpIsleyici.Json(govde));
+    });
+
+    private static FinnhubSirketVerisiKaynagi Kaynak(SahteHttpIsleyici isleyici, SabitZaman? zaman = null, string? anahtar = "test-anahtari",
+        int dakikadaEnFazla = 10) =>
+        new(new HttpClient(isleyici), anahtar, zaman ?? new SabitZaman(Simdi), dakikadaEnFazlaIstek: dakikadaEnFazla, temelAdres: TemelAdres);
+
+    // ================= Başarılı yanıt =================
+
+    [Fact]
+    public async Task Basarili_UcUcDeCozumlenir_HaberlerEnFazla5VeEnYeniOnce()
+    {
+        var isleyici = SahteFinnhub();
+        var basliklar = new List<string?>();
+        var kaynak = new FinnhubSirketVerisiKaynagi(new HttpClient(new BaslikKaydeden(isleyici, basliklar)), "test-anahtari",
+            new SabitZaman(Simdi), temelAdres: TemelAdres);
+
+        var veri = await kaynak.GetirAsync(Ornek.Aapl());
+
+        Assert.True(veri.Destekleniyor);
+        var haberler = veri.Haberler.Veri!;
+        Assert.Equal(5, haberler.Count);                                   // 6 geçerli başlıktan 5'i
+        Assert.Equal("En yeni haber", haberler[0].Baslik);
+        Assert.Equal("Reuters", haberler[0].Kaynak);
+        Assert.Equal("AAPL", haberler[0].Sembol);
+        Assert.DoesNotContain(haberler, h => h.Baslik == "Altıncı haber"); // en eski düşer
+        Assert.DoesNotContain(haberler, h => h.Kaynak == "Boş");           // başlıksız atlanır
+
+        var analist = veri.Analist.Veri!;
+        Assert.Equal(new DateOnly(2026, 11, 1), analist.Donem);             // en yeni dönem
+        Assert.Equal((13, 24, 7, 0, 0), (analist.GucluAl, analist.Al, analist.Tut, analist.Sat, analist.GucluSat));
+        Assert.Equal("Finnhub", analist.Kaynak);
+
+        var temel = veri.Temel.Veri!;
+        Assert.Equal(35.12m, temel.FiyatKazancOrani);
+        Assert.Equal(288.62m, temel.Yuksek52Hafta);
+        Assert.Equal(169.21m, temel.Dusuk52Hafta);
+        Assert.Equal(new DateOnly(2026, 4, 8), temel.Dusuk52HaftaTarihi);
+
+        // Haberler son 7 gün için istenir; anahtar adreste değil başlıkta.
+        Assert.Contains(isleyici.Istekler, u => u.Query.Contains("from=2026-11-25&to=2026-12-02"));
+        Assert.All(isleyici.Istekler, u => Assert.DoesNotContain("test-anahtari", u.ToString()));
+        Assert.All(basliklar, b => Assert.Equal("test-anahtari", b));
+    }
+
+    [Fact]
+    public async Task Onbellek_30DakikaIcindeTekrarIstekAtmaz_SonraYeniler()
+    {
+        var isleyici = SahteFinnhub();
+        var zaman = new SabitZaman(Simdi);
+        var kaynak = Kaynak(isleyici, zaman);
+
+        await kaynak.GetirAsync(Ornek.Aapl());
+        zaman.Simdi = Simdi.AddMinutes(29);
+        await kaynak.GetirAsync(Ornek.Aapl());
+        Assert.Equal(3, isleyici.Istekler.Count);
+
+        zaman.Simdi = Simdi.AddMinutes(31);
+        await kaynak.GetirAsync(Ornek.Aapl());
+        Assert.Equal(6, isleyici.Istekler.Count);
+    }
+
+    // ================= Hatalar: sessizce atlanır =================
+
+    [Fact]
+    public async Task Hata429_UcAlinamadiOlur_SonrakiIstekBeklenir_UygulamaCokmez()
+    {
+        var isleyici = SahteFinnhub(ozel: yol => yol.EndsWith("stock/recommendation")
+            ? SahteHttpIsleyici.Json("{}", HttpStatusCode.TooManyRequests)
+            : null);
+        var kaynak = Kaynak(isleyici);
+
+        var veri = await kaynak.GetirAsync(Ornek.Aapl());
+
+        Assert.True(veri.Haberler.Basarili);                     // 429'dan önceki uç etkilenmez
+        Assert.Contains("429", veri.Analist.Hata);
+        Assert.Contains("istek sınırı doldu", veri.Temel.Hata);  // 429'dan sonra 1 dk istek atılmaz
+        Assert.Equal(2, isleyici.Istekler.Count);
+    }
+
+    [Fact]
+    public async Task HizSiniri_DakikadakiSinirDolunca_IstekAtilmaz()
+    {
+        var isleyici = SahteFinnhub();
+        var veri = await Kaynak(isleyici, dakikadaEnFazla: 2).GetirAsync(Ornek.Aapl());
+
+        Assert.True(veri.Haberler.Basarili);
+        Assert.True(veri.Analist.Basarili);
+        Assert.Contains("istek sınırı doldu", veri.Temel.Hata);
+        Assert.Equal(2, isleyici.Istekler.Count);
+    }
+
+    [Fact]
+    public async Task BosHaberListesi_HataDegil_HaberYokDenir()
+    {
+        var kaynak = Kaynak(SahteFinnhub(haberler: "[]"));
+
+        var veri = await kaynak.GetirAsync(Ornek.Aapl());
+        string metin = await OzetMetni(veri);
+
+        Assert.True(veri.Haberler.Basarili);
+        Assert.Empty(veri.Haberler.Veri!);
+        Assert.Contains("Son 7 günün haberleri: kaynakta bu dönem için haber yok.", metin);
+    }
+
+    [Fact]
+    public async Task AgHatasiVeBozukJson_UcBazindaAlinamadi()
+    {
+        var isleyici = SahteFinnhub(ozel: yol =>
+            yol.EndsWith("company-news") ? throw new HttpRequestException("Bağlantı kurulamadı")
+            : yol.EndsWith("stock/metric") ? SahteHttpIsleyici.Json("{bozuk")
+            : null);
+
+        var veri = await Kaynak(isleyici).GetirAsync(Ornek.Aapl());
+
+        Assert.Contains("bağlantı hatası", veri.Haberler.Hata);
+        Assert.True(veri.Analist.Basarili);
+        Assert.Contains("JSON", veri.Temel.Hata);
+    }
+
+    [Fact]
+    public async Task AnahtarYoksa_HicIstekAtilmaz_HerUcNedeniyleAlinamadi()
+    {
+        var isleyici = SahteFinnhub();
+
+        var veri = await Kaynak(isleyici, anahtar: null).GetirAsync(Ornek.Aapl());
+
+        Assert.Empty(isleyici.Istekler);
+        Assert.Contains("FINNHUB_API_KEY tanımlı değil", veri.Haberler.Hata);
+        Assert.Contains("FINNHUB_API_KEY tanımlı değil", veri.Analist.Hata);
+    }
+
+    // ================= BIST ve döviz =================
+
+    [Fact]
+    public async Task BistVarligi_UclarAtlanir_IstekAtilmaz_OzetEksikVeriyiSoyler()
+    {
+        var isleyici = SahteFinnhub();
+        var kaynak = Kaynak(isleyici);
+
+        var veri = await kaynak.GetirAsync(Ornek.Thyao());
+
+        Assert.False(veri.Destekleniyor);
+        Assert.Empty(isleyici.Istekler);
+        Assert.Contains("kaynak yok", veri.Analist.Hata);
+
+        var (hesap, _, fiyatlar) = PortfoyOzetiTestleri.OrnekPortfoy();
+        var uretici = new VarlikOzetiUreticisi(new PortfoyHesaplayici(fiyatlar, Ornek.Kur(40m)), fiyatlar, Ornek.Kur(40m), 0.001m, kaynak);
+        var b = await uretici.HesaplaAsync(Ornek.Thyao(), hesap, [], [], null, Simdi.UtcDateTime);
+        string metin = VarlikOzetiUreticisi.MetneCevir(b, Simdi.UtcDateTime, await uretici.SirketVerisiGetirAsync("THYAO"));
+
+        Assert.Contains("bu varlık için kaynak yok", metin);
+        Assert.Contains("eksik olduğunu açıkça söyle", metin);
+        Assert.Empty(isleyici.Istekler);
+    }
+
+    [Fact]
+    public async Task DovizVarligi_SirketVerisiGetir_DesteklenmeyenDoner()
+    {
+        var isleyici = SahteFinnhub();
+        var (_, _, fiyatlar) = PortfoyOzetiTestleri.OrnekPortfoy();
+        var uretici = new VarlikOzetiUreticisi(new PortfoyHesaplayici(fiyatlar, Ornek.Kur()), fiyatlar, Ornek.Kur(), 0m, Kaynak(isleyici));
+
+        var veri = await uretici.SirketVerisiGetirAsync("usdtry");
+
+        Assert.False(veri!.Destekleniyor);
+        Assert.Empty(isleyici.Istekler);
+    }
+
+    // ================= Özet metni: kaynak ve tarih =================
+
+    [Fact]
+    public async Task OzetMetni_AnalistKaynakVeTarihle_HaberlerKaynakVeTarihle()
+    {
+        var veri = await Kaynak(SahteFinnhub()).GetirAsync(Ornek.Aapl());
+
+        string metin = await OzetMetni(veri);
+
+        Assert.Contains("Analist görünümü (Finnhub, 01.11.2026 dönemi; asistanın görüşü değil, dış kaynak verisi): " +
+                        "güçlü al 13, al 24, tut 7, sat 0, güçlü sat 0 (toplam 44 analist)", metin);
+        Assert.Contains("Temel veriler (Finnhub, 02.12.2026 itibarıyla): F/K 35,12 | 52 hafta en yüksek 288,62 USD (30.10.2026)", metin);
+        Assert.Contains("- 01.12.2026 · Reuters — En yeni haber", metin);
+    }
+
+    [Fact]
+    public async Task OzetMetni_AlinamayanUc_UlasilamadiVeNedeniYazilir()
+    {
+        var isleyici = SahteFinnhub(ozel: yol => yol.EndsWith("stock/recommendation")
+            ? SahteHttpIsleyici.Json("{}", HttpStatusCode.Forbidden)
+            : null);
+        var veri = await Kaynak(isleyici).GetirAsync(Ornek.Aapl());
+
+        string metin = await OzetMetni(veri);
+
+        Assert.Contains("Analist görünümü: bu veriye ulaşılamadı (Finnhub HTTP 403", metin);
+    }
+
+    [Fact]
+    public async Task Asistan_HaberlerCevapMesajinaTasinir()
+    {
+        var veri = await Kaynak(SahteFinnhub()).GetirAsync(Ornek.Aapl());
+        var asistan = new AsistanServisi(new SahteYapayZekaServisi(), SistemTalimati.Olustur(0.001m),
+            varlikOzetiKaynagi: async (istek, _) => new VarlikDegerlendirmesi(istek.Sembol, await OzetMetni(veri), veri.Haberler.Veri));
+
+        var cevap = await asistan.SorAsync("AAPL almamı önerir misin");
+
+        Assert.Equal(5, cevap.Haberler!.Count);
+        Assert.StartsWith(SahteYapayZekaServisi.TavsiyeCumlesi, cevap.Metin);
+        Assert.Contains("Finnhub, 01.11.2026", cevap.Metin);
+    }
+
+    /// <summary>Örnek portföy ve verilen şirket verisiyle AAPL özet metni.</summary>
+    private static async Task<string> OzetMetni(SirketVerisi veri)
+    {
+        var (hesap, _, fiyatlar) = PortfoyOzetiTestleri.OrnekPortfoy();
+        var b = await new VarlikOzetiUreticisi(new PortfoyHesaplayici(fiyatlar, Ornek.Kur(40m)), fiyatlar, Ornek.Kur(40m), 0.001m)
+            .HesaplaAsync(Ornek.Aapl(), hesap, [], [], null, Simdi.UtcDateTime);
+        return VarlikOzetiUreticisi.MetneCevir(b, Simdi.UtcDateTime, veri);
+    }
+
+    /// <summary>İstekteki X-Finnhub-Token başlığını kaydedip sahte işleyiciye ileten ara işleyici.</summary>
+    private sealed class BaslikKaydeden(SahteHttpIsleyici ic, List<string?> basliklar) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage istek, CancellationToken iptal)
+        {
+            basliklar.Add(istek.Headers.TryGetValues("X-Finnhub-Token", out var d) ? d.Single() : null);
+            return ic.GonderAsync(istek, iptal);
+        }
+    }
+}
+
+internal static class ZamanUzantilari
+{
+    public static long ToUnixTimeSecondsUtc(this DateTime utc) => new DateTimeOffset(utc, TimeSpan.Zero).ToUnixTimeSeconds();
+}

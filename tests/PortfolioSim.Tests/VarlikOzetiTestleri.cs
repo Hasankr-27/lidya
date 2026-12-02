@@ -201,7 +201,7 @@ public class VarlikOzetiTestleri
         oturum.FiyatGecmisi.KaydetGerekirse([(aapl, 100m, "Test"), (thyao, 999m, "Test")], Simdi.AddDays(-3));
         var uretici = new VarlikOzetiUreticisi(new PortfoyHesaplayici(fiyatlar, kur), fiyatlar, kur, 0m);
 
-        string metin = await uretici.UretAsync(oturum, hesap.Id, "aapl", 2m, Simdi);
+        string metin = (await uretici.UretAsync(oturum, hesap.Id, new VarlikOzetiIstegi("aapl", 2m), null, Simdi)).Metin;
 
         Assert.StartsWith(VarlikOzetiUreticisi.Baslik + ": AAPL — Apple", metin);
         Assert.Contains("değişim %+10,0 (ilk fiyat 100,00 USD)", metin);

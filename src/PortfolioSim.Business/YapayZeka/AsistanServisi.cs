@@ -1,3 +1,4 @@
+using PortfolioSim.Business.Sirket;
 using PortfolioSim.Domain.Exceptions;
 
 namespace PortfolioSim.Business.YapayZeka;
@@ -107,6 +108,7 @@ public sealed class AsistanServisi
         }
 
         var varliklar = new List<string>();
+        var haberler = new List<HaberBasligi>();
         decimal? adet = NiyetSiniflandirici.AdetBul(soru);
         foreach (string sembol in semboller)
         {
@@ -118,6 +120,7 @@ public sealed class AsistanServisi
             }
             varliklar.Add(sembol);
             ekler.Add(ozet.Metin);
+            haberler.AddRange(ozet.Haberler ?? []);
         }
 
         string talimat = string.Join(Environment.NewLine + Environment.NewLine, ekler.Prepend(_sistemTalimati));
@@ -125,7 +128,7 @@ public sealed class AsistanServisi
         durum?.Report(DurumYaziyor);
         string cevap = await _servis.CevapUretAsync(talimat, BaglamMesajlari(), soru, iptal);
 
-        var cevapMesaji = SohbetMesaji.Asistandan(cevap, _servis.AktifKaynak, portfoyEklendi) with { Varliklar = varliklar };
+        var cevapMesaji = SohbetMesaji.Asistandan(cevap, _servis.AktifKaynak, portfoyEklendi) with { Varliklar = varliklar, Haberler = haberler };
         _gecmis.Add(SohbetMesaji.Kullanicidan(soru));
         _gecmis.Add(cevapMesaji);
         return cevapMesaji;

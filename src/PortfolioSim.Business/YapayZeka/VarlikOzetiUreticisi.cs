@@ -3,6 +3,7 @@ using PortfolioSim.Business.Fiyat;
 using PortfolioSim.Business.Kur;
 using PortfolioSim.Business.Portfoy;
 using PortfolioSim.Business.Servisler;
+using PortfolioSim.Business.Sirket;
 using PortfolioSim.Domain.Emirler;
 using PortfolioSim.Domain.Enums;
 using PortfolioSim.Domain.Modeller;
@@ -16,6 +17,8 @@ namespace PortfolioSim.Business.YapayZeka;
 ///   - FiyatGecmisi'nden son 30 günün değişimi ve en düşük/en yüksek değeri,
 ///   - kullanıcının o varlıktaki pozisyonu (yoksa "pozisyon yok") ve o varlıktaki bekleyen emirler,
 ///   - portföy etkisi: belirtilen adet alınırsa tahmini maliyet, nakdin yetip yetmediği, alım sonrası ağırlık.
+///   - ABD hisselerinde şirket verisi (Finnhub): analist görünümü, temel veriler ve son 7 günün haberleri,
+///     kaynak ve tarihiyle. BIST/dövizde bu veriler olmadığı açıkça yazılır.
 ///
 /// PortfoyOzetiUreticisi ile aynı düzen: Hesapla (saf hesap, test edilebilir) → MetneCevir (modelin okuyacağı metin).
 /// Model hiçbir hesap yapmaz; ham fiyat serisi gönderilmez, yalnızca hazır sayılar gider.
@@ -32,26 +35,48 @@ public class VarlikOzetiUreticisi
     private readonly IFiyatSaglayici _fiyatlar;
     private readonly IKurServisi _kur;
     private readonly decimal _komisyonOrani;
+    private readonly ISirketVerisiKaynagi? _sirketVerisi;
 
     /// <param name="komisyonOrani">Emir motorunun oranı (0.001 = binde 1); tahmini maliyet aynı oranla hesaplanır.</param>
-    public VarlikOzetiUreticisi(PortfoyHesaplayici hesaplayici, IFiyatSaglayici fiyatlar, IKurServisi kur, decimal komisyonOrani)
+    /// <param name="sirketVerisi">Haber/analist/temel veri kaynağı (ABD hisseleri için Finnhub); verilmezse bu bölüm "alınamadı" olur.</param>
+    public VarlikOzetiUreticisi(PortfoyHesaplayici hesaplayici, IFiyatSaglayici fiyatlar, IKurServisi kur, decimal komisyonOrani,
+        ISirketVerisiKaynagi? sirketVerisi = null)
     {
         _hesaplayici = hesaplayici;
         _fiyatlar = fiyatlar;
         _kur = kur;
         _komisyonOrani = komisyonOrani;
+        _sirketVerisi = sirketVerisi;
+    }
+
+    /// <summary>
+    /// Şirket verisini (haber, analist, temel) getirir. Yalnızca ağa çıkar, veritabanına dokunmaz; bu yüzden arayüz
+    /// bunu veritabanı kilidini almadan çağırabilir. Kaynak yoksa null; hata fırlatmaz (bkz. ISirketVerisiKaynagi).
+    /// </summary>
+    public async Task<SirketVerisi?> SirketVerisiGetirAsync(string sembol, CancellationToken iptal = default)
+    {
+        string aranan = sembol.Trim().ToUpperInvariant();
+        var varlik = VarlikKatalogu.Olustur().FirstOrDefault(v => v.Sembol == aranan);
+        if (varlik is null)
+            return null;
+        if (varlik.Piyasa != Piyasa.ABD)
+            return SirketVerisi.Desteklenmeyen(varlik.Sembol);   // BIST/döviz: kaynak yoksa da "uç yok" denir
+        return _sirketVerisi is null ? null : await _sirketVerisi.GetirAsync(varlik, iptal);
     }
 
     /// <summary>Veritabanından hesabı, emirleri ve varlığın fiyat geçmişini okuyup özet metnini üretir.</summary>
-    /// <param name="adet">Kullanıcının yazdığı adet ("10 adet AAPL"); null ise 1 adet için hesaplanır.</param>
-    public async Task<string> UretAsync(PortfoySimOturumu oturum, int hesapId, string sembol, decimal? adet, DateTime? simdiUtc = null)
+    /// <param name="istek">Sembol ve kullanıcının yazdığı adet ("10 adet AAPL"); adet null ise 1 adet için hesaplanır.</param>
+    /// <param name="sirket">Önceden alınmış şirket verisi (bkz. SirketVerisiGetirAsync); null ise "alınamadı" yazılır.</param>
+    public async Task<VarlikDegerlendirmesi> UretAsync(PortfoySimOturumu oturum, int hesapId, VarlikOzetiIstegi istek,
+        SirketVerisi? sirket, DateTime? simdiUtc = null)
     {
         DateTime simdi = simdiUtc ?? DateTime.UtcNow;
-        var varlik = oturum.Varliklar.SembolIleGetir(sembol);
+        var varlik = oturum.Varliklar.SembolIleGetir(istek.Sembol);
         var hesap = oturum.Hesaplar.Getir(hesapId);
         var emirler = oturum.Emirler.HesabinEmirleri(hesapId);
         var gecmis = oturum.FiyatGecmisi.VarlikGecmisi(varlik.Id, simdi, DonemGunSayisi);
-        return MetneCevir(await HesaplaAsync(varlik, hesap, emirler, gecmis, adet, simdi), simdi);
+        var baglam = await HesaplaAsync(varlik, hesap, emirler, gecmis, istek.Adet, simdi);
+        return new VarlikDegerlendirmesi(varlik.Sembol, MetneCevir(baglam, simdi, sirket), sirket?.Haberler.Veri ?? []);
     }
 
     /// <summary>Güncel fiyatı ve portföy değerini alıp sayıları hesaplar.</summary>
@@ -160,7 +185,8 @@ public class VarlikOzetiUreticisi
     // ================= Metin =================
 
     /// <summary>Modelin okuyacağı kısa metin. Ham fiyat serisi yok; yalnızca hazır sayılar.</summary>
-    public static string MetneCevir(VarlikBaglami b, DateTime simdiUtc)
+    /// <param name="sirket">Şirket verisi; null ise ABD hissesinde "ulaşılamadı", diğerlerinde "kaynak yok" yazılır.</param>
+    public static string MetneCevir(VarlikBaglami b, DateTime simdiUtc, SirketVerisi? sirket = null)
     {
         var fpb = b.FiyatParaBirimi;
         string hpb = b.HesapParaBirimi.ToString();
@@ -210,6 +236,59 @@ public class VarlikOzetiUreticisi
                  $"{Tutar(a.Komisyon, hpb)} = {Tutar(a.ToplamMaliyet, hpb)} | mevcut nakit {Tutar(a.Nakit, hpb)} → {yeterlilik} | " +
                  $"mevcut nakitle alınabilecek en fazla {Sayi(a.AlinabilecekEnFazlaAdet)} adet");
 
+        SirketBolumu(s, b, sirket);
         return s.ToString();
+    }
+
+    /// <summary>
+    /// Haber, analist ve temel veri bölümü. Her satırda kaynak ve tarih yazılır; alınamayan veri "ulaşılamadı (neden)"
+    /// olarak açıkça belirtilir ki model boşluğu tahminle doldurmasın.
+    /// </summary>
+    private static void SirketBolumu(StringBuilder s, VarlikBaglami b, SirketVerisi? sirket)
+    {
+        s.AppendLine();
+        if (sirket is { Destekleniyor: false } || (sirket is null && b.Piyasa != Piyasa.ABD))
+        {
+            s.Append($"Haberler, analist görünümü ve temel veriler: {SirketVerisi.DesteklenmiyorNedeni}. " +
+                     "Bu varlık için yalnızca fiyat geçmişi ve portföy verisi var; kullanıcıya bu verilerin eksik olduğunu açıkça söyle.");
+            return;
+        }
+        if (sirket is null)
+        {
+            s.Append("Haberler, analist görünümü ve temel veriler: bu verilere ulaşılamadı (şirket verisi kaynağı yok).");
+            return;
+        }
+
+        var fpb = b.FiyatParaBirimi;
+
+        s.AppendLine(sirket.Analist.Veri is { } an
+            ? $"Analist görünümü ({an.Kaynak}, {Tarih(an.Donem.ToDateTime(TimeOnly.MinValue))} dönemi; asistanın görüşü değil, dış kaynak verisi): " +
+              $"güçlü al {an.GucluAl}, al {an.Al}, tut {an.Tut}, sat {an.Sat}, güçlü sat {an.GucluSat} (toplam {an.Toplam} analist)"
+            : $"Analist görünümü: bu veriye ulaşılamadı ({sirket.Analist.Hata}).");
+
+        if (sirket.Temel.Veri is { } t)
+        {
+            var parcalar = new List<string>();
+            if (t.FiyatKazancOrani is { } fk)
+                parcalar.Add($"F/K {fk.ToString("0.##", Tr)}");
+            if (t.Yuksek52Hafta is { } y)
+                parcalar.Add($"52 hafta en yüksek {BirimFiyat(y, fpb)}" + (t.Yuksek52HaftaTarihi is { } yt ? $" ({Tarih(yt.ToDateTime(TimeOnly.MinValue))})" : ""));
+            if (t.Dusuk52Hafta is { } d)
+                parcalar.Add($"52 hafta en düşük {BirimFiyat(d, fpb)}" + (t.Dusuk52HaftaTarihi is { } dt ? $" ({Tarih(dt.ToDateTime(TimeOnly.MinValue))})" : ""));
+            s.AppendLine($"Temel veriler ({t.Kaynak}, {Tarih(t.AlinmaZamaniUtc.ToLocalTime())} itibarıyla): {string.Join(" | ", parcalar)}");
+        }
+        else
+        {
+            s.AppendLine($"Temel veriler: bu veriye ulaşılamadı ({sirket.Temel.Hata}).");
+        }
+
+        if (sirket.Haberler.Veri is not { } haberler)
+            s.Append($"Son {FinnhubSirketVerisiKaynagi.HaberGunSayisi} günün haberleri: bu veriye ulaşılamadı ({sirket.Haberler.Hata}).");
+        else if (haberler.Count == 0)
+            s.Append($"Son {FinnhubSirketVerisiKaynagi.HaberGunSayisi} günün haberleri: kaynakta bu dönem için haber yok.");
+        else
+            s.Append($"Son {FinnhubSirketVerisiKaynagi.HaberGunSayisi} günün haberleri (en fazla {FinnhubSirketVerisiKaynagi.EnFazlaHaber}, en yeni önce; " +
+                     "başlıkları yorumlamadan, kaynak ve tarihiyle aktar):" + Environment.NewLine +
+                     string.Join(Environment.NewLine, haberler.Select(h => $"- {Tarih(h.ZamanUtc.ToLocalTime())} · {h.Kaynak} — {h.Baslik}")));
     }
 }
