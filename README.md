@@ -28,7 +28,8 @@ bakiye ve portföy güncellenir.
 - [ ] Gerçek BIST fiyatları (şimdilik simülasyon)
 - [ ] DevExpress Windows Forms arayüzü
 - [x] Yapay zeka asistanı, 1. aşama: finans kavramlarını açıklar (Gemini, çevrimdışı yedek; alım-satım tavsiyesi vermez)
-- [ ] Yapay zeka asistanı, sonraki aşamalar: portföy özeti, şirket bilgisi
+- [x] Yapay zeka asistanı, 2. aşama: aktif simülasyonun portföy özeti (dağılım, yoğunlaşma, kâr/zarar)
+- [ ] Yapay zeka asistanı, sonraki aşama: Finnhub şirket bilgisi
 
 ## Teknolojiler
 
@@ -232,9 +233,9 @@ dotnet ef migrations add MigrationAdi --project src/PortfolioSim.Data
 
 ## Yapay zeka
 
-Uygulamadaki **Asistan** sekmesi, finans kavramlarını (emir türleri, komisyon, temel kavramlar) açıklayan bir
-sohbet asistanıdır. Bu ilk aşamada yalnızca genel bilgi sorularını yanıtlar; portföy verisi ve şirket bilgisi
-sonraki aşamalarda eklenecektir.
+Uygulamadaki **Asistan** sekmesi, finans kavramlarını (emir türleri, komisyon, temel kavramlar) açıklayan ve
+**aktif simülasyonun** durumunu (dağılım, yoğunlaşma, kâr/zarar, nakit, bekleyen emirler) özetleyen bir sohbet
+asistanıdır. Finnhub'dan şirket bilgisi sonraki aşamada eklenecektir.
 
 > ⚠️ Yapay zeka **yatırım tavsiyesi vermez**. Eğitim amaçlıdır.
 
@@ -258,6 +259,33 @@ sonraki aşamalarda eklenecektir.
   emir motorunun kullandığı orandan gelir.
 - Testler gerçek API'ye istek atmaz: Gemini'nin başarılı yanıtı, 429, zaman aşımı, ağ hatası ve anahtar yokken yedeğe
   düşme sahte `HttpMessageHandler` (`SahteHttpIsleyici`) ile denenir.
+
+### Portföy bağlamı
+
+Kullanıcı kendi portföyünü sorduğunda ("Nakit oranım ne?", "En çok nerede zarardayım?") asistan, aktif simülasyonun
+kısa bir **metin özetini** sistem talimatının sonuna ekler. Genel bilgi sorusunda ("Limit emri nedir?") özet
+**eklenmez**; veritabanına bile gidilmez. Böylece gereksiz veri gönderilmez ve token harcanmaz.
+
+```
+Soru ──▶ NiyetSiniflandirici ──portföy──▶ PortfoyOzetiUreticisi (aktif hesap) ──▶ talimat + özet ──▶ Gemini / yedek
+                    └──────────genel────────────────────────────────────────────▶ talimat ─────────▶ Gemini / yedek
+```
+
+- **Niyet ayrımı** (`NiyetSiniflandirici`): anahtar kelimeye dayalıdır (portföy, pozisyon, bakiye, nakit, kâr, zarar,
+  risk, dağılım, ne kadar, kaç adet, emirlerim...). "emir" kelimesi tek başına yetmez: "Limit emri nedir?" genel bir
+  sorudur; yalnızca "emirlerim", "bekleyen emir" gibi kullanıcının kendi emirlerini soran biçimler sayılır.
+- **Özetin içeriği** (`PortfoyOzetiUreticisi`): hesap adı, para birimi, nakit ve nakit oranı, toplam değer, toplam
+  kâr/zarar; her pozisyon için adet, ortalama maliyet, güncel fiyat, kâr/zarar (tutar ve %), ağırlık; ABD / BIST /
+  Döviz / Nakit dağılımı; en büyük pozisyonun payı; bekleyen emirler (tür, yön, adet, seviye, seviyeye uzaklık);
+  son 5 işlem. **Bütün hesaplar C# tarafında yapılır**, modele hazır sayı verilir; ham fiyat serisi gönderilmez.
+  Yüzdeler toplam portföy değerine (nakit dahil) göredir.
+- **Yalnızca aktif simülasyon**: arayüz özeti yalnızca ekranda açık hesabın Id'siyle ister; üretici de başka hesaba
+  ait emir veya işlemi süzer. Diğer simülasyonların verisi modele hiçbir zaman gitmez.
+- Sistem talimatına eklenen kural: özet verildiyse cevap **yalnızca özete** dayanır, özette olmayan sayı uydurulmaz;
+  yoğunlaşma ve dağılım gibi olgular anlatılabilir ama alım-satım tavsiyesi verilmez.
+- Özet alınamazsa (simülasyon henüz yüklenmedi, veritabanı hatası) sohbet durmaz; modele "sayı verme" notu gider.
+  Çevrimdışı yedek, özet varsa yorum yapmadan özetin kendisini gösterir.
+- Portföy verisiyle üretilen cevabın başlığında **"portföy verisiyle"** yazar.
 
 ### Gemini anahtarını tanımlama
 
