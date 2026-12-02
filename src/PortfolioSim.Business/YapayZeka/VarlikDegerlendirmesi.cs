@@ -1,3 +1,4 @@
+using PortfolioSim.Business.Gorunum;
 using PortfolioSim.Business.Sirket;
 
 namespace PortfolioSim.Business.YapayZeka;
@@ -10,4 +11,6 @@ public sealed record VarlikOzetiIstegi(string Sembol, decimal? Adet);
 /// </summary>
 /// <param name="Metin">VarlikOzetiUreticisi'nin ürettiği metin (başlığı <see cref="VarlikOzetiUreticisi.Baslik"/>).</param>
 /// <param name="Haberler">Son haber başlıkları (kaynak ve tarihiyle); yoksa boş.</param>
-public sealed record VarlikDegerlendirmesi(string Sembol, string Metin, IReadOnlyList<HaberBasligi>? Haberler = null);
+/// <param name="Kart">Koddan hesaplanan görünüm kartı; arayüz bunu ayrı bir kart olarak çizer.</param>
+public sealed record VarlikDegerlendirmesi(string Sembol, string Metin, IReadOnlyList<HaberBasligi>? Haberler = null,
+    GorunumKarti? Kart = null);

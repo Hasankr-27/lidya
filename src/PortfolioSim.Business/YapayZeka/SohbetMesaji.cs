@@ -1,3 +1,4 @@
+using PortfolioSim.Business.Gorunum;
 using PortfolioSim.Business.Sirket;
 
 namespace PortfolioSim.Business.YapayZeka;
@@ -17,8 +18,10 @@ public enum SohbetRolu
 /// <param name="PortfoyVerisiKullanildi">Asistan mesajında: cevap üretilirken portföy özeti modele gönderildi mi?</param>
 /// <param name="Varliklar">Asistan mesajında: özeti modele gönderilen varlıkların sembolleri (yoksa null/boş).</param>
 /// <param name="Haberler">Asistan mesajında: modele verilen haber başlıkları (arayüz kaynak ve tarihleriyle ayrıca listeler).</param>
+/// <param name="Kartlar">Asistan mesajında: koddan hesaplanan görünüm kartları (arayüz cevabın üstünde çizer).</param>
 public sealed record SohbetMesaji(SohbetRolu Rol, string Metin, DateTime Zaman, string? Kaynak = null, bool PortfoyVerisiKullanildi = false,
-    IReadOnlyList<string>? Varliklar = null, IReadOnlyList<HaberBasligi>? Haberler = null)
+    IReadOnlyList<string>? Varliklar = null, IReadOnlyList<HaberBasligi>? Haberler = null,
+    IReadOnlyList<GorunumKarti>? Kartlar = null)
 {
     public static SohbetMesaji Kullanicidan(string metin) => new(SohbetRolu.Kullanici, metin, DateTime.Now);
 

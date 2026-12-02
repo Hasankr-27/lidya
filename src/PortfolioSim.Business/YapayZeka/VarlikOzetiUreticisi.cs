@@ -1,5 +1,6 @@
 using System.Text;
 using PortfolioSim.Business.Fiyat;
+using PortfolioSim.Business.Gorunum;
 using PortfolioSim.Business.Kur;
 using PortfolioSim.Business.Portfoy;
 using PortfolioSim.Business.Servisler;
@@ -74,9 +75,11 @@ public class VarlikOzetiUreticisi
         var varlik = oturum.Varliklar.SembolIleGetir(istek.Sembol);
         var hesap = oturum.Hesaplar.Getir(hesapId);
         var emirler = oturum.Emirler.HesabinEmirleri(hesapId);
-        var gecmis = oturum.FiyatGecmisi.VarlikGecmisi(varlik.Id, simdi, DonemGunSayisi);
+        // 50 günlük ortalama için daha uzun geçmiş okunur; 30 günlük dönem hesapları kendi içinde süzer.
+        var gecmis = oturum.FiyatGecmisi.VarlikGecmisi(varlik.Id, simdi, GorunumKartiHesaplayici.GerekenGecmisGunu);
         var baglam = await HesaplaAsync(varlik, hesap, emirler, gecmis, istek.Adet, simdi);
-        return new VarlikDegerlendirmesi(varlik.Sembol, MetneCevir(baglam, simdi, sirket), sirket?.Haberler.Veri ?? []);
+        var kart = GorunumKartiHesaplayici.Hesapla(varlik, baglam.GuncelFiyat, gecmis, sirket, simdi);
+        return new VarlikDegerlendirmesi(varlik.Sembol, MetneCevir(baglam, simdi, sirket, kart), sirket?.Haberler.Veri ?? [], kart);
     }
 
     /// <summary>Güncel fiyatı ve portföy değerini alıp sayıları hesaplar.</summary>
@@ -112,22 +115,10 @@ public class VarlikOzetiUreticisi
             guncelFiyat,
             oncekiKapanis,
             gunluk,
-            DonemHesapla(kayitlar, guncelFiyat),
+            GorunumKartiHesaplayici.DonemHesapla(kayitlar, guncelFiyat, simdiUtc, DonemGunSayisi),
             PozisyonBul(varlik, portfoy),
             BekleyenEmirler(varlik, hesap, emirler, guncelFiyat),
             AlimHesapla(varlik, guncelFiyat, hesap, portfoy, adet, kur, komisyonOrani));
-    }
-
-    /// <summary>30 günlük değişim (ilk kayıttan güncel fiyata) ve aralık (kayıtlar + güncel fiyat).</summary>
-    private static DonemOzeti? DonemHesapla(List<FiyatKaydi> kayitlar, decimal guncelFiyat)
-    {
-        if (kayitlar.Count == 0)
-            return null;
-
-        var ilk = kayitlar[0];
-        var fiyatlar = kayitlar.Select(k => k.Fiyat).Append(guncelFiyat).ToList();
-        return new DonemOzeti(DonemGunSayisi, ilk.Zaman, ilk.Fiyat, DegisimYuzdesi(ilk.Fiyat, guncelFiyat),
-            fiyatlar.Min(), fiyatlar.Max(), kayitlar.Count);
     }
 
     private static VarlikPozisyonu? PozisyonBul(Varlik varlik, PortfoyOzeti portfoy)
@@ -186,7 +177,8 @@ public class VarlikOzetiUreticisi
 
     /// <summary>Modelin okuyacağı kısa metin. Ham fiyat serisi yok; yalnızca hazır sayılar.</summary>
     /// <param name="sirket">Şirket verisi; null ise ABD hissesinde "ulaşılamadı", diğerlerinde "kaynak yok" yazılır.</param>
-    public static string MetneCevir(VarlikBaglami b, DateTime simdiUtc, SirketVerisi? sirket = null)
+    /// <param name="kart">Görünüm kartı (koddan hesaplanmış analist, fiyat hedefi ve teknik görünüm); varsa sona eklenir.</param>
+    public static string MetneCevir(VarlikBaglami b, DateTime simdiUtc, SirketVerisi? sirket = null, GorunumKarti? kart = null)
     {
         var fpb = b.FiyatParaBirimi;
         string hpb = b.HesapParaBirimi.ToString();
@@ -237,6 +229,8 @@ public class VarlikOzetiUreticisi
                  $"mevcut nakitle alınabilecek en fazla {Sayi(a.AlinabilecekEnFazlaAdet)} adet");
 
         SirketBolumu(s, b, sirket);
+        if (kart is not null)
+            s.AppendLine().Append(GorunumKartiMetni.MetneCevir(kart));
         return s.ToString();
     }
 

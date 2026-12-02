@@ -1,3 +1,4 @@
+using PortfolioSim.Business.Gorunum;
 using PortfolioSim.Business.Sirket;
 using PortfolioSim.Domain.Exceptions;
 
@@ -109,6 +110,7 @@ public sealed class AsistanServisi
 
         var varliklar = new List<string>();
         var haberler = new List<HaberBasligi>();
+        var kartlar = new List<GorunumKarti>();
         decimal? adet = NiyetSiniflandirici.AdetBul(soru);
         foreach (string sembol in semboller)
         {
@@ -121,6 +123,8 @@ public sealed class AsistanServisi
             varliklar.Add(sembol);
             ekler.Add(ozet.Metin);
             haberler.AddRange(ozet.Haberler ?? []);
+            if (ozet.Kart is not null)
+                kartlar.Add(ozet.Kart);
         }
 
         string talimat = string.Join(Environment.NewLine + Environment.NewLine, ekler.Prepend(_sistemTalimati));
@@ -128,7 +132,7 @@ public sealed class AsistanServisi
         durum?.Report(DurumYaziyor);
         string cevap = await _servis.CevapUretAsync(talimat, BaglamMesajlari(), soru, iptal);
 
-        var cevapMesaji = SohbetMesaji.Asistandan(cevap, _servis.AktifKaynak, portfoyEklendi) with { Varliklar = varliklar, Haberler = haberler };
+        var cevapMesaji = SohbetMesaji.Asistandan(cevap, _servis.AktifKaynak, portfoyEklendi) with { Varliklar = varliklar, Haberler = haberler, Kartlar = kartlar };
         _gecmis.Add(SohbetMesaji.Kullanicidan(soru));
         _gecmis.Add(cevapMesaji);
         return cevapMesaji;
