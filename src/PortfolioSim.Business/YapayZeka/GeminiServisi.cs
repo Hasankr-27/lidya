@@ -1,0 +1,208 @@
+using System.Net;
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using PortfolioSim.Domain.Exceptions;
+
+namespace PortfolioSim.Business.YapayZeka;
+
+/// <summary>
+/// Google Gemini API'sini HttpClient ile çağırır: POST {UcNokta}models/{Model}:generateContent
+///
+/// API anahtarı: GEMINI_API_KEY ortam değişkeninden okunur; koda ve repoya YAZILMAZ. Anahtar URL'ye değil
+/// "x-goog-api-key" başlığına konur, böylece adres bir günlüğe düşse bile anahtar görünmez.
+///
+/// Yedeğe düşme: anahtar yoksa, ayar dosyası okunamadıysa, ağ hatası, kota aşımı (429), zaman aşımı (20 sn) veya
+/// bozuk yanıt olursa uygulama ÇÖKMEZ; cevap SahteYapayZekaServisi'nden (çevrimdışı yedek) gelir. Nedeni SonHata'da
+/// tutulur, AktifKaynak "Çevrimdışı yedek" olur. 429 sonrası 1 dakika Gemini'ye hiç istek atılmaz.
+/// Yalnızca kullanıcı isteği kendisi iptal ederse (pencere kapandı) OperationCanceledException yukarı iletilir.
+/// </summary>
+public class GeminiServisi : IYapayZekaServisi
+{
+    public const string Ad = "Gemini";
+    public const string AnahtarOrtamDegiskeni = "GEMINI_API_KEY";
+
+    /// <summary>Sunucu 429 döndürürse bu süre boyunca doğrudan yedek kullanılır.</summary>
+    public static readonly TimeSpan KotaBeklemesi = TimeSpan.FromMinutes(1);
+
+    /// <summary>Düşük sıcaklık: açıklamalar tutarlı ve ölçülü olsun.</summary>
+    private const double Sicaklik = 0.3;
+
+    private static readonly JsonSerializerOptions JsonAyarlari = new()
+    {
+        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+        DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
+        PropertyNameCaseInsensitive = true,
+    };
+
+    private readonly HttpClient _http;
+    private readonly string? _anahtar;
+    private readonly GeminiAyarlari? _ayarlar;
+    private readonly string? _ayarHatasi;
+    private readonly IYapayZekaServisi _yedek;
+    private readonly TimeProvider _zaman;
+    private DateTimeOffset? _kotaBitis;
+
+    /// <param name="anahtar">Gemini API anahtarı; null/boşsa her soru yedekten cevaplanır. Bkz. AnahtariOku.</param>
+    /// <param name="ayarlar">Model, uç nokta, zaman aşımı; null ise her soru yedekten cevaplanır.</param>
+    /// <param name="ayarHatasi">Ayarlar okunamadıysa nedeni (SonHata'da gösterilir).</param>
+    /// <param name="yedek">Gemini kullanılamayınca cevap veren servis; verilmezse SahteYapayZekaServisi.</param>
+    public GeminiServisi(HttpClient http, string? anahtar, GeminiAyarlari? ayarlar, IYapayZekaServisi? yedek = null,
+        string? ayarHatasi = null, TimeProvider? zaman = null)
+    {
+        _http = http;
+        _anahtar = string.IsNullOrWhiteSpace(anahtar) ? null : anahtar.Trim();
+        _ayarlar = ayarlar;
+        _ayarHatasi = ayarHatasi;
+        _yedek = yedek ?? new SahteYapayZekaServisi();
+        _zaman = zaman ?? TimeProvider.System;
+
+        // Henüz soru sorulmadı: gösterge, ilk cevabın nereden gelmesinin beklendiğini söyler.
+        AktifKaynak = Kullanilabilir ? Ad : _yedek.AktifKaynak;
+        SonHata = KullanilamamaNedeni();
+    }
+
+    /// <summary>Anahtar ve ayarlar tamam mı? Değilse Gemini'ye hiç istek atılmaz.</summary>
+    public bool Kullanilabilir => _anahtar is not null && _ayarlar is not null;
+
+    public string AktifKaynak { get; private set; }
+
+    /// <summary>Son sorunun neden yedekten cevaplandığı; Gemini cevap verdiyse null. Arayüz ipucunda gösterir.</summary>
+    public string? SonHata { get; private set; }
+
+    /// <summary>Kullanılan model adı (ayar yoksa null).</summary>
+    public string? Model => _ayarlar?.Model;
+
+    /// <summary>Anahtarı GEMINI_API_KEY ortam değişkeninden okur; tanımlı değilse null.</summary>
+    public static string? AnahtariOku()
+    {
+        string? deger = Environment.GetEnvironmentVariable(AnahtarOrtamDegiskeni);
+        return string.IsNullOrWhiteSpace(deger) ? null : deger.Trim();
+    }
+
+    public async Task<string> CevapUretAsync(string sistemTalimati, List<SohbetMesaji> gecmis, string kullaniciMesaji, CancellationToken iptal)
+    {
+        try
+        {
+            if (KullanilamamaNedeni() is { } neden)
+                throw new YapayZekaYanitiAlinamadiException(neden);
+            if (_kotaBitis is { } bitis && _zaman.GetUtcNow() < bitis)
+                throw new YapayZekaYanitiAlinamadiException("Gemini kotası doldu (HTTP 429); bir dakika yedek kullanılıyor");
+
+            string cevap = await GeminiyeSorAsync(sistemTalimati, gecmis, kullaniciMesaji, iptal);
+            AktifKaynak = Ad;
+            SonHata = null;
+            return cevap;
+        }
+        catch (YapayZekaYanitiAlinamadiException ex)
+        {
+            // Uygulama çökmesin: aynı soruyu çevrimdışı yedeğe sor.
+            AktifKaynak = _yedek.AktifKaynak;
+            SonHata = ex.Message;
+            return await _yedek.CevapUretAsync(sistemTalimati, gecmis, kullaniciMesaji, iptal);
+        }
+    }
+
+    private string? KullanilamamaNedeni() =>
+        _anahtar is null ? $"{AnahtarOrtamDegiskeni} tanımlı değil"
+        : _ayarlar is null ? _ayarHatasi ?? "Gemini ayarları okunamadı"
+        : null;
+
+    private async Task<string> GeminiyeSorAsync(string sistemTalimati, List<SohbetMesaji> gecmis, string kullaniciMesaji, CancellationToken iptal)
+    {
+        var ayarlar = _ayarlar!;
+        var adres = new Uri(ayarlar.UcNokta, $"models/{Uri.EscapeDataString(ayarlar.Model)}:generateContent");
+        using var istek = new HttpRequestMessage(HttpMethod.Post, adres)
+        {
+            Content = new StringContent(IstekGovdesi(sistemTalimati, gecmis, kullaniciMesaji), Encoding.UTF8, "application/json"),
+        };
+        istek.Headers.Add("x-goog-api-key", _anahtar);
+
+        // Zaman aşımı ve kullanıcının iptali tek token'da birleşir; hangisinin tetiklendiğine catch'te bakılır.
+        using var sure = CancellationTokenSource.CreateLinkedTokenSource(iptal);
+        sure.CancelAfter(ayarlar.ZamanAsimi);
+        try
+        {
+            using var yanit = await _http.SendAsync(istek, sure.Token);
+
+            if (yanit.StatusCode == HttpStatusCode.TooManyRequests)
+            {
+                _kotaBitis = _zaman.GetUtcNow() + KotaBeklemesi;
+                throw new YapayZekaYanitiAlinamadiException("Gemini kotası aşıldı (HTTP 429)");
+            }
+            if (yanit.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)
+                throw new YapayZekaYanitiAlinamadiException($"Gemini HTTP {(int)yanit.StatusCode} (API anahtarı geçersiz veya yetkisiz)");
+            if (!yanit.IsSuccessStatusCode)
+                throw new YapayZekaYanitiAlinamadiException($"Gemini HTTP {(int)yanit.StatusCode} döndürdü");
+
+            return YanitiCozumle(await yanit.Content.ReadAsStringAsync(sure.Token));
+        }
+        catch (OperationCanceledException) when (iptal.IsCancellationRequested)
+        {
+            throw;   // kullanıcı vazgeçti / pencere kapandı: yedeğe düşmeye gerek yok
+        }
+        catch (OperationCanceledException ex)
+        {
+            throw new YapayZekaYanitiAlinamadiException($"Gemini {ayarlar.ZamanAsimi.TotalSeconds:0.#} sn içinde yanıt vermedi", ex);
+        }
+        catch (HttpRequestException ex)
+        {
+            // Hata mesajında anahtar geçmesin diye maskelenir.
+            throw new YapayZekaYanitiAlinamadiException($"Gemini bağlantı hatası: {Maskele(ex.Message)}", ex);
+        }
+    }
+
+    /// <summary>
+    /// generateContent gövdesi. Sistem talimatı ayrı alanda gider; geçmiş "user"/"model" rolleriyle sırayla eklenir,
+    /// en sona yeni soru konur.
+    /// </summary>
+    private static string IstekGovdesi(string sistemTalimati, List<SohbetMesaji> gecmis, string kullaniciMesaji)
+    {
+        var icerikler = gecmis
+            .Select(m => new Icerik(m.Rol == SohbetRolu.Kullanici ? "user" : "model", [new Parca(m.Metin)]))
+            .Append(new Icerik("user", [new Parca(kullaniciMesaji)]))
+            .ToList();
+
+        var govde = new IstekGovdesiJson(
+            SystemInstruction: new Icerik(null, [new Parca(sistemTalimati)]),
+            Contents: icerikler,
+            GenerationConfig: new UretimAyari(Sicaklik));
+        return JsonSerializer.Serialize(govde, JsonAyarlari);
+    }
+
+    /// <summary>
+    /// Yanıt örneği: {"candidates":[{"content":{"parts":[{"text":"..."}],"role":"model"},"finishReason":"STOP"}]}
+    /// Metin parçaları birleştirilir ("thought" parçaları atlanır). Güvenlik filtresi cevabı engellerse aday ya da metin gelmez.
+    /// </summary>
+    private static string YanitiCozumle(string govde)
+    {
+        YanitJson? yanit;
+        try
+        {
+            yanit = JsonSerializer.Deserialize<YanitJson>(govde, JsonAyarlari);
+        }
+        catch (JsonException ex)
+        {
+            throw new YapayZekaYanitiAlinamadiException("Gemini yanıtı geçerli JSON değil", ex);
+        }
+
+        string metin = string.Concat(yanit?.Candidates?.FirstOrDefault()?.Content?.Parts?.Where(p => p.Thought != true).Select(p => p.Text) ?? []).Trim();
+        if (metin.Length == 0)
+        {
+            string? neden = yanit?.PromptFeedback?.BlockReason ?? yanit?.Candidates?.FirstOrDefault()?.FinishReason;
+            throw new YapayZekaYanitiAlinamadiException($"Gemini metin döndürmedi{(neden is null ? "" : $" ({neden})")}");
+        }
+        return metin;
+    }
+
+    private string Maskele(string metin) => _anahtar is null ? metin : metin.Replace(_anahtar, "***");
+
+    // ---- JSON şekilleri (yalnızca bu sınıf kullanır) ----
+    private sealed record Parca(string? Text, bool? Thought = null);   // Thought: modelin "düşünme" parçası, kullanıcıya gösterilmez
+    private sealed record Icerik(string? Role, List<Parca>? Parts);
+    private sealed record UretimAyari(double Temperature);
+    private sealed record IstekGovdesiJson(Icerik SystemInstruction, List<Icerik> Contents, UretimAyari GenerationConfig);
+    private sealed record Aday(Icerik? Content, string? FinishReason);
+    private sealed record GeriBildirim(string? BlockReason);
+    private sealed record YanitJson(List<Aday>? Candidates, GeriBildirim? PromptFeedback);
+}

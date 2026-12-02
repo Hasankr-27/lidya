@@ -12,6 +12,7 @@ using PortfolioSim.Business.Kur;
 using PortfolioSim.Business.Motor;
 using PortfolioSim.Business.Portfoy;
 using PortfolioSim.Business.Servisler;
+using PortfolioSim.Business.YapayZeka;
 using PortfolioSim.Domain.Emirler;
 using PortfolioSim.Domain.Enums;
 using PortfolioSim.Domain.Exceptions;
@@ -65,6 +66,8 @@ namespace PortfolioSim.UI
         private readonly BilesikFiyatSaglayici _fiyatlar;
         private readonly EmirMotoru _motor;
         private readonly PortfoyHesaplayici _hesaplayici;
+        private readonly AsistanPaneli _asistanPaneli;
+        private readonly PortfoyOzetiUreticisi _ozetUreticisi;
 
         /// <summary>Veritabanı oturumu; form açılınca kurulur, kapanınca bırakılır.</summary>
         private PortfoySimOturumu? _oturum;
@@ -128,6 +131,12 @@ namespace PortfolioSim.UI
             _motor = new EmirMotoru(_fiyatlar, _kurServisi, komisyonOrani: KomisyonOrani);
             _hesaplayici = new PortfoyHesaplayici(_fiyatlar, _kurServisi);
 
+            // Asistan: Gemini (GEMINI_API_KEY tanımlıysa), olmazsa çevrimdışı yedek. Komisyon oranı emir motoruyla aynı.
+            // Portföy sorularında yalnızca AKTİF simülasyonun özeti gönderilir (bkz. PortfoyOzetiAlAsync).
+            _ozetUreticisi = new PortfoyOzetiUreticisi(_hesaplayici, _fiyatlar);
+            _asistanPaneli = new AsistanPaneli(AsistanServisi.Kur(_http, KomisyonOrani, PortfoyOzetiAlAsync)) { Dock = DockStyle.Fill };
+            tabAsistan.Controls.Add(_asistanPaneli);
+
             cmbEmirTuru.SelectedIndexChanged += (_, _) => { FiyatAlaniniAyarla(); OnizlemeyiGuncelle(); };
             FiyatAlaniniAyarla();
             lueVarlik.EditValueChanged += (_, _) => { SeciliFiyatiGoster(); OnizlemeyiGuncelle(); };
@@ -174,7 +183,7 @@ namespace PortfolioSim.UI
             };
             tmrAkis.Tick += async (_, _) => await AkisTuruAsync();
             rgGrafikAraligi.SelectedIndexChanged += (_, _) => GrafikleriCiz();
-            FormClosing += (_, _) => { tmrAkis.Stop(); tmrVurgu.Stop(); _kapanis.Cancel(); };
+            FormClosing += (_, _) => { tmrAkis.Stop(); tmrVurgu.Stop(); _kapanis.Cancel(); _asistanPaneli.IptalEt(); };
 
             Shown += async (_, _) => await AcilistaYukleAsync();
         }
@@ -354,6 +363,29 @@ namespace PortfolioSim.UI
                 oturum.Hesaplar.ParaYatir(h.Id, baslangic);
                 return oturum.Hesaplar.Ac(h.Id);   // en son kullanılan: uygulama yeniden açılınca bu gelir
             });
+        }
+
+        /// <summary>
+        /// Asistanın portföy soruları için aktif simülasyonun özeti. Yalnızca ekranda açık olan hesabın Id'si verilir;
+        /// diğer simülasyonlar hiçbir zaman okunmaz. Veritabanı bağlamı tek iş kabul ettiği için kilit alınır ve
+        /// iş arka planda yapılır (arayüz donmaz). Henüz simülasyon açılmadıysa null: asistan sayı vermez.
+        /// </summary>
+        private async Task<string?> PortfoyOzetiAlAsync(CancellationToken iptal)
+        {
+            var oturum = _oturum;
+            int hesapId = _hesapId;
+            if (oturum is null || hesapId == 0)
+                return null;
+
+            await _kilit.WaitAsync(iptal);
+            try
+            {
+                return await Task.Run(() => _ozetUreticisi.UretAsync(oturum, hesapId), iptal);
+            }
+            finally
+            {
+                _kilit.Release();
+            }
         }
 
         /// <summary>Ekranı verilen hesaba bağlar (başlık, para birimi, emir formu).</summary>

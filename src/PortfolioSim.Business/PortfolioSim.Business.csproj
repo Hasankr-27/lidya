@@ -5,4 +5,11 @@
     <ProjectReference Include="..\PortfolioSim.Data\PortfolioSim.Data.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- Asistanın talimat metinleri ayrı dosyalarda; derlemeye gömülür (bkz. YapayZeka/SistemTalimati.cs). -->
+    <EmbeddedResource Include="YapayZeka\Talimatlar\*.txt" LogicalName="PortfolioSim.Business.YapayZeka.Talimatlar.%(Filename)%(Extension)" />
+    <!-- Gemini model adı ve uç noktası (anahtar DEĞİL); exe'nin yanına kopyalanır, bkz. YapayZeka/GeminiAyarlari.cs. -->
+    <None Include="YapayZeka\yapayzeka.json" Link="yapayzeka.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
 </Project>
