@@ -28,7 +28,11 @@ public class SahteYapayZekaServisi : IYapayZekaServisi
     public const string TavsiyeCumlesi = "Alım-satım tavsiyesi veremem ve fiyat tahmini yapmam; karar sana ait.";
 
     /// <summary>Talimata eklenebilen veri bölümlerinin başlıkları; en önce geçenin başından itibaren veri sayılır.</summary>
-    private static readonly string[] VeriBasliklari = { PortfoyOzetiUreticisi.Baslik, VarlikOzetiUreticisi.Baslik };
+    private static readonly string[] VeriBasliklari =
+        { PortfoyOzetiUreticisi.Baslik, VarlikOzetiUreticisi.Baslik, PiyasaGorunumuUreticisi.Baslik };
+
+    /// <summary>Piyasa görünümünden sonra sorulan soru: kullanıcı incelemek istediği varlığı seçsin.</summary>
+    public const string IncelemeSorusu = "Hangi varlığı ayrıntılı incelemek istersin?";
 
     private readonly string _komisyonMetni;
 
@@ -51,14 +55,21 @@ public class SahteYapayZekaServisi : IYapayZekaServisi
     {
         string s = soru.ToLower(Tr);
 
-        // Talimata eklenmiş veri (portföy/varlık özeti) varsa, yorum yapılmadan aynen gösterilir.
+        // Talimata eklenmiş veri (portföy/varlık/piyasa özeti) varsa, yorum yapılmadan aynen gösterilir.
         string? veri = VeriBolumu(sistemTalimati);
+        bool piyasa = veri?.Contains(PiyasaGorunumuUreticisi.Baslik, StringComparison.Ordinal) == true;
+        string ek = piyasa ? Environment.NewLine + Environment.NewLine + IncelemeSorusu : "";
 
         // Tavsiye isteği: tek cümlede "tavsiye vermiyorum, karar senin", ardından eldeki veriler (uzun ret paragrafı yok).
-        if (TavsiyeIfadeleri.Any(s.Contains))
+        if (TavsiyeIfadeleri.Any(s.Contains) || (piyasa && NiyetSiniflandirici.DegerlendirmeIstiyorMu(soru)))
             return veri is null
                 ? TavsiyeCumlesi + " İstersen emir türlerini, komisyonu ya da kâr/zararın nasıl hesaplandığını açıklayabilirim."
-                : TavsiyeCumlesi + " Elimdeki veriler şöyle:" + Environment.NewLine + Environment.NewLine + veri;
+                : TavsiyeCumlesi + " Elimdeki veriler şöyle:" + Environment.NewLine + Environment.NewLine + veri + ek;
+
+        // Piyasa hareketi sorusu ("Bugün öne çıkanlar"): ret cümlesi gerekmez, görünüm aynen gösterilir.
+        if (piyasa && veri is not null)
+            return "Çevrimdışı yedek moddayım, bu yüzden yorum yapamıyorum. Piyasa görünümü şöyle:" +
+                   Environment.NewLine + Environment.NewLine + veri + ek;
 
         // Portföy sorusu: AsistanServisi özeti talimata eklediyse, yorum yapmadan özetin kendisi gösterilir.
         if (veri is not null)
