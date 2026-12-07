@@ -102,6 +102,7 @@ namespace PortfolioSim.UI
         private ChartControl chartPortfoy = null!;
         private ChartTitle ttlSonFiyat = null!;
         private ChartTitle ttlKaynak = null!;
+        private ChartTitle ttlPortfoyNotu = null!;   // "değişim ihmal edilebilir düzeyde" notu
         private Series serAlislar = null!;
         private Series serSatislar = null!;
         private RadioGroup rgGrafikAraligi = null!;
@@ -775,8 +776,10 @@ namespace PortfolioSim.UI
             lblGrafikBilgi.SizeChanged += (_, _) => UstSeridiYerlestir();
             UstSeridiYerlestir();
 
-            // Altta iki grafik alt alta: seçili varlığın fiyatı ve portföy toplam değeri.
-            var bolme = new SplitContainerControl { Dock = DockStyle.Fill, Horizontal = false, SplitterPosition = 300 };
+            // Altta iki grafik alt alta: seçili varlığın fiyatı ve portföy toplam değeri. Aralarında boşluk bırakılır:
+            // her grafik kendi çerçevesiyle ayrı bir kart gibi durur.
+            var bolme = new SplitContainerControl { Dock = DockStyle.Fill, Horizontal = false, SplitterPosition = 320 };
+            bolme.Panel2.Padding = new Padding(0, 10, 0, 0);
             chartFiyat = CizgiGrafigiOlustur("Fiyat", Tema.Vurgu);
             chartPortfoy = CizgiGrafigiOlustur("Portföy toplam değeri", Tema.Kar);
 
@@ -786,7 +789,8 @@ namespace PortfolioSim.UI
                 Text = "",
                 Alignment = StringAlignment.Far,
                 Dock = ChartTitleDockStyle.Top,
-                Font = new Font("Segoe UI", 18f, FontStyle.Bold),
+                Font = Yazilar.KartDegeri,   // üst paneldeki kart rakamlarıyla aynı kademe
+                Indent = 12,
             };
             chartFiyat.Titles.Add(ttlSonFiyat);
 
@@ -804,10 +808,25 @@ namespace PortfolioSim.UI
                 Text = "",
                 Alignment = StringAlignment.Near,
                 Dock = ChartTitleDockStyle.Bottom,
-                Font = new Font("Segoe UI", 9f),
+                Font = Yazilar.Etiket,
                 TextColor = Tema.IkincilMetin,
+                Indent = 12,   // başlıkla aynı sol kenar
             };
             chartFiyat.Titles.Add(ttlKaynak);
+
+            // Portföy grafiğinin altında, değişim ihmal edilebilir düzeydeyse kısa not (bkz. AnaForm.YAraliginiAyarla).
+            ttlPortfoyNotu = new ChartTitle
+            {
+                Text = "",
+                Alignment = StringAlignment.Near,
+                Dock = ChartTitleDockStyle.Bottom,
+                Font = Yazilar.Etiket,
+                TextColor = Tema.IkincilMetin,
+                Indent = 12,
+                Visibility = DefaultBoolean.False,
+            };
+            chartPortfoy.Titles.Add(ttlPortfoyNotu);
+
             bolme.Panel1.Controls.Add(chartFiyat);
             bolme.Panel2.Controls.Add(chartPortfoy);
 
@@ -841,7 +860,17 @@ namespace PortfolioSim.UI
         {
             var grafik = new ChartControl { Dock = DockStyle.Fill };
             grafik.Legend.Visibility = DefaultBoolean.False;
-            grafik.Titles.Add(new ChartTitle { Text = baslik, Font = new Font("Segoe UI", 11f, FontStyle.Bold) });
+            grafik.BorderOptions.Color = Tema.Ayrac;   // iki grafiği ayıran ince çerçeve (paletin ayraç rengi)
+            // Başlık sola hizalı, bölüm başlığı kademesinde: iki grafiğin başlığı aynı sol kenardan başlar.
+            grafik.Titles.Add(new ChartTitle
+            {
+                Text = baslik,
+                Font = Yazilar.BolumBasligi,
+                TextColor = Tema.Metin,
+                Alignment = StringAlignment.Near,
+                Dock = ChartTitleDockStyle.Top,
+                Indent = 12,
+            });
 
             var seri = new Series(baslik, ViewType.Line)
             {
@@ -855,7 +884,35 @@ namespace PortfolioSim.UI
                 cizgi.MarkerVisibility = DefaultBoolean.False;
             }
             grafik.Series.Add(seri);
+            if (grafik.Diagram is XYDiagram diyagram)
+                EksenGorunumu(diyagram);
             return grafik;
+        }
+
+        /// <summary>
+        /// Eksenlerin koyu temaya uyumlu görünümü. Izgara çizgileri çok silik (ayraç rengi zemine karıştırılmış), yalnızca
+        /// yatay: veriyi bastırmaz. Eksen yazıları yardımcı metin kademesinde ve soluk renkte. Renkler paletten türetilir.
+        /// </summary>
+        internal static void EksenGorunumu(XYDiagram diyagram)
+        {
+            var silik = Tema.Karistir(Tema.Zemin, Tema.Ayrac, 0.55);
+
+            diyagram.DefaultPane.BorderVisible = false;
+            diyagram.AxisY.GridLines.Visible = true;
+            diyagram.AxisY.GridLines.Color = silik;
+            diyagram.AxisY.GridLines.MinorVisible = false;
+            diyagram.AxisX.GridLines.Visible = false;   // dikey ızgara yok: zaman etiketleri yeterli
+
+            foreach (Axis eksen in new Axis[] { diyagram.AxisX, diyagram.AxisY })
+            {
+                eksen.Color = Tema.Ayrac;
+                eksen.Label.Font = Yazilar.Etiket;
+                eksen.Label.TextColor = Tema.IkincilMetin;
+                eksen.Title.Font = Yazilar.Etiket;
+                eksen.Title.TextColor = Tema.IkincilMetin;
+                eksen.Tickmarks.MinorVisible = false;
+            }
+            diyagram.AxisY.Tickmarks.Visible = false;
         }
 
         /// <summary>Salt okunur, satır ekleme/silme kapalı bir grid oluşturup kapsayıcıya (sekme, diyalog) yerleştirir.</summary>
