@@ -2,6 +2,7 @@ using System.Net;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using PortfolioSim.Domain.Enums;
 using PortfolioSim.Domain.Exceptions;
 
 namespace PortfolioSim.Business.YapayZeka;
@@ -13,8 +14,9 @@ namespace PortfolioSim.Business.YapayZeka;
 /// "x-goog-api-key" başlığına konur, böylece adres bir günlüğe düşse bile anahtar görünmez.
 ///
 /// Yedeğe düşme: anahtar yoksa, ayar dosyası okunamadıysa, ağ hatası, kota aşımı (429), zaman aşımı (20 sn) veya
-/// bozuk yanıt olursa uygulama ÇÖKMEZ; cevap SahteYapayZekaServisi'nden (çevrimdışı yedek) gelir. Nedeni SonHata'da
-/// tutulur, AktifKaynak "Çevrimdışı yedek" olur. 429 sonrası 1 dakika Gemini'ye hiç istek atılmaz.
+/// bozuk yanıt olursa uygulama ÇÖKMEZ; cevap SahteYapayZekaServisi'nden (çevrimdışı yedek) gelir. Nedeni türüyle
+/// birlikte SonNeden'de tutulur (arayüz "429 kota", "zaman aşımı" gibi kısa sebebi gösterir), AktifKaynak
+/// "Çevrimdışı yedek" olur. 429 sonrası 1 dakika Gemini'ye hiç istek atılmaz.
 /// Yalnızca kullanıcı isteği kendisi iptal ederse (pencere kapandı) OperationCanceledException yukarı iletilir.
 /// </summary>
 public class GeminiServisi : IYapayZekaServisi
@@ -24,6 +26,9 @@ public class GeminiServisi : IYapayZekaServisi
 
     /// <summary>Sunucu 429 döndürürse bu süre boyunca doğrudan yedek kullanılır.</summary>
     public static readonly TimeSpan KotaBeklemesi = TimeSpan.FromMinutes(1);
+
+    /// <summary>Hata gövdesinden ayrıntıya eklenen mesajın en fazla uzunluğu.</summary>
+    private const int EnUzunHataMesaji = 200;
 
     /// <summary>Düşük sıcaklık: açıklamalar tutarlı ve ölçülü olsun.</summary>
     private const double Sicaklik = 0.3;
@@ -45,7 +50,7 @@ public class GeminiServisi : IYapayZekaServisi
 
     /// <param name="anahtar">Gemini API anahtarı; null/boşsa her soru yedekten cevaplanır. Bkz. AnahtariOku.</param>
     /// <param name="ayarlar">Model, uç nokta, zaman aşımı; null ise her soru yedekten cevaplanır.</param>
-    /// <param name="ayarHatasi">Ayarlar okunamadıysa nedeni (SonHata'da gösterilir).</param>
+    /// <param name="ayarHatasi">Ayarlar okunamadıysa nedeni (SonNeden'de gösterilir).</param>
     /// <param name="yedek">Gemini kullanılamayınca cevap veren servis; verilmezse SahteYapayZekaServisi.</param>
     public GeminiServisi(HttpClient http, string? anahtar, GeminiAyarlari? ayarlar, IYapayZekaServisi? yedek = null,
         string? ayarHatasi = null, TimeProvider? zaman = null)
@@ -59,7 +64,7 @@ public class GeminiServisi : IYapayZekaServisi
 
         // Henüz soru sorulmadı: gösterge, ilk cevabın nereden gelmesinin beklendiğini söyler.
         AktifKaynak = Kullanilabilir ? Ad : _yedek.AktifKaynak;
-        SonHata = KullanilamamaNedeni();
+        SonNeden = KullanilamamaNedeni() is { } neden ? new YedekNedeni(neden.Tur, neden.Message, _zaman.GetUtcNow()) : null;
     }
 
     /// <summary>Anahtar ve ayarlar tamam mı? Değilse Gemini'ye hiç istek atılmaz.</summary>
@@ -67,8 +72,11 @@ public class GeminiServisi : IYapayZekaServisi
 
     public string AktifKaynak { get; private set; }
 
-    /// <summary>Son sorunun neden yedekten cevaplandığı; Gemini cevap verdiyse null. Arayüz ipucunda gösterir.</summary>
-    public string? SonHata { get; private set; }
+    /// <summary>Son sorunun neden yedekten cevaplandığı (tür, ayrıntı, zaman); Gemini cevap verdiyse null.</summary>
+    public YedekNedeni? SonNeden { get; private set; }
+
+    /// <summary>Son nedenin ayrıntılı metni; Gemini cevap verdiyse null.</summary>
+    public string? SonHata => SonNeden?.Ayrinti;
 
     /// <summary>Kullanılan model adı (ayar yoksa null).</summary>
     public string? Model => _ayarlar?.Model;
@@ -85,27 +93,27 @@ public class GeminiServisi : IYapayZekaServisi
         try
         {
             if (KullanilamamaNedeni() is { } neden)
-                throw new YapayZekaYanitiAlinamadiException(neden);
+                throw neden;
             if (_kotaBitis is { } bitis && _zaman.GetUtcNow() < bitis)
-                throw new YapayZekaYanitiAlinamadiException("Gemini kotası doldu (HTTP 429); bir dakika yedek kullanılıyor");
+                throw new YapayZekaYanitiAlinamadiException(YapayZekaHataTuru.Kota, "Gemini kotası doldu (HTTP 429); bir dakika yedek kullanılıyor");
 
             string cevap = await GeminiyeSorAsync(sistemTalimati, gecmis, kullaniciMesaji, iptal);
             AktifKaynak = Ad;
-            SonHata = null;
+            SonNeden = null;
             return cevap;
         }
         catch (YapayZekaYanitiAlinamadiException ex)
         {
             // Uygulama çökmesin: aynı soruyu çevrimdışı yedeğe sor.
             AktifKaynak = _yedek.AktifKaynak;
-            SonHata = ex.Message;
+            SonNeden = new YedekNedeni(ex.Tur, ex.Message, _zaman.GetUtcNow());
             return await _yedek.CevapUretAsync(sistemTalimati, gecmis, kullaniciMesaji, iptal);
         }
     }
 
-    private string? KullanilamamaNedeni() =>
-        _anahtar is null ? $"{AnahtarOrtamDegiskeni} tanımlı değil"
-        : _ayarlar is null ? _ayarHatasi ?? "Gemini ayarları okunamadı"
+    private YapayZekaYanitiAlinamadiException? KullanilamamaNedeni() =>
+        _anahtar is null ? new(YapayZekaHataTuru.AnahtarYok, $"{AnahtarOrtamDegiskeni} tanımlı değil")
+        : _ayarlar is null ? new(YapayZekaHataTuru.AyarHatasi, _ayarHatasi ?? "Gemini ayarları okunamadı")
         : null;
 
     private async Task<string> GeminiyeSorAsync(string sistemTalimati, List<SohbetMesaji> gecmis, string kullaniciMesaji, CancellationToken iptal)
@@ -124,18 +132,11 @@ public class GeminiServisi : IYapayZekaServisi
         try
         {
             using var yanit = await _http.SendAsync(istek, sure.Token);
-
-            if (yanit.StatusCode == HttpStatusCode.TooManyRequests)
-            {
-                _kotaBitis = _zaman.GetUtcNow() + KotaBeklemesi;
-                throw new YapayZekaYanitiAlinamadiException("Gemini kotası aşıldı (HTTP 429)");
-            }
-            if (yanit.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)
-                throw new YapayZekaYanitiAlinamadiException($"Gemini HTTP {(int)yanit.StatusCode} (API anahtarı geçersiz veya yetkisiz)");
+            string govde = await yanit.Content.ReadAsStringAsync(sure.Token);
             if (!yanit.IsSuccessStatusCode)
-                throw new YapayZekaYanitiAlinamadiException($"Gemini HTTP {(int)yanit.StatusCode} döndürdü");
+                throw HttpHatasi(yanit.StatusCode, govde);
 
-            return YanitiCozumle(await yanit.Content.ReadAsStringAsync(sure.Token));
+            return YanitiCozumle(govde);
         }
         catch (OperationCanceledException) when (iptal.IsCancellationRequested)
         {
@@ -143,12 +144,50 @@ public class GeminiServisi : IYapayZekaServisi
         }
         catch (OperationCanceledException ex)
         {
-            throw new YapayZekaYanitiAlinamadiException($"Gemini {ayarlar.ZamanAsimi.TotalSeconds:0.#} sn içinde yanıt vermedi", ex);
+            throw new YapayZekaYanitiAlinamadiException(YapayZekaHataTuru.ZamanAsimi,
+                $"Gemini {ayarlar.ZamanAsimi.TotalSeconds:0.#} sn içinde yanıt vermedi", ex);
         }
         catch (HttpRequestException ex)
         {
             // Hata mesajında anahtar geçmesin diye maskelenir.
-            throw new YapayZekaYanitiAlinamadiException($"Gemini bağlantı hatası: {Maskele(ex.Message)}", ex);
+            throw new YapayZekaYanitiAlinamadiException(YapayZekaHataTuru.AgHatasi, $"Gemini bağlantı hatası: {Maskele(ex.Message)}", ex);
+        }
+    }
+
+    /// <summary>
+    /// Başarısız HTTP yanıtını türüne ayırır; gövdedeki hata mesajı (varsa) ayrıntıya eklenir, anahtar maskelenir.
+    ///   401/403 ya da 400 + API_KEY_INVALID → geçersiz anahtar (Gemini geçersiz anahtarda çoğunlukla 400 döndürür)
+    ///   429 → kota (1 dakika Gemini'ye istek atılmaz); diğerleri → sunucu hatası
+    /// </summary>
+    private YapayZekaYanitiAlinamadiException HttpHatasi(HttpStatusCode kod, string govde)
+    {
+        string ek = HataMesajiniCoz(govde) is { } mesaj ? $": {Maskele(mesaj)}" : "";
+        int sayi = (int)kod;
+
+        if (kod == HttpStatusCode.TooManyRequests)
+        {
+            _kotaBitis = _zaman.GetUtcNow() + KotaBeklemesi;
+            return new(YapayZekaHataTuru.Kota, $"Gemini kotası aşıldı (HTTP 429){ek}");
+        }
+        if (kod is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden ||
+            (kod == HttpStatusCode.BadRequest && govde.Contains("API_KEY_INVALID", StringComparison.Ordinal)))
+            return new(YapayZekaHataTuru.GecersizAnahtar, $"Gemini HTTP {sayi} (API anahtarı geçersiz veya yetkisiz){ek}");
+        return new(YapayZekaHataTuru.SunucuHatasi, $"Gemini HTTP {sayi} döndürdü{ek}");
+    }
+
+    /// <summary>Hata gövdesi örneği: {"error":{"code":400,"message":"API key not valid...","status":"INVALID_ARGUMENT"}}</summary>
+    private static string? HataMesajiniCoz(string govde)
+    {
+        try
+        {
+            string? mesaj = JsonSerializer.Deserialize<HataYanitiJson>(govde, JsonAyarlari)?.Error?.Message?.Trim();
+            if (string.IsNullOrEmpty(mesaj))
+                return null;
+            return mesaj.Length > EnUzunHataMesaji ? mesaj[..EnUzunHataMesaji] + "…" : mesaj;
+        }
+        catch (JsonException)
+        {
+            return null;   // gövde JSON değilse yalnızca HTTP kodu yeter
         }
     }
 
@@ -183,14 +222,14 @@ public class GeminiServisi : IYapayZekaServisi
         }
         catch (JsonException ex)
         {
-            throw new YapayZekaYanitiAlinamadiException("Gemini yanıtı geçerli JSON değil", ex);
+            throw new YapayZekaYanitiAlinamadiException(YapayZekaHataTuru.BozukYanit, "Gemini yanıtı geçerli JSON değil", ex);
         }
 
         string metin = string.Concat(yanit?.Candidates?.FirstOrDefault()?.Content?.Parts?.Where(p => p.Thought != true).Select(p => p.Text) ?? []).Trim();
         if (metin.Length == 0)
         {
             string? neden = yanit?.PromptFeedback?.BlockReason ?? yanit?.Candidates?.FirstOrDefault()?.FinishReason;
-            throw new YapayZekaYanitiAlinamadiException($"Gemini metin döndürmedi{(neden is null ? "" : $" ({neden})")}");
+            throw new YapayZekaYanitiAlinamadiException(YapayZekaHataTuru.BozukYanit, $"Gemini metin döndürmedi{(neden is null ? "" : $" ({neden})")}");
         }
         return metin;
     }
@@ -205,4 +244,6 @@ public class GeminiServisi : IYapayZekaServisi
     private sealed record Aday(Icerik? Content, string? FinishReason);
     private sealed record GeriBildirim(string? BlockReason);
     private sealed record YanitJson(List<Aday>? Candidates, GeriBildirim? PromptFeedback);
+    private sealed record HataJson(string? Message);
+    private sealed record HataYanitiJson(HataJson? Error);
 }
