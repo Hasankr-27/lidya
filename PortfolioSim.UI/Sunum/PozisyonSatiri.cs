@@ -13,6 +13,9 @@ public class PozisyonSatiri : IRozetliSatir
 
     /// <summary>Sembol rozetinin rengi için (ABD mavi, BIST yeşil, Döviz turuncu).</summary>
     public Piyasa PiyasaDeger { get; set; }
+
+    /// <summary>Hesabın para birimi: maliyet, değer ve kâr/zarar bu birimdedir (hücrelerde yalnızca sayı yazar).</summary>
+    public ParaBirimi HesapParaBirimi { get; set; }
     public string Adet { get; set; } = string.Empty;
     public string GuncelFiyat { get; set; } = string.Empty;
     public string OrtalamaMaliyet { get; set; } = string.Empty;

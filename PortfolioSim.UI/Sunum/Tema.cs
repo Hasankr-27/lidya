@@ -34,6 +34,12 @@ public static class Tema
     /// <summary>İnce kenarlık ve ayraç çizgileri (paletin "Paint Deep Shadow" rengi).</summary>
     public static Color Ayrac { get; private set; } = Color.FromArgb(45, 70, 100);
 
+    /// <summary>
+    /// Grid'de seçili satır: paletin vurgu rengi ("Accent Paint") satır zeminine %25 karıştırılmış hali. Skin'in tam doygun
+    /// vurgu mavisi tabloda fazla bağırıyor; bu ton belirgin ama sakin kalır, üstündeki metin ve renkli rakamlar okunur.
+    /// </summary>
+    public static Color SeciliSatir { get; private set; } = Color.FromArgb(28, 81, 122);
+
     /// <summary>Ana metin rengi (paletin "Brush" rengi).</summary>
     public static Color Metin { get; private set; } = Color.FromArgb(201, 220, 242);
 
@@ -74,6 +80,7 @@ public static class Tema
         _satirZemini = Al("White", _satirZemini);   // Bezier'de "White" koyu paletlerde açık zemin tonudur
         Ayrac = Al("Paint Deep Shadow", Ayrac);
         KartZemini = Karistir(Al("Paint Shadow", KartZemini), Ayrac, 0.35);
+        SeciliSatir = Karistir(_satirZemini, Al("Accent Paint", SeciliSatir), 0.25);
         Metin = Al("Brush", Metin);
         Vurgu = Okunur(Al("Accent Paint", Vurgu), MetinHedefi);
 

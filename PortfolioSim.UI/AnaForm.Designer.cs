@@ -330,6 +330,7 @@ namespace PortfolioSim.UI
             lueVarlik.Properties.Columns.Add(new LookUpColumnInfo("Sembol", "Sembol", 60));
             lueVarlik.Properties.Columns.Add(new LookUpColumnInfo("Ad", "Ad", 170));
             lueVarlik.Properties.Columns.Add(new LookUpColumnInfo("GuncelFiyat", "Fiyat", 100));
+            lueVarlik.Properties.Columns.Add(new LookUpColumnInfo("ParaBirimi", "Birim", 50));
             Alan("Varlık", AlanYuksekliginde(lueVarlik), ustBosluk: 10);
 
             // Yön
@@ -574,12 +575,35 @@ namespace PortfolioSim.UI
             OzetSeridiEkle(tabPortfoy, gvPortfoy, out ozetPortfoy, "Toplam pozisyon değeri", "Toplam kâr/zarar", "Pozisyon sayısı");
             OzetSeridiEkle(tabEmirler, gvEmirler, out ozetEmirler, "Bekleyen", "Gerçekleşen", "İptal edilen");
             OzetSeridiEkle(tabVarliklar, gvVarliklar, out ozetVarliklar, "Bugün yükselen / düşen", "En çok artan", "En çok azalan");
-
             // Yatırımlarım
             YatirimlarSekmesiniOlustur();
 
             // Grafik
             GrafikSekmesiniOlustur();
+
+            // Hesap para birimindeki kolonların başlıkları ("Güncel değer (TRY)"); simülasyon değişince yeniden yazılır.
+            ParaBirimiBasliklariniYaz(ParaBirimi.TRY);
+        }
+
+        /// <summary>
+        /// Hesap para birimindeki kolonların başlığına birimi yazar ("Toplam maliyet (TRY)"); bu kolonların hücrelerinde
+        /// yalnızca sayı vardır. Varlığın kendi para birimindeki kolonlar (fiyatlar; USD ve TRY karışık) birimi hücrede tutar.
+        /// </summary>
+        private void ParaBirimiBasliklariniYaz(ParaBirimi birim)
+        {
+            void Yaz(GridView gorunum, string alan, string baslik)
+            {
+                gorunum.Columns[alan].Caption = SatirDonusturucu.BirimliBaslik(baslik, birim);
+                GridOkunabilirligi.KolonlariYenidenOlc(gorunum);   // başlık uzadı: kolon genişlikleri yeniden ölçülsün
+            }
+
+            Yaz(gvPortfoy, "OrtalamaMaliyet", "Ort. maliyet");
+            Yaz(gvPortfoy, "Maliyet", "Toplam maliyet");
+            Yaz(gvPortfoy, "GuncelDeger", "Güncel değer");
+            Yaz(gvPortfoy, "KarZarar", "Kâr/Zarar");
+            Yaz(gvEmirler, "NetTutar", "Net tutar");
+            Yaz(gvYatirimlar, "Tutar", "Toplam tutar");
+            Yaz(gvYatirimlar, "Komisyon", "Komisyon");
         }
 
         // ================= Yatırımlarım sekmesi =================
@@ -825,6 +849,24 @@ namespace PortfolioSim.UI
             gorunum.OptionsView.ShowIndicator = false;
             gorunum.OptionsSelection.EnableAppearanceFocusedCell = false;
             gorunum.OptionsFind.AlwaysVisible = false;
+
+            // Satırlar arasında çok hafif yatay çizgi (paletin ayraç rengi), dikey çizgi yok: sakin, tablo gibi bir görünüm.
+            // Fare üzerine gelince satır skin'in kendi "üzerinde" rengiyle vurgulanır; seçili satır skin'in odak rengiyle.
+            gorunum.OptionsView.ShowVerticalLines = DefaultBoolean.False;
+            gorunum.OptionsView.ShowHorizontalLines = DefaultBoolean.True;
+            gorunum.Appearance.HorzLine.BackColor = Tema.Ayrac;
+            gorunum.Appearance.HorzLine.Options.UseBackColor = true;
+            gorunum.OptionsSelection.EnableAppearanceHotTrackedRow = DefaultBoolean.True;
+            gorunum.OptionsSelection.EnableAppearanceFocusedRow = true;
+            gorunum.OptionsSelection.EnableAppearanceHideSelection = false;   // grid odakta değilken de seçili satır aynı kalır
+            gorunum.FocusRectStyle = DrawFocusRectStyle.None;   // salt okunur grid: hücrede noktalı odak çerçevesi gereksiz
+            foreach (var secili in new[] { gorunum.Appearance.FocusedRow, gorunum.Appearance.SelectedRow })
+            {
+                secili.BackColor = Tema.SeciliSatir;   // belirgin ama sakin (paletten türetilir, bkz. Tema.SeciliSatir)
+                secili.ForeColor = Tema.Metin;
+                secili.Options.UseBackColor = true;
+                secili.Options.UseForeColor = true;
+            }
 
             // Okunabilirlik (dört grid için ortak): büyük yazı, kalın başlıklar, ferah satırlar, genişliğe oturan kolonlar.
             GridOkunabilirligi.Uygula(gorunum, bosMesaj);

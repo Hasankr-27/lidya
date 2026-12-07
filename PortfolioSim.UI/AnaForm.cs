@@ -456,6 +456,7 @@ namespace PortfolioSim.UI
         {
             _hesapId = hesap.Id;
             _hesapParaBirimi = hesap.ParaBirimi;
+            ParaBirimiBasliklariniYaz(hesap.ParaBirimi);
             MiktarAlaniniAyarla();
             Text = $"PortfolioSim — Portföy ve Emir Simülatörü  [{hesap.Ad}, {hesap.ParaBirimi}]";
         }

@@ -115,6 +115,15 @@ public static class GridOkunabilirligi
         SatirlariYay(gorunum);
     }
 
+    /// <summary>Kolon başlığı değişti (ör. para birimi eklendi): kolonlar grid bir sonraki çizildiğinde yeniden ölçülür.</summary>
+    public static void KolonlariYenidenOlc(GridView gorunum)
+    {
+        if (!Durumlar.TryGetValue(gorunum, out var durum))
+            return;
+        durum.KolonOlcumuBekliyor = true;
+        gorunum.GridControl.Invalidate();
+    }
+
     private static void SatirSayisiDegistiyse(GridView gorunum, GridDurumu durum)
     {
         if (durum.SatirSayisi == gorunum.DataRowCount)

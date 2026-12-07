@@ -27,6 +27,12 @@ public static class SatirDonusturucu
     public static string IsaretliPara(decimal tutar, ParaBirimi birim) =>
         (tutar > 0 ? "+" : "") + Para(tutar, birim);
 
+    /// <summary>İşaretli tutar, para birimi olmadan (birimi kolon başlığında yazan grid kolonları için): "+150,00".</summary>
+    public static string IsaretliSayi(decimal tutar) => (tutar > 0 ? "+" : "") + Sayi(tutar);
+
+    /// <summary>Grid kolon başlığına para birimi ekler: ("Net tutar", TRY) → "Net tutar (TRY)".</summary>
+    public static string BirimliBaslik(string baslik, ParaBirimi birim) => $"{baslik} ({birim})";
+
     /// <summary>3.456 → "%+3,46" (Türkçede yüzde işareti başta yazılır).</summary>
     public static string Yuzde(decimal yuzde) =>
         "%" + (yuzde > 0 ? "+" : "") + yuzde.ToString("N2", Tr);
@@ -44,8 +50,10 @@ public static class SatirDonusturucu
     /// </summary>
     public static string Fiyat(decimal fiyat, Varlik varlik) => Fiyat(fiyat, varlik.Tur, varlik.ParaBirimi);
 
-    private static string Fiyat(decimal fiyat, VarlikTuru tur, ParaBirimi birim) =>
-        $"{fiyat.ToString(tur == VarlikTuru.Doviz ? "N4" : "N2", Tr)} {birim}";
+    private static string Fiyat(decimal fiyat, VarlikTuru tur, ParaBirimi birim) => $"{FiyatSayisi(fiyat, tur)} {birim}";
+
+    /// <summary>Fiyat, para birimi olmadan (birimi yanındaki "Birim" kolonunda yazan Varlıklar grid'i için).</summary>
+    private static string FiyatSayisi(decimal fiyat, VarlikTuru tur) => fiyat.ToString(tur == VarlikTuru.Doviz ? "N4" : "N2", Tr);
 
     /// <summary>Hisseler tam adet ("50"), döviz kesirli olabilir ("150,50").</summary>
     public static string Adet(decimal adet, VarlikTuru tur) =>
@@ -55,17 +63,22 @@ public static class SatirDonusturucu
 
     /// <param name="deger">PortfoyHesaplayici'nın hesapladığı pozisyon değeri.</param>
     /// <param name="varlik">Pozisyonun varlığı (adet ve fiyat biçimi için tür bilgisi).</param>
-    /// <param name="hesapParaBirimi">Maliyet, değer ve kâr/zarar bu para birimindedir.</param>
+    /// <param name="hesapParaBirimi">
+    /// Maliyet, değer ve kâr/zarar bu para birimindedir. Grid'de birim kolon başlığında yazar ("Güncel değer (TRY)"),
+    /// hücrelerde yalnızca sayı vardır. Güncel fiyat varlığın kendi para biriminde (USD/TRY karışık) olduğu için
+    /// onun hücresinde birim kalır.
+    /// </param>
     public static PozisyonSatiri PozisyonaCevir(PozisyonDegeri deger, Varlik varlik, ParaBirimi hesapParaBirimi) => new()
     {
         Sembol = deger.Sembol,
         PiyasaDeger = varlik.Piyasa,
+        HesapParaBirimi = hesapParaBirimi,
         Adet = Adet(deger.Adet, varlik.Tur),
         GuncelFiyat = Fiyat(deger.GuncelFiyat, varlik.Tur, deger.FiyatParaBirimi),
-        OrtalamaMaliyet = Para(deger.OrtalamaMaliyet, hesapParaBirimi),
-        Maliyet = Para(deger.Maliyet, hesapParaBirimi),
-        GuncelDeger = Para(deger.GuncelDeger, hesapParaBirimi),
-        KarZarar = IsaretliPara(deger.KarZarar, hesapParaBirimi),
+        OrtalamaMaliyet = Sayi(deger.OrtalamaMaliyet),
+        Maliyet = Sayi(deger.Maliyet),
+        GuncelDeger = Sayi(deger.GuncelDeger),
+        KarZarar = IsaretliSayi(deger.KarZarar),
         KarZararYuzdesi = Yuzde(deger.KarZararYuzdesi),
 
         AdetSayi = deger.Adet,
@@ -78,7 +91,7 @@ public static class SatirDonusturucu
     };
 
     /// <param name="islem">Emir gerçekleştiyse ona ait işlem kaydı; yoksa null.</param>
-    /// <param name="hesapParaBirimi">İşlemin net tutarı bu para birimindedir.</param>
+    /// <param name="hesapParaBirimi">İşlemin net tutarı bu para birimindedir (grid'de birim kolon başlığında yazar).</param>
     public static EmirSatiri EmreCevir(Emir emir, Islem? islem, ParaBirimi hesapParaBirimi)
     {
         // Limit ve stop emirlerinin fiyatı alt sınıfta durur; piyasa emrinin fiyatı yoktur.
@@ -98,10 +111,11 @@ public static class SatirDonusturucu
             Yon = emir.Yon == EmirYonu.Al ? "Al" : "Sat",
             Tur = TurAdi(emir),
             Adet = Adet(emir.Adet, emir.Varlik.Tur),
-            EmirFiyati = emirFiyati is { } f ? Fiyat(f, emir.Varlik) : "—",
+            // Piyasa emrinin fiyatı yoktur: hücre boş kalır (her satırda "—" tekrarlanmasın).
+            EmirFiyati = emirFiyati is { } f ? Fiyat(f, emir.Varlik) : "",
             Durum = DurumAdi(emir.Durum),
             GerceklesenFiyat = islem is null ? "" : Fiyat(islem.Fiyat, emir.Varlik),
-            NetTutar = islem is null ? "" : Para(islem.NetTutar, hesapParaBirimi),
+            NetTutar = islem is null ? "" : Sayi(islem.NetTutar),   // birim kolon başlığında
 
             Zaman = emir.OlusturmaZamani,
             AdetSayi = emir.Adet,
@@ -112,7 +126,7 @@ public static class SatirDonusturucu
     }
 
     /// <param name="islem">Gerçekleşmiş işlem kaydı (IslemServisi'nden).</param>
-    /// <param name="hesapParaBirimi">İşlemin tutarı ve komisyonu bu para birimindedir.</param>
+    /// <param name="hesapParaBirimi">İşlemin tutarı ve komisyonu bu para birimindedir (grid'de birim kolon başlığında yazar).</param>
     public static IslemSatiri IslemeCevir(Islem islem, ParaBirimi hesapParaBirimi) => new()
     {
         Tarih = islem.Zaman.ToLocalTime().ToString("dd.MM.yyyy HH:mm:ss", Tr),   // veritabanında UTC
@@ -121,8 +135,8 @@ public static class SatirDonusturucu
         Yon = islem.Yon == EmirYonu.Al ? "Alış" : "Satış",
         Adet = Adet(islem.Adet, islem.Varlik.Tur),
         Fiyat = Fiyat(islem.Fiyat, islem.Varlik),
-        Tutar = Para(islem.Tutar, hesapParaBirimi),
-        Komisyon = Para(islem.Komisyon, hesapParaBirimi),
+        Tutar = Sayi(islem.Tutar),         // birim kolon başlığında ("Toplam tutar (TRY)")
+        Komisyon = Sayi(islem.Komisyon),
 
         Zaman = islem.Zaman,
         YonDeger = islem.Yon,
@@ -148,7 +162,8 @@ public static class SatirDonusturucu
             Piyasa = PiyasaAdi(varlik.Piyasa),
             Tur = varlik.Tur == VarlikTuru.Hisse ? "Hisse" : "Döviz",
             ParaBirimi = varlik.ParaBirimi.ToString(),
-            GuncelFiyat = fiyat is { } f ? Fiyat(f, varlik) : "alınamadı",
+            // Birim hemen soldaki "Birim" kolonunda yazar; fiyat hücresinde tekrarlanmaz.
+            GuncelFiyat = fiyat is { } f ? FiyatSayisi(f, varlik.Tur) : "alınamadı",
             Degisim = oncekiFiyat is null ? "" : YonluYuzde(degisim),
             Kaynak = kaynak ?? "",
             GuncelFiyatSayi = fiyat ?? 0,

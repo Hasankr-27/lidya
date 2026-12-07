@@ -98,7 +98,8 @@ public sealed class SeciliVarlikKarti : PanelControl
             _sembol = varlik.Sembol;
             _piyasa = varlik.PiyasaDeger;
             _rozetAlani.Invalidate();
-            _lblFiyat.Text = varlik.GuncelFiyat;
+            // Grid'de birim ayrı kolonda; kartta fiyatın yanına yazılır ("347,79 USD").
+            _lblFiyat.Text = varlik.GuncelFiyatSayi > 0 ? $"{varlik.GuncelFiyat} {varlik.ParaBirimi}" : varlik.GuncelFiyat;
             _lblAd.Text = varlik.Ad;
 
             if (gunlukDegisimYuzde is { } d)
@@ -123,8 +124,8 @@ public sealed class SeciliVarlikKarti : PanelControl
         if (pozisyon is not null)
         {
             _adet.Deger.Text = pozisyon.Adet;
-            _maliyet.Deger.Text = pozisyon.OrtalamaMaliyet;
-            _karZarar.Deger.Text = $"{pozisyon.KarZarar}  {pozisyon.KarZararYuzdesi}";
+            _maliyet.Deger.Text = $"{pozisyon.OrtalamaMaliyet} {pozisyon.HesapParaBirimi}";
+            _karZarar.Deger.Text = $"{pozisyon.KarZarar} {pozisyon.HesapParaBirimi}  {pozisyon.KarZararYuzdesi}";
             _karZarar.Deger.Appearance.ForeColor =
                 pozisyon.KarZararSayi > 0 ? Tema.Kar : pozisyon.KarZararSayi < 0 ? Tema.Zarar : Tema.Metin;
         }
