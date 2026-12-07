@@ -323,18 +323,22 @@ public sealed class AsistanPaneli : XtraUserControl
 
     // ================= Gösterge =================
 
-    /// <summary>"● Gemini" (yeşil) veya "● Çevrimdışı yedek" (sarı); ipucunda model ya da yedeğe düşme nedeni.</summary>
+    /// <summary>
+    /// "● Gemini" (yeşil) veya "● Çevrimdışı yedek · 429 kota" (sarı): yedekteyken kısa sebep göstergenin yanında,
+    /// ayrıntısı ve saati ipucunda görünür.
+    /// </summary>
     private void GostergeyiGuncelle()
     {
         bool gemini = _asistan.AktifKaynak == GeminiServisi.Ad;
-        _lblGosterge.Text = "● " + _asistan.AktifKaynak;
-        _lblGosterge.Appearance.ForeColor = gemini ? Tema.Kar : Tema.Uyari;
-
         var servis = _asistan.Servis as GeminiServisi;
+        var neden = gemini ? null : servis?.SonNeden;
+
+        _lblGosterge.Text = "● " + _asistan.AktifKaynak + (neden is null ? "" : " · " + neden.KisaMetin);
+        _lblGosterge.Appearance.ForeColor = gemini ? Tema.Kar : Tema.Uyari;
         _lblGosterge.ToolTip = gemini
             ? $"Cevaplar Google Gemini'den geliyor (model: {servis?.Model})."
             : "Cevaplar internete çıkmadan, hazır şablonlardan geliyor."
-              + (servis?.SonHata is { } neden ? $"\nNeden: {neden}" : "");
+              + (neden is null ? "" : $"\nNeden ({neden.Zaman.ToLocalTime():HH:mm:ss}): {neden.Ayrinti}");
     }
 
     // ================= Balonlar =================
