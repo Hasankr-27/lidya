@@ -39,7 +39,7 @@ public sealed class VeriKaynaklari
     public FinnhubFiyatSaglayici? Finnhub { get; }
 
     private VeriKaynaklari(SimuleFiyatSaglayici piyasa, GunlukKurServisiTemel gunlukKur, FinnhubFiyatSaglayici? finnhub,
-        Sirket.ISirketVerisiKaynagi sirketVerisi)
+        Sirket.ISirketVerisiKaynagi sirketVerisi, AykiriFiyatFiltresi aykiriFiltre, Gunluk.IUygulamaGunlugu? gunluk)
     {
         Piyasa = piyasa;
         GunlukKur = gunlukKur;
@@ -47,7 +47,7 @@ public sealed class VeriKaynaklari
         SirketVerisi = sirketVerisi;
         KurServisi = new YedekliKurServisi(gunlukKur, new SimuleKurServisi(piyasa));
 
-        Fiyatlar = new BilesikFiyatSaglayici(yedekSaglayici: piyasa);   // kayıtsız piyasa (BIST) ve hatalarda simülasyon
+        Fiyatlar = new BilesikFiyatSaglayici(yedekSaglayici: piyasa, aykiriFiltre, gunluk);   // kayıtsız piyasa (BIST) ve hatalarda simülasyon
         Fiyatlar.SaglayiciKaydet(Domain.Enums.Piyasa.Doviz, new DovizFiyatSaglayici(gunlukKur, piyasa));
         if (finnhub is not null)
             Fiyatlar.SaglayiciKaydet(Domain.Enums.Piyasa.ABD, finnhub);
@@ -62,13 +62,15 @@ public sealed class VeriKaynaklari
     /// ikisi de GunlukKurServisiTemel olduğu için başka hiçbir şey değişmez (çok biçimlilik).
     /// </param>
     /// <param name="kapaliUclar">
-    /// Planda kapalÄ± API uÃ§larÄ±nÄ±n kaydÄ± (uygulamada VeritabaniKapaliUcKaydi: kapanÄ±p aÃ§Ä±lsa da hatÄ±rlanÄ±r);
-    /// verilmezse yalnÄ±zca bellekte.
+    /// Planda kapalı API uçlarının kaydı (uygulamada VeritabaniKapaliUcKaydi: kapanıp açılsa da hatırlanır);
+    /// verilmezse yalnızca bellekte.
     /// </param>
-    /// </param>
+    /// <param name="aykiriAyarlar">Aykırı fiyat eşiği ve onay sayısı; verilmezse %10 ve 3 (bkz. AykiriFiyatFiltresi).</param>
+    /// <param name="gunluk">Yedeğe düşme ve aykırı fiyat olaylarının yazılacağı kalıcı günlük (yoksa yalnızca bellekte).</param>
     public static VeriKaynaklari Kur(HttpClient http, SimuleFiyatSaglayici piyasa, IKurOnbellegi? kurOnbellegi,
         string? finnhubAnahtari, GunlukKurServisiTemel? gunlukKur = null, TimeProvider? zaman = null,
-        Servisler.KapaliUcKaydi? kapaliUclar = null)
+        Servisler.KapaliUcKaydi? kapaliUclar = null,
+        AykiriFiyatAyarlari? aykiriAyarlar = null, Gunluk.IUygulamaGunlugu? gunluk = null)
     {
         gunlukKur ??= new TcmbKurServisi(http, kurOnbellegi, zaman);
 
@@ -77,6 +79,6 @@ public sealed class VeriKaynaklari
             : new FinnhubFiyatSaglayici(http, piyasa, finnhubAnahtari, zaman);
 
         return new VeriKaynaklari(piyasa, gunlukKur, finnhub, new Sirket.FinnhubSirketVerisiKaynagi(http, finnhubAnahtari, zaman,
-            kapaliUclar: kapaliUclar));
+            kapaliUclar: kapaliUclar), new AykiriFiyatFiltresi(aykiriAyarlar), gunluk);
     }
 }
