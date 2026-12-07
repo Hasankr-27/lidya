@@ -1639,12 +1639,11 @@ namespace PortfolioSim.UI
 
         private void OzetiGoster(PortfoyOzeti ozet, int bekleyenEmirSayisi)
         {
-            // Portföy değeri: son değişimin yönüne göre ▲ yeşil / ▼ kırmızı (değişmediyse önceki yön korunur).
+            // Portföy değeri: rengi nötr kalır (renk yalnızca kâr/zarar kartında); ok son değişimin yönünü gösterir.
             if (_oncekiPortfoyDegeri is { } oncekiDeger && ozet.ToplamDeger != oncekiDeger)
                 _portfoyYonu = Math.Sign(ozet.ToplamDeger - oncekiDeger);
             _oncekiPortfoyDegeri = ozet.ToplamDeger;
             lblPortfoyDegeri.Text = SatirDonusturucu.YonOku(_portfoyYonu) + SatirDonusturucu.Para(ozet.ToplamDeger, ozet.ParaBirimi);
-            lblPortfoyDegeri.Appearance.ForeColor = IsaretRengi(_portfoyYonu) ?? Color.Empty;
 
             lblNakit.Text = SatirDonusturucu.Para(ozet.Nakit, ozet.ParaBirimi);
             _sonNakit = ozet.Nakit;

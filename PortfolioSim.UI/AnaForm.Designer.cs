@@ -140,44 +140,55 @@ namespace PortfolioSim.UI
 
         // ================= Üst panel =================
 
+        /// <summary>Üst panelin ve sekme içeriklerinin ortak sol/sağ kenar boşluğu (piksel).</summary>
+        internal const int KenarBoslugu = 14;
+
+        /// <summary>Özet kartları arasındaki boşluk (piksel).</summary>
+        private const int KartAraligi = 10;
+
+        /// <summary>
+        /// Üst panel iki satırdır: üstte araç şeridi (solda simülasyon seçici, sağda Para yatır / Para çek; hepsi aynı
+        /// yükseklikte ve aynı hizada), altta eşit genişlikte dört özet kartı. İki satır aynı sol/sağ kenardan başlar.
+        /// </summary>
         private void UstPaneliOlustur()
         {
-            panelUst = new PanelControl { Dock = DockStyle.Top, Height = 140 };
-
-            var tablo = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 5, RowCount = 1, Padding = new Padding(8, 4, 8, 4) };
-            // Tutar kutuları geniş, "Bekleyen emir" (tek sayı) dar.
-            foreach (float yuzde in new[] { 30f, 30f, 28f, 12f })
-                tablo.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, yuzde));
-            tablo.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 150f));   // para yatır / çek düğmeleri
-            tablo.RowStyles.Add(new RowStyle(SizeType.Percent, 100f));
-
-            tablo.Controls.Add(OzetKutusu("Portföy değeri", out lblPortfoyDegeri), 0, 0);
-            tablo.Controls.Add(OzetKutusu("Nakit bakiye", out lblNakit), 1, 0);
-            tablo.Controls.Add(OzetKutusu("Toplam kâr/zarar", out lblKarZarar), 2, 0);
-            tablo.Controls.Add(OzetKutusu("Bekleyen emir", out lblBekleyenEmir), 3, 0);
-            tablo.Controls.Add(ParaDugmeleri(), 4, 0);
-
-            // Dock sırası: önce Fill (tablo), sonra Top (seçici şeridi) eklenir; şerit üstte yerini alır.
-            panelUst.Controls.Add(tablo);
-            panelUst.Controls.Add(SimulasyonSeridi());
-        }
-
-        /// <summary>Üst panelin en üstündeki şerit: "Simülasyon: [liste] [Simülasyonlar…]".</summary>
-        private Control SimulasyonSeridi()
-        {
-            var serit = new FlowLayoutPanel
+            panelUst = new PanelControl
             {
                 Dock = DockStyle.Top,
-                Height = 38,
-                Padding = new Padding(10, 6, 8, 0),
-                WrapContents = false,
+                Height = 128,
+                BorderStyle = BorderStyles.NoBorder,
+                // Kartların dış boşluğu (KartAraligi / 2) kenar boşluğundan düşülür: kart kenarı araç şeridiyle aynı hizada olur.
+                Padding = new Padding(KenarBoslugu - KartAraligi / 2, 0, KenarBoslugu - KartAraligi / 2, 10),
             };
 
-            var baslik = new LabelControl { Text = "Simülasyon:", Margin = new Padding(0, 6, 8, 0) };
-            baslik.Appearance.Font = new Font("Segoe UI", 10f);
+            var kartlar = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 4, RowCount = 1, Margin = Padding.Empty };
+            for (int i = 0; i < 4; i++)
+                kartlar.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 25f));   // dört kart eşit genişlikte
+            kartlar.RowStyles.Add(new RowStyle(SizeType.Percent, 100f));
+
+            kartlar.Controls.Add(OzetKarti("Portföy değeri", out lblPortfoyDegeri), 0, 0);
+            kartlar.Controls.Add(OzetKarti("Nakit bakiye", out lblNakit), 1, 0);
+            kartlar.Controls.Add(OzetKarti("Toplam kâr/zarar", out lblKarZarar), 2, 0);
+            kartlar.Controls.Add(OzetKarti("Bekleyen emir", out lblBekleyenEmir), 3, 0);
+
+            // Dock sırası: önce Fill (kartlar), sonra Top (araç şeridi) eklenir; şerit üstte yerini alır.
+            panelUst.Controls.Add(kartlar);
+            panelUst.Controls.Add(AracSeridi());
+        }
+
+        /// <summary>Araç şeridindeki kontrollerin ortak yüksekliği (seçici ve düğmeler aynı boyda).</summary>
+        private const int AracYuksekligi = 28;
+
+        /// <summary>Üst panelin en üstündeki şerit: solda "Simülasyon: [liste] [Simülasyonlar…]", sağda para düğmeleri.</summary>
+        private Control AracSeridi()
+        {
+            var serit = new Panel { Dock = DockStyle.Top, Height = 46 };
+
+            var baslik = new LabelControl { Text = "Simülasyon", AutoSizeMode = LabelAutoSizeMode.Horizontal };
+            baslik.Appearance.Font = Yazilar.Etiket;
             baslik.Appearance.ForeColor = Tema.IkincilMetin;
 
-            lueSimulasyon = new LookUpEdit { Width = 280, Margin = new Padding(0, 0, 8, 0) };
+            lueSimulasyon = new LookUpEdit { Width = 260 };
             lueSimulasyon.Properties.DisplayMember = nameof(SimulasyonSecenegi.Ad);
             lueSimulasyon.Properties.ValueMember = nameof(SimulasyonSecenegi.Id);
             lueSimulasyon.Properties.Columns.Add(new LookUpColumnInfo(nameof(SimulasyonSecenegi.Ad), "Ad"));
@@ -185,34 +196,52 @@ namespace PortfolioSim.UI
             lueSimulasyon.Properties.ShowFooter = false;
             lueSimulasyon.Properties.NullText = "—";
             lueSimulasyon.Properties.TextEditStyle = TextEditStyles.DisableTextEditor;   // yalnızca listeden seçilir
-            lueSimulasyon.Properties.Appearance.Font = new Font("Segoe UI", 10.5f, FontStyle.Bold);
-            lueSimulasyon.Properties.AppearanceDropDown.Font = new Font("Segoe UI", 10.5f);
+            lueSimulasyon.Properties.Appearance.Font = new Font("Segoe UI Semibold", 10f);
+            lueSimulasyon.Properties.AppearanceDropDown.Font = new Font("Segoe UI", 10f);
+            lueSimulasyon.Properties.AutoHeight = false;
+            lueSimulasyon.Height = AracYuksekligi;
             lueSimulasyon.ToolTip = "Kayıtlı simülasyonlar. Seçtiğinizde o simülasyona geçilir.";
 
-            btnSimulasyonlar = new SimpleButton { Text = "Simülasyonlar…", Width = 130, Height = 26, Margin = new Padding(0) };
+            btnSimulasyonlar = new SimpleButton { Text = "Simülasyonlar…", Size = new Size(124, AracYuksekligi) };
             btnSimulasyonlar.ToolTip = "Tüm simülasyonları listele: aç, yeniden adlandır, sil, yeni başlat.";
 
-            serit.Controls.AddRange(new Control[] { baslik, lueSimulasyon, btnSimulasyonlar });
+            btnParaYatir = new SimpleButton { Text = "Para yatır", Size = new Size(104, AracYuksekligi) };
+            btnParaCek = new SimpleButton { Text = "Para çek", Size = new Size(104, AracYuksekligi) };
+
+            serit.Controls.AddRange(new Control[] { baslik, lueSimulasyon, btnSimulasyonlar, btnParaYatir, btnParaCek });
+
+            // Konumlar elle verilir: hepsi şeridin dikey ortasına oturur, sol grup ve sağ grup kenar boşluğundan başlar.
+            // (Üst panelin Padding'i yalnızca kartlar içindir; şerit tam genişlikte olduğundan kenar boşluğu burada eklenir.)
+            void Yerlestir()
+            {
+                int orta = serit.Height / 2 + 2;
+                int Y(Control c) => orta - c.Height / 2;
+                int sol = KartAraligi / 2;   // panelin Padding'i zaten KenarBoslugu - KartAraligi/2 kadar içeride
+                baslik.Location = new Point(sol, Y(baslik));
+                lueSimulasyon.Location = new Point(baslik.Right + 8, Y(lueSimulasyon));
+                btnSimulasyonlar.Location = new Point(lueSimulasyon.Right + 8, Y(btnSimulasyonlar));
+
+                int sag = serit.Width - KartAraligi / 2;
+                btnParaCek.Location = new Point(sag - btnParaCek.Width, Y(btnParaCek));
+                btnParaYatir.Location = new Point(btnParaCek.Left - 8 - btnParaYatir.Width, Y(btnParaYatir));
+            }
+            serit.Resize += (_, _) => Yerlestir();
+            baslik.SizeChanged += (_, _) => Yerlestir();
+            Yerlestir();
             return serit;
         }
 
-        /// <summary>Üst panelin sağındaki "Para yatır" ve "Para çek" düğmeleri (alt alta).</summary>
-        private Panel ParaDugmeleri()
+        /// <summary>
+        /// Özet kartı: zeminden bir kademe açık yüzey, ince kenarlık; üstte küçük soluk etiket, altında büyük rakam.
+        /// Yüzey ve kenarlık renkleri paletten türetilir (Tema.KartZemini, Tema.Ayrac).
+        /// </summary>
+        private static PanelControl OzetKarti(string baslik, out LabelControl degerEtiketi)
         {
-            var kutu = new Panel { Dock = DockStyle.Fill, Margin = new Padding(4) };
-            btnParaYatir = new SimpleButton { Text = "Para yatır", Dock = DockStyle.Top, Height = 32 };
-            btnParaCek = new SimpleButton { Text = "Para çek", Dock = DockStyle.Bottom, Height = 32 };
-            btnParaYatir.Appearance.Font = new Font("Segoe UI", 9.5f, FontStyle.Bold);
-            btnParaCek.Appearance.Font = new Font("Segoe UI", 9.5f);
-            kutu.Controls.Add(btnParaCek);
-            kutu.Controls.Add(btnParaYatir);
-            return kutu;
-        }
-
-        /// <summary>Başlık (küçük, gri) + değer (büyük, kalın) içeren bir özet kutusu.</summary>
-        private static Panel OzetKutusu(string baslik, out LabelControl degerEtiketi)
-        {
-            var kutu = new Panel { Dock = DockStyle.Fill, Margin = new Padding(4) };
+            var cerceve = KartCercevesi();
+            cerceve.Dock = DockStyle.Fill;
+            cerceve.Margin = new Padding(KartAraligi / 2, 0, KartAraligi / 2, 0);
+            var kart = (PanelControl)cerceve.Controls[0];
+            kart.Padding = new Padding(14, 9, 14, 6);
 
             degerEtiketi = new LabelControl
             {
@@ -220,23 +249,42 @@ namespace PortfolioSim.UI
                 AutoSizeMode = LabelAutoSizeMode.None,
                 Text = "—",
             };
-            degerEtiketi.Appearance.Font = new Font("Segoe UI", 20f, FontStyle.Bold);   // büyük rakamlar (en az 20pt)
+            degerEtiketi.Appearance.Font = Yazilar.KartDegeri;
             degerEtiketi.Appearance.TextOptions.VAlignment = VertAlignment.Top;
+            degerEtiketi.Appearance.TextOptions.Trimming = Trimming.EllipsisCharacter;   // dar pencerede "…" (tamamı ipucunda)
 
             var baslikEtiketi = new LabelControl
             {
                 Dock = DockStyle.Top,
                 AutoSizeMode = LabelAutoSizeMode.None,
-                Height = 20,
+                Height = 22,
                 Text = baslik,
             };
-            baslikEtiketi.Appearance.Font = new Font("Segoe UI", 9f);   // etiket küçük ve gri
+            baslikEtiketi.Appearance.Font = Yazilar.Etiket;
             baslikEtiketi.Appearance.ForeColor = Tema.IkincilMetin;
 
             // Fill önce eklenir ki Top başlık üstte yerini alsın.
-            kutu.Controls.Add(degerEtiketi);
-            kutu.Controls.Add(baslikEtiketi);
-            return kutu;
+            kart.Controls.Add(degerEtiketi);
+            kart.Controls.Add(baslikEtiketi);
+            return cerceve;
+        }
+
+        /// <summary>
+        /// Kart kabuğu: dışta 1 px ayraç rengi (kenarlık), içte kart yüzeyi. Kenarlıklı PanelControl'de skin arka plan
+        /// rengini yok saydığı için iki kenarlıksız panel kullanılır; renkler yine paletten gelir. İçerik iç panele eklenir
+        /// (Controls[0]).
+        /// </summary>
+        internal static PanelControl KartCercevesi()
+        {
+            var cerceve = new PanelControl { BorderStyle = BorderStyles.NoBorder, Padding = new Padding(1) };
+            cerceve.Appearance.BackColor = Tema.Ayrac;
+            cerceve.Appearance.Options.UseBackColor = true;
+
+            var yuzey = new PanelControl { BorderStyle = BorderStyles.NoBorder, Dock = DockStyle.Fill };
+            yuzey.Appearance.BackColor = Tema.KartZemini;
+            yuzey.Appearance.Options.UseBackColor = true;
+            cerceve.Controls.Add(yuzey);
+            return cerceve;
         }
 
         // ================= Sağ panel: emir formu =================

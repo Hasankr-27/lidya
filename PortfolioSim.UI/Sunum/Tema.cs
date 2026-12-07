@@ -25,6 +25,15 @@ public static class Tema
     public static Color Zemin { get; private set; } = Color.FromArgb(28, 50, 74);
     private static Color _satirZemini = Color.FromArgb(31, 54, 80);
 
+    /// <summary>
+    /// Kart yüzeyi (KPI kartları, seçili varlık kartı): zeminden bir kademe açık. Paletin "Paint Shadow" ve
+    /// "Paint Deep Shadow" tonlarının arasıdır; paletten türetilir, elle seçilmiş bir renk değildir.
+    /// </summary>
+    public static Color KartZemini { get; private set; } = Color.FromArgb(36, 60, 87);
+
+    /// <summary>İnce kenarlık ve ayraç çizgileri (paletin "Paint Deep Shadow" rengi).</summary>
+    public static Color Ayrac { get; private set; } = Color.FromArgb(45, 70, 100);
+
     /// <summary>Ana metin rengi (paletin "Brush" rengi).</summary>
     public static Color Metin { get; private set; } = Color.FromArgb(201, 220, 242);
 
@@ -61,6 +70,8 @@ public static class Tema
 
         Zemin = Al("Paint", Zemin);
         _satirZemini = Al("White", _satirZemini);   // Bezier'de "White" koyu paletlerde açık zemin tonudur
+        Ayrac = Al("Paint Deep Shadow", Ayrac);
+        KartZemini = Karistir(Al("Paint Shadow", KartZemini), Ayrac, 0.35);
         Metin = Al("Brush", Metin);
         Vurgu = Okunur(Al("Accent Paint", Vurgu), MetinHedefi);
 
@@ -80,7 +91,7 @@ public static class Tema
     // ================= Renk yardımcıları =================
 
     /// <summary>
-    /// Rengi, iki zemine karşı da en az <paramref name="hedef"/> kontrast verene kadar beyaza doğru açar.
+    /// Rengi, üç zemine (panel, grid satırı, kart) karşı da en az <paramref name="hedef"/> kontrast verene kadar beyaza doğru açar.
     /// Zaten yeterliyse rengi değiştirmez.
     /// </summary>
     public static Color Okunur(Color renk, double hedef)
@@ -88,7 +99,7 @@ public static class Tema
         for (double oran = 0; oran <= 1.0; oran += 0.05)
         {
             var aday = Karistir(renk, Color.White, oran);
-            if (Kontrast(aday, Zemin) >= hedef && Kontrast(aday, _satirZemini) >= hedef)
+            if (Kontrast(aday, Zemin) >= hedef && Kontrast(aday, _satirZemini) >= hedef && Kontrast(aday, KartZemini) >= hedef)
                 return aday;
         }
         return Color.White;
