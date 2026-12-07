@@ -18,6 +18,12 @@ public enum SoruNiyeti
     /// (fiyat, dönem, pozisyon, alım etkisi, şirket verisi) sistem bağlamına eklenir.
     /// </summary>
     Varlik,
+
+    /// <summary>
+    /// Sembol belirtmeden tavsiye ya da piyasa hareketi sorusu (ör. "Ne alayım?", "Bir hisse önerir misin?",
+    /// "Bugün öne çıkanlar"): tüm kataloğun piyasa görünümü (PiyasaGorunumuUreticisi) sistem bağlamına eklenir.
+    /// </summary>
+    Piyasa,
 }
 
 /// <summary>
@@ -31,6 +37,11 @@ public enum SoruNiyeti
 ///
 /// Varlıklar katalogdaki sembol ve adlarla, ayrıca günlük dildeki karşılıklarıyla ("Apple", "dolar", "THY") bulunur.
 /// Kısa adlar tam kelime olarak aranır: "yen" Japon yeni sayılır ama "yeni simülasyon" sayılmaz.
+///
+/// Piyasa niyeti: tavsiye ya da piyasa hareketi soruluyor ama hiçbir varlık geçmiyorsa ("ne alayım", "bir hisse önerir
+/// misin", "nereye yatırım yapayım", "hangisi iyi", "bugün öne çıkanlar"). Emir/komisyon kavramı geçen sorular
+/// ("Hangi emir türünü önerirsin?", "Limit mi stop mu hangisi iyi?") genel bilgidir, piyasa özeti eklenmez.
+/// Sıra: önce varlık (sembol varsa), sonra piyasa, sonra portföy.
 /// </summary>
 public static partial class NiyetSiniflandirici
 {
@@ -71,12 +82,27 @@ public static partial class NiyetSiniflandirici
     {
         if (string.IsNullOrWhiteSpace(mesaj))
             return SoruNiyeti.GenelBilgi;
-        if (DegerlendirmeIstiyorMu(mesaj) && SembolleriBul(mesaj).Count > 0)
+        bool sembolVar = SembolleriBul(mesaj).Count > 0;
+        if (DegerlendirmeIstiyorMu(mesaj) && sembolVar)
             return SoruNiyeti.Varlik;
+        if (!sembolVar && PiyasaSorusuMu(mesaj))
+            return SoruNiyeti.Piyasa;
         return PortfoyIfadesiVarMi(mesaj) ? SoruNiyeti.Portfoy : SoruNiyeti.GenelBilgi;
     }
 
     public static bool PortfoyleIlgiliMi(string? mesaj) => Siniflandir(mesaj) == SoruNiyeti.Portfoy;
+
+    /// <summary>
+    /// Mesaj genel bir tavsiye ya da piyasa hareketi soruyor mu? (Sembol kontrolü Siniflandir'dadır.)
+    /// Emir türü, komisyon gibi kavram soruları sayılmaz.
+    /// </summary>
+    public static bool PiyasaSorusuMu(string? mesaj)
+    {
+        if (string.IsNullOrWhiteSpace(mesaj))
+            return false;
+        string kucuk = mesaj.ToLower(Tr);
+        return PiyasaIfadesi().IsMatch(kucuk) && !KavramIfadesi().IsMatch(kucuk);
+    }
 
     /// <summary>Mesajda kullanıcının kendi portföyünü anlatan bir ifade var mı? (Varlık sorusunda da olabilir.)</summary>
     public static bool PortfoyIfadesiVarMi(string? mesaj) =>
@@ -127,6 +153,24 @@ public static partial class NiyetSiniflandirici
         @"|(?<!\w)(al[ıi]m|sat[ıi]m)(?!\w)|öner|tavsiye|nas[ıi]l|iyi mi|mant[ıi]kl[ıi]|de[ğg]erlendir|yorumla|ne dersin|ne düşünüyorsun",
         RegexOptions.CultureInvariant)]
     private static partial Regex DegerlendirmeIfadesi();
+
+    /// <summary>
+    /// Genel tavsiye: "ne alayım/almalıyım/eklemeliyim", "nereye/neye yatırım", "hangisi iyi / hangisini alayım",
+    /// "hangi hisse/varlık/döviz", "önerir misin", "öneri", "tavsiye", "bir hisse".
+    /// Piyasa hareketi: "öne çıkan", "en çok yükselen/düşen/hareket eden", "piyasa nasıl / ne durumda / görünümü".
+    /// </summary>
+    [GeneratedRegex(
+        @"\bne\s+(al(ay[ıi]m|mal[ıi]|sam|abilirim)|ekle(meli|sem|yeyim)|yapay[ıi]m)|\b(nereye|neye)\s+yat[ıi]r" +
+        @"|\bhangi(si|sini|sine)\b.*\b(iyi|al\w*|yat[ıi]r\w*|mant[ıi]kl\w*|tercih\w*)" +
+        @"|\bhangi\s+(hisse|varl[ıi]k|d[öo]viz|[şs]irket|yat[ıi]r[ıi]m)(?!\w*[ıiuü]m\b)" +   // "hangi hisselerim" portföy sorusudur
+        @"|öner(ir|ebilir|ir\s+misin|sen)|öneri|tavsiye|\bbir\s+(hisse|varl[ıi]k)" +
+        @"|öne\s+[çc][ıi]kan|en\s+[çc]ok\s+(y[üu]ksel|d[üu][şs]|hareket|kazan|kaybe)|\bpiyasa(lar)?\s+(nas[ıi]l|ne\s+durumda|g[öo]r[üu]n)",
+        RegexOptions.CultureInvariant)]
+    private static partial Regex PiyasaIfadesi();
+
+    /// <summary>Uygulama kavramları: bunlar geçen tavsiye sorusu genel bilgidir ("Hangi emir türünü önerirsin?").</summary>
+    [GeneratedRegex(@"\bemir|\bemri|\bemr|komisyon|\blimit|\bstop\b|piyasa\s+emr", RegexOptions.CultureInvariant)]
+    private static partial Regex KavramIfadesi();
 
     [GeneratedRegex(@"(\d+(?:[.,]\d+)?)\s*(?:adet|tane|lot|hisse)", RegexOptions.CultureInvariant)]
     private static partial Regex AdetIfadesi();

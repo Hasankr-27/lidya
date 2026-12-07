@@ -19,9 +19,10 @@ public enum SohbetRolu
 /// <param name="Varliklar">Asistan mesajında: özeti modele gönderilen varlıkların sembolleri (yoksa null/boş).</param>
 /// <param name="Haberler">Asistan mesajında: modele verilen haber başlıkları (arayüz kaynak ve tarihleriyle ayrıca listeler).</param>
 /// <param name="Kartlar">Asistan mesajında: koddan hesaplanan görünüm kartları (arayüz cevabın üstünde çizer).</param>
+/// <param name="PiyasaVerisiKullanildi">Asistan mesajında: piyasa görünümü (tüm katalog) modele gönderildi mi?</param>
 public sealed record SohbetMesaji(SohbetRolu Rol, string Metin, DateTime Zaman, string? Kaynak = null, bool PortfoyVerisiKullanildi = false,
     IReadOnlyList<string>? Varliklar = null, IReadOnlyList<HaberBasligi>? Haberler = null,
-    IReadOnlyList<GorunumKarti>? Kartlar = null)
+    IReadOnlyList<GorunumKarti>? Kartlar = null, bool PiyasaVerisiKullanildi = false)
 {
     public static SohbetMesaji Kullanicidan(string metin) => new(SohbetRolu.Kullanici, metin, DateTime.Now);
 
