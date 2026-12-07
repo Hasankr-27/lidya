@@ -35,6 +35,14 @@ public sealed class FinnhubSirketVerisiKaynagi : ISirketVerisiKaynagi
     public const int EnFazlaHaber = 5;
 
     public static readonly TimeSpan OnbellekSuresi = TimeSpan.FromMinutes(30);
+
+    /// <summary>
+    /// Dakikada en fazla istek. Ücretsiz plan anahtar başına ~60/dk. Fiyat sağlayıcısı 5 ABD hissesini 30 sn önbellekle
+    /// çeker (en fazla ~10/dk); geriye kalan payın yarısı buraya verilir: 10 + 30 = 40, sınırın altında.
+    /// Önceki değer 10'du: piyasa görünümü 5 analist isteği harcayınca birkaç değerlendirmeden sonra haber isteği
+    /// uygulamanın kendi sınırına takılıyor, Finnhub'a hiç gitmeden "ulaşılamadı" oluyordu.
+    /// </summary>
+    public const int VarsayilanDakikalikSinir = 30;
     public static readonly TimeSpan HizSiniriBeklemesi = TimeSpan.FromMinutes(1);
 
     /// <summary>Planda kapalı uçların sakin açıklaması (hata değil, plan sınırı).</summary>
@@ -59,11 +67,13 @@ public sealed class FinnhubSirketVerisiKaynagi : ISirketVerisiKaynagi
 
     /// <param name="anahtar">Finnhub anahtarı; null/boşsa hiç istek atılmaz, her uç "anahtar tanımlı değil" olur.</param>
     /// <param name="dakikadaEnFazlaIstek">
-    /// Bu sınıfın kendi sınırı. Fiyat sağlayıcısı da aynı anahtarı kullandığı için (ücretsiz plan ~60/dk) düşük tutulur.
+    /// Bu sınıfın kendi sınırı (varsayılan <see cref="VarsayilanDakikalikSinir"/>). Fiyat sağlayıcısı da aynı anahtarı
+    /// kullandığı için (ücretsiz plan ~60/dk) payı ona da bırakılır; hesap için bkz. VarsayilanDakikalikSinir.
     /// </param>
     /// <param name="kapaliUclar">Planda kapalı uçların kaydı; verilmezse yalnızca bellekte (uygulama VeritabaniKapaliUcKaydi verir).</param>
     public FinnhubSirketVerisiKaynagi(HttpClient http, string? anahtar, TimeProvider? zaman = null,
-        TimeSpan? zamanAsimi = null, int dakikadaEnFazlaIstek = 10, Uri? temelAdres = null, KapaliUcKaydi? kapaliUclar = null)
+        TimeSpan? zamanAsimi = null, int dakikadaEnFazlaIstek = VarsayilanDakikalikSinir, Uri? temelAdres = null,
+        KapaliUcKaydi? kapaliUclar = null)
     {
         _http = http;
         _anahtar = string.IsNullOrWhiteSpace(anahtar) ? null : anahtar.Trim();

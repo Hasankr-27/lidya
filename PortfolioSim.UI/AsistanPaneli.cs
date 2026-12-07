@@ -427,19 +427,26 @@ public sealed class AsistanPaneli : XtraUserControl
 
     /// <summary>
     /// Cevapta kullanılan haber başlıkları ayrı bir balonda, kaynak ve tarihleriyle listelenir
-    /// (model atlasa bile kullanıcı neye dayanıldığını görür). Haber yoksa balon eklenmez.
+    /// (model atlasa bile kullanıcı neye dayanıldığını görür). Haber listelenemeyen varlık için durum satırı yazılır:
+    /// "Bu dönemde haber bulunamadı" (liste boş) ya da "Haberlere ulaşılamadı: neden" (erişim hatası).
+    /// İkisi de yoksa balon eklenmez.
     /// </summary>
     private void HaberleriEkle(SohbetMesaji cevap)
     {
-        if (cevap.Haberler is not { Count: > 0 } haberler)
+        var haberler = cevap.Haberler ?? [];
+        var notlar = cevap.HaberNotlari ?? [];
+        if (haberler.Count == 0 && notlar.Count == 0)
             return;
 
         var satirlar = haberler
             .GroupBy(h => h.Sembol)
             .SelectMany(g => new[] { $"{g.Key} — son {FinnhubSirketVerisiKaynagi.HaberGunSayisi} gün:" }
-                .Concat(g.Select(h => $"• {h.ZamanUtc.ToLocalTime():dd.MM.yyyy} · {h.Kaynak} — {h.Baslik}")));
+                .Concat(g.Select(h => $"• {h.ZamanUtc.ToLocalTime():dd.MM.yyyy} · {h.Kaynak} — {h.Baslik}")))
+            .Concat(notlar);   // "AAPL: Bu dönemde haber bulunamadı" / "AAPL: Haberlere ulaşılamadı: neden"
+        bool hataVar = notlar.Any(n => !n.EndsWith(VarlikOzetiUreticisi.HaberBulunamadiMetni, StringComparison.Ordinal));
         BalonEkle(string.Join(Environment.NewLine, satirlar), kullanicininMi: false,
-            ustYazi: $"Haber başlıkları · kaynak: {FinnhubSirketVerisiKaynagi.Kaynak} · yorum değildir", yaziRengi: Tema.Metin);
+            ustYazi: $"Haber başlıkları · kaynak: {FinnhubSirketVerisiKaynagi.Kaynak} · yorum değildir",
+            yaziRengi: hataVar ? Tema.Uyari : Tema.Metin);
     }
 
     private (LabelControl, SohbetOgesi) BalonEkle(string metin, bool kullanicininMi, string ustYazi, Color yaziRengi,

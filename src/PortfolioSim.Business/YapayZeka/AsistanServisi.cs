@@ -146,6 +146,7 @@ public sealed class AsistanServisi
         var varliklar = new List<string>();
         var haberler = new List<HaberBasligi>();
         var kartlar = new List<GorunumKarti>();
+        var haberNotlari = new List<string>();
         decimal? adet = NiyetSiniflandirici.AdetBul(soru);
         foreach (string sembol in semboller)
         {
@@ -158,6 +159,8 @@ public sealed class AsistanServisi
             varliklar.Add(sembol);
             ekler.Add(ozet.Metin);
             haberler.AddRange(ozet.Haberler ?? []);
+            if (ozet.HaberNotu is { } not)
+                haberNotlari.Add($"{sembol}: {not}");
             if (ozet.Kart is not null)
                 kartlar.Add(ozet.Kart);
         }
@@ -170,6 +173,7 @@ public sealed class AsistanServisi
         var cevapMesaji = SohbetMesaji.Asistandan(cevap, _servis.AktifKaynak, portfoyEklendi) with
         {
             Varliklar = varliklar, Haberler = haberler, Kartlar = kartlar, PiyasaVerisiKullanildi = piyasaEklendi,
+            HaberNotlari = haberNotlari,
         };
         _gecmis.Add(SohbetMesaji.Kullanicidan(soru));
         _gecmis.Add(cevapMesaji);

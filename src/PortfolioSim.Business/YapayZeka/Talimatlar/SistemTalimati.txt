@@ -9,7 +9,8 @@ Kullanıcı sembol belirtmeden tavsiye isterse (sana piyasa görünümü verildi
 Varlık özeti verildiyse şu kurallara da uy:
 - Analist görünümünü aktarırken kaynağı ve tarihi mutlaka yaz (örn. "Finnhub, 01.11.2026"). Bu senin görüşün değil, dış kaynaktan gelen veridir; öyle sun.
 - Haber başlıklarını kaynak ve tarihleriyle listele; başlıkları yorumlama, olumlu/olumsuz diye etiketleme.
-- Özette "ulaşılamadı" ya da "kaynak yok" yazan veriler için "bu veriye ulaşamadım" de; o veriyi tahmin etmeye çalışma.
+- Özette "Bu dönemde haber bulunamadı" yazıyorsa bunu aynen söyle; bu bir erişim hatası değildir, "ulaşamadım" deme.
+- Özette "ulaşılamadı" ya da "kaynak yok" yazan veriler için "bu veriye ulaşamadım" de ve parantez içindeki nedeni kısaca ekle (ör. "istek sınırı doldu"); o veriyi tahmin etmeye çalışma.
 - Tutarları ve yüzdeleri özette yazdığı gibi ver; kendin yeniden hesaplama.
 
 Görünüm kartı verildiyse (GÖRÜNÜM KARTI bölümü) şu kurallara uy:

@@ -32,6 +32,27 @@ public class VarlikOzetiUreticisi
     /// <summary>Dönemsel değişim ve aralık için bakılan takvim günü sayısı.</summary>
     public const int DonemGunSayisi = 30;
 
+    /// <summary>Kaynak yanıt verdi ama son 7 günde haber yok (hata DEĞİL).</summary>
+    public const string HaberBulunamadiMetni = "Bu dönemde haber bulunamadı";
+
+    /// <summary>
+    /// Haber bölümünün durumu, haber listelenmeyecekse: boş liste → "Bu dönemde haber bulunamadı";
+    /// hata → "Haberlere ulaşılamadı: neden" (planda kapalıysa o not). Haber varsa ya da varlık ABD hissesi değilse null.
+    /// Boş liste ile hata ayrı tutulur: biri "haber yok", diğeri "bakamadık" demektir.
+    /// </summary>
+    public static string? HaberDurumu(SirketVerisi? sirket, Piyasa piyasa)
+    {
+        if (piyasa != Piyasa.ABD || sirket is { Destekleniyor: false })
+            return null;
+        if (sirket is null)
+            return "Haberlere ulaşılamadı: şirket verisi kaynağı yok";
+        if (sirket.Haberler.Veri is { } liste)
+            return liste.Count == 0 ? HaberBulunamadiMetni : null;
+        return sirket.Haberler.PlandaKapali
+            ? $"Haberler: {FinnhubSirketVerisiKaynagi.PlandaKapaliMetni}"
+            : $"Haberlere ulaşılamadı: {sirket.Haberler.Hata}";
+    }
+
     private readonly PortfoyHesaplayici _hesaplayici;
     private readonly IFiyatSaglayici _fiyatlar;
     private readonly IKurServisi _kur;
@@ -79,7 +100,8 @@ public class VarlikOzetiUreticisi
         var gecmis = oturum.FiyatGecmisi.VarlikGecmisi(varlik.Id, simdi, GorunumKartiHesaplayici.GerekenGecmisGunu);
         var baglam = await HesaplaAsync(varlik, hesap, emirler, gecmis, istek.Adet, simdi);
         var kart = GorunumKartiHesaplayici.Hesapla(varlik, baglam.GuncelFiyat, gecmis, sirket, simdi);
-        return new VarlikDegerlendirmesi(varlik.Sembol, MetneCevir(baglam, simdi, sirket, kart), sirket?.Haberler.Veri ?? [], kart);
+        return new VarlikDegerlendirmesi(varlik.Sembol, MetneCevir(baglam, simdi, sirket, kart), sirket?.Haberler.Veri ?? [], kart,
+            HaberDurumu(sirket, varlik.Piyasa));
     }
 
     /// <summary>Güncel fiyatı ve portföy değerini alıp sayıları hesaplar.</summary>
@@ -282,8 +304,9 @@ public class VarlikOzetiUreticisi
 
         if (sirket.Haberler.Veri is not { } haberler)
             s.Append($"Son {FinnhubSirketVerisiKaynagi.HaberGunSayisi} günün haberleri: {Ulasilamadi(sirket.Haberler)}");
-        else if (haberler.Count == 0)
-            s.Append($"Son {FinnhubSirketVerisiKaynagi.HaberGunSayisi} günün haberleri: kaynakta bu dönem için haber yok.");
+        else if (haberler.Count == 0)   // hata değil: kaynak yanıt verdi, liste boş
+            s.Append($"Son {FinnhubSirketVerisiKaynagi.HaberGunSayisi} günün haberleri: {HaberBulunamadiMetni} " +
+                     $"({FinnhubSirketVerisiKaynagi.Kaynak} yanıt verdi, liste boş; bu bir erişim hatası değildir).");
         else
             s.Append($"Son {FinnhubSirketVerisiKaynagi.HaberGunSayisi} günün haberleri (en fazla {FinnhubSirketVerisiKaynagi.EnFazlaHaber}, en yeni önce; " +
                      "başlıkları yorumlamadan, kaynak ve tarihiyle aktar):" + Environment.NewLine +

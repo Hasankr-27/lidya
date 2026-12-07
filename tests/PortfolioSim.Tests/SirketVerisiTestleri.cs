@@ -2,6 +2,7 @@ using System.Net;
 using PortfolioSim.Business.Portfoy;
 using PortfolioSim.Business.Sirket;
 using PortfolioSim.Business.YapayZeka;
+using PortfolioSim.Domain.Enums;
 using PortfolioSim.Domain.Modeller;
 
 namespace PortfolioSim.Tests;
@@ -163,7 +164,80 @@ public class SirketVerisiTestleri
 
         Assert.True(veri.Haberler.Basarili);
         Assert.Empty(veri.Haberler.Veri!);
-        Assert.Contains("Son 7 günün haberleri: kaynakta bu dönem için haber yok.", metin);
+        Assert.Contains("Son 7 günün haberleri: Bu dönemde haber bulunamadı (Finnhub yanıt verdi, liste boş; bu bir erişim hatası değildir).", metin);
+        Assert.DoesNotContain("haberleri: bu veriye ulaşılamadı", metin);
+        Assert.Equal(VarlikOzetiUreticisi.HaberBulunamadiMetni, VarlikOzetiUreticisi.HaberDurumu(veri, Piyasa.ABD));
+    }
+
+    [Fact]
+    public async Task HaberUcuHata_UlasilamadiVeNedeni_BosListedenAyri()
+    {
+        var kaynak = Kaynak(SahteFinnhub(ozel: yol => yol.EndsWith("company-news")
+            ? SahteHttpIsleyici.Json("{}", System.Net.HttpStatusCode.InternalServerError)
+            : null));
+
+        var veri = await kaynak.GetirAsync(Ornek.Aapl());
+        string metin = await OzetMetni(veri);
+
+        Assert.False(veri.Haberler.Basarili);
+        Assert.Equal("Haberlere ulaşılamadı: Finnhub HTTP 500 döndürdü", VarlikOzetiUreticisi.HaberDurumu(veri, Piyasa.ABD));
+        Assert.Contains("Son 7 günün haberleri: bu veriye ulaşılamadı (Finnhub HTTP 500 döndürdü).", metin);
+        Assert.DoesNotContain(VarlikOzetiUreticisi.HaberBulunamadiMetni, metin);
+        Assert.True(veri.Analist.Basarili);   // diğer uçlar etkilenmez
+    }
+
+    [Fact]
+    public async Task HaberDurumu_HaberVarsaVeyaAbdDisiysaNull()
+    {
+        var veri = await Kaynak(SahteFinnhub()).GetirAsync(Ornek.Aapl());
+
+        Assert.Null(VarlikOzetiUreticisi.HaberDurumu(veri, Piyasa.ABD));                      // haberler listelenir
+        Assert.Null(VarlikOzetiUreticisi.HaberDurumu(SirketVerisi.Desteklenmeyen("THYAO"), Piyasa.BIST));
+        Assert.Equal("Haberlere ulaşılamadı: şirket verisi kaynağı yok", VarlikOzetiUreticisi.HaberDurumu(null, Piyasa.ABD));
+    }
+
+    [Fact]
+    public async Task TarihAraligi_Son7Gun_YyyyMmDd_HaftaSonunuKapsar()
+    {
+        // 07.12.2026 pazartesi: aralık önceki pazartesiden bugüne, hafta sonu içeride kalır (yalnızca hafta sonu değil).
+        var pazartesi = new SabitZaman(new DateTimeOffset(2026, 12, 7, 8, 0, 0, TimeSpan.Zero));
+        var isleyici = SahteFinnhub();
+
+        await Kaynak(isleyici, pazartesi).GetirAsync(Ornek.Aapl());
+
+        var haberIstegi = isleyici.Istekler.Single(u => u.AbsolutePath.EndsWith("company-news"));
+        Assert.Equal("?symbol=AAPL&from=2026-11-30&to=2026-12-07", haberIstegi.Query);
+    }
+
+    [Fact]
+    public async Task VarsayilanSinir_PiyasaGorunumundenSonra_UcHisseninHaberleriAlinir()
+    {
+        // Eski sınır (10/dk) burada üçüncü hissenin haberini Finnhub'a hiç göndermeden "istek sınırı doldu" yapıyordu.
+        var kaynak = new FinnhubSirketVerisiKaynagi(new HttpClient(SahteFinnhub()), "test-anahtari", new SabitZaman(Simdi),
+            temelAdres: TemelAdres);
+        var abd = VarlikKatalogu.Olustur().Where(v => v.Piyasa == Piyasa.ABD).ToList();
+
+        foreach (var v in abd)
+            Assert.True((await kaynak.AnalistGetirAsync(v)).Basarili);   // piyasa görünümü: 5 analist isteği
+        foreach (var v in abd.Take(3))
+        {
+            var veri = await kaynak.GetirAsync(v);
+            Assert.True(veri.Haberler.Basarili, $"{v.Sembol}: {veri.Haberler.Hata}");
+            Assert.True(veri.Temel.Basarili, $"{v.Sembol}: {veri.Temel.Hata}");
+        }
+        Assert.Equal(30, FinnhubSirketVerisiKaynagi.VarsayilanDakikalikSinir);
+    }
+
+    [Fact]
+    public async Task Asistan_HaberNotuCevapMesajinaTasinir()
+    {
+        var asistan = new AsistanServisi(new SahteYapayZekaServisi(), "TALIMAT",
+            varlikOzetiKaynagi: (istek, _) => Task.FromResult<VarlikDegerlendirmesi?>(
+                new(istek.Sembol, $"{VarlikOzetiUreticisi.Baslik}: {istek.Sembol}", [], HaberNotu: VarlikOzetiUreticisi.HaberBulunamadiMetni)));
+
+        var cevap = await asistan.SorAsync("AAPL almamı önerir misin");
+
+        Assert.Equal(["AAPL: Bu dönemde haber bulunamadı"], cevap.HaberNotlari);
     }
 
     [Fact]

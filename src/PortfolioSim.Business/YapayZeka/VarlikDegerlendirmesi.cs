@@ -12,5 +12,9 @@ public sealed record VarlikOzetiIstegi(string Sembol, decimal? Adet);
 /// <param name="Metin">VarlikOzetiUreticisi'nin ürettiği metin (başlığı <see cref="VarlikOzetiUreticisi.Baslik"/>).</param>
 /// <param name="Haberler">Son haber başlıkları (kaynak ve tarihiyle); yoksa boş.</param>
 /// <param name="Kart">Koddan hesaplanan görünüm kartı; arayüz bunu ayrı bir kart olarak çizer.</param>
+/// <param name="HaberNotu">
+/// Haber listelenemiyorsa nedeni: "Bu dönemde haber bulunamadı" ya da "Haberlere ulaşılamadı: neden"
+/// (bkz. VarlikOzetiUreticisi.HaberDurumu). Haber varsa ya da varlık ABD hissesi değilse null.
+/// </param>
 public sealed record VarlikDegerlendirmesi(string Sembol, string Metin, IReadOnlyList<HaberBasligi>? Haberler = null,
-    GorunumKarti? Kart = null);
+    GorunumKarti? Kart = null, string? HaberNotu = null);
