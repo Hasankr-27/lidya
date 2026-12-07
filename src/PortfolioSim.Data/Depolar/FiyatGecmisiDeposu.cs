@@ -46,6 +46,31 @@ public class FiyatGecmisiDeposu : VeriDeposu<FiyatKaydi>
             .Select(g => new { VarlikId = g.Key, Son = g.Max(f => f.Zaman) })
             .ToDictionary(x => x.VarlikId, x => DateTime.SpecifyKind(x.Son, DateTimeKind.Utc));
 
+    /// <summary>Her varlığın en son DAKİKALIK kaydının fiyatı. Aykırı fiyat filtresinin başlangıç noktası.</summary>
+    public List<(int VarlikId, string Sembol, decimal Fiyat)> SonDakikalikFiyatlar() =>
+        Baglam.FiyatGecmisi
+            .AsNoTracking()
+            .Where(f => f.Tur == FiyatKaydiTuru.Dakikalik)
+            .Select(f => new { f.VarlikId, f.Varlik.Sembol, f.Zaman, f.Fiyat })
+            .ToList()   // "grubun en son kaydı" bellekte seçilir (SQLite sağlayıcısı MaxBy'ı çeviremez)
+            .GroupBy(x => x.VarlikId)
+            .Select(g => g.MaxBy(x => x.Zaman)!)
+            .Select(x => (x.VarlikId, x.Sembol, x.Fiyat))
+            .ToList();
+
+    /// <summary>Tüm DAKİKALIK kayıtlar, varlık ve zamana göre sıralı (bakım taraması için). Salt okunur.</summary>
+    public IReadOnlyList<FiyatKaydi> DakikalikKayitlar() =>
+        Baglam.FiyatGecmisi
+            .AsNoTracking()
+            .Include(f => f.Varlik)
+            .Where(f => f.Tur == FiyatKaydiTuru.Dakikalik)
+            .OrderBy(f => f.VarlikId).ThenBy(f => f.Zaman)
+            .ToList();
+
+    /// <summary>Verilen Id'lerdeki kayıtları tek SQL komutuyla siler; silinen kayıt sayısını döner.</summary>
+    public int IdIleSil(IReadOnlyCollection<long> idler) =>
+        idler.Count == 0 ? 0 : Baglam.FiyatGecmisi.Where(f => idler.Contains(f.Id)).ExecuteDelete();
+
     /// <summary>
     /// Verilen andan sonraki GÜNLÜK kayıtların zamanları, varlık başına (VarlikId → zamanlar).
     /// Geçmiş doldurucu "hangi günler eksik?" sorusunu buna bakarak cevaplar.

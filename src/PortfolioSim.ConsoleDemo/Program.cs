@@ -11,6 +11,29 @@ using PortfolioSim.Domain.Modeller;
 
 Console.OutputEncoding = Encoding.UTF8;
 
+// Tek seferlik bakım: fiyat geçmişindeki bozuk (tek tick'lik aykırı) dakikalık kayıtları siler, sonra çıkar.
+//   dotnet run --project src/PortfolioSim.ConsoleDemo -- --aykiri-temizle [veritabanı yolu]
+// Yol verilmezse çalışma klasöründeki portfoysim.db. Arayüzün veritabanı exe'nin yanındadır
+// (PortfolioSim.UI/bin/Debug/net10.0-windows/portfoysim.db); çalıştırmadan önce arayüzü kapatın.
+if (args.Length > 0 && args[0] == "--aykiri-temizle")
+{
+    string yol = args.Length > 1 ? args[1] : PortfolioSim.Data.Baglam.BaglamAyarlari.VarsayilanDosya;
+    if (!File.Exists(yol))
+    {
+        Console.WriteLine($"Veritabanı bulunamadı: {yol}");
+        Environment.ExitCode = 1;
+        return;
+    }
+    var ayarlar = AykiriFiyatAyarlari.OrtamdanOku();
+    var bakimMotoru = new EmirMotoru(new SimuleFiyatSaglayici(), new SabitKurServisi(new Dictionary<ParaBirimi, decimal>()), komisyonOrani: 0m);   // bakımda emir işlenmez
+    using var bakimOturumu = PortfoySimOturumu.DosyaIleAc(bakimMotoru, yol, aykiriAyarlar: ayarlar);
+    var silinenler = bakimOturumu.FiyatGecmisi.AykiriKayitlariTemizle();
+    Console.WriteLine($"Aykırı kayıt bakımı (eşik %{ayarlar.EsikOrani * 100:0.#}): {silinenler.Count} kayıt silindi.");
+    foreach (var k in silinenler)
+        Console.WriteLine($"  {k.Varlik?.Sembol,-7} {k.Zaman:yyyy-MM-dd HH:mm:ss} UTC  {k.Fiyat,12}  ({k.Kaynak})");
+    return;
+}
+
 Console.WriteLine("=== PortfolioSim demo (veritabanı ile) ===");
 Console.WriteLine("Bu bir simülasyondur, gerçek alım-satım yapılmaz. Yatırım tavsiyesi değildir.\n");
 

@@ -21,7 +21,10 @@ public sealed class PortfoySimOturumu : IDisposable
     public IslemServisi Islemler { get; }
     public FiyatGecmisiServisi FiyatGecmisi { get; }
 
-    public PortfoySimOturumu(DbContextOptions<PortfolioSimContext> ayarlar, EmirMotoru motor)
+    /// <param name="gunluk">Fiyat geçmişindeki aykırı fiyat ve bakım olaylarının yazılacağı günlük (yoksa yazılmaz).</param>
+    /// <param name="aykiriAyarlar">Aykırı fiyat eşiği; verilmezse %10.</param>
+    public PortfoySimOturumu(DbContextOptions<PortfolioSimContext> ayarlar, EmirMotoru motor,
+        Gunluk.IUygulamaGunlugu? gunluk = null, Fiyat.AykiriFiyatAyarlari? aykiriAyarlar = null)
     {
         _baglam = new PortfolioSimContext(ayarlar);
         VeriTabaniBaslatici.Hazirla(_baglam);
@@ -33,12 +36,13 @@ public sealed class PortfoySimOturumu : IDisposable
         Varliklar = new VarlikServisi(new VarlikDeposu(_baglam), kayitBirimi);
         Emirler = new EmirServisi(emirDeposu, islemDeposu, kayitBirimi, motor);
         Islemler = new IslemServisi(islemDeposu, kayitBirimi);
-        FiyatGecmisi = new FiyatGecmisiServisi(new FiyatGecmisiDeposu(_baglam));
+        FiyatGecmisi = new FiyatGecmisiServisi(new FiyatGecmisiDeposu(_baglam), aykiriAyarlar: aykiriAyarlar, gunluk: gunluk);
     }
 
     /// <summary>Yerel SQLite dosyasıyla oturum açar (varsayılan: portfoysim.db).</summary>
-    public static PortfoySimOturumu DosyaIleAc(EmirMotoru motor, string dosyaYolu = BaglamAyarlari.VarsayilanDosya) =>
-        new(BaglamAyarlari.SqliteDosyasi(dosyaYolu), motor);
+    public static PortfoySimOturumu DosyaIleAc(EmirMotoru motor, string dosyaYolu = BaglamAyarlari.VarsayilanDosya,
+        Gunluk.IUygulamaGunlugu? gunluk = null, Fiyat.AykiriFiyatAyarlari? aykiriAyarlar = null) =>
+        new(BaglamAyarlari.SqliteDosyasi(dosyaYolu), motor, gunluk, aykiriAyarlar);
 
     public void Dispose() => _baglam.Dispose();
 }

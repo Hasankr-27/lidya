@@ -107,6 +107,12 @@ namespace PortfolioSim.UI
         private readonly Dictionary<string, decimal> _oncekiFiyatlar = new();
 
         /// <summary>Veritabanı dosyası exe'nin yanında durur; uygulama nereden başlatılırsa başlatılsın aynı dosya kullanılır.</summary>
+        /// <summary>Exe'nin yanındaki portfoysim.log: asistanın ve fiyat kaynaklarının yedeğe düşmesi, aykırı fiyatlar.</summary>
+        private readonly DosyaGunlugu _uygulamaGunlugu = new();
+
+        /// <summary>Aykırı fiyat eşiği (varsayılan %10; PORTFOYSIM_AYKIRI_ESIK ortam değişkeniyle değiştirilebilir).</summary>
+        private readonly AykiriFiyatAyarlari _aykiriAyarlar = AykiriFiyatAyarlari.OrtamdanOku();
+
         private static string VeritabaniYolu => Path.Combine(AppContext.BaseDirectory, "portfoysim.db");
 
         /// <summary>Arka planda hazırlanıp UI thread'inde ekrana basılan veri paketi.</summary>
@@ -128,7 +134,8 @@ namespace PortfolioSim.UI
 
             var kaynaklar = VeriKaynaklari.Kur(_http, _piyasa, VeritabaniKurOnbellegi.DosyaIle(VeritabaniYolu),
                 FinnhubFiyatSaglayici.AnahtariOku(),   // anahtar yoksa ABD hisseleri sessizce simülasyondan gelir
-                kapaliUclar: VeritabaniKapaliUcKaydi.DosyaIle(VeritabaniYolu));   // planda kapalı uçlar her açılışta denenmez
+                kapaliUclar: VeritabaniKapaliUcKaydi.DosyaIle(VeritabaniYolu),   // planda kapalı uçlar her açılışta denenmez
+                aykiriAyarlar: _aykiriAyarlar, gunluk: _uygulamaGunlugu);   // aykırı fiyat koruması; olaylar portfoysim.log'a
             _gunlukKur = kaynaklar.GunlukKur;
             _kurServisi = kaynaklar.KurServisi;
             _fiyatlar = kaynaklar.Fiyatlar;
@@ -144,7 +151,7 @@ namespace PortfolioSim.UI
             _varlikOzetiUreticisi = new VarlikOzetiUreticisi(_hesaplayici, _fiyatlar, _kurServisi, KomisyonOrani, kaynaklar.SirketVerisi);
             _piyasaGorunumuUreticisi = new PiyasaGorunumuUreticisi(_hesaplayici, _fiyatlar, kaynaklar.SirketVerisi);
             _asistanPaneli = new AsistanPaneli(
-                AsistanServisi.Kur(_http, KomisyonOrani, PortfoyOzetiAlAsync, VarlikOzetiAlAsync, new DosyaGunlugu(),
+                AsistanServisi.Kur(_http, KomisyonOrani, PortfoyOzetiAlAsync, VarlikOzetiAlAsync, _uygulamaGunlugu,
                     piyasaGorunumuKaynagi: PiyasaGorunumuAlAsync),
                 seciliSembol: () => (lueVarlik.GetSelectedDataRow() as VarlikSatiri)?.Sembol) { Dock = DockStyle.Fill };
             tabAsistan.Controls.Add(_asistanPaneli);
@@ -216,7 +223,7 @@ namespace PortfolioSim.UI
             {
                 var (hesap, kurUyarisi, fiyatGecmisi) = await Task.Run(async () =>
                 {
-                    _oturum = PortfoySimOturumu.DosyaIleAc(_motor, VeritabaniYolu);
+                    _oturum = PortfoySimOturumu.DosyaIleAc(_motor, VeritabaniYolu, _uygulamaGunlugu, _aykiriAyarlar);
 
                     // Grafik geçmişi: 7 günden eskiler silinir, son 24 saat okunur. Bu bir kolaylık özelliği;
                     // okunamazsa uygulama yine açılır, grafik boş başlar.
@@ -224,6 +231,9 @@ namespace PortfolioSim.UI
                     try
                     {
                         _oturum.FiyatGecmisi.EskileriTemizle(DateTime.UtcNow);
+                        // Aykırı fiyat filtresi son kayıtlı fiyatları bilsin: açılıştan sonraki ilk fiyat da denetlenir.
+                        if (_fiyatlar.AykiriFiltre is { } filtre)
+                            _oturum.FiyatGecmisi.FiltreyiBesle(filtre);
                         gecmis = _oturum.FiyatGecmisi.GosterimKayitlari(DateTime.UtcNow);
                     }
                     catch (Exception ex) when (ex is PortfoySimException or Microsoft.Data.Sqlite.SqliteException)
