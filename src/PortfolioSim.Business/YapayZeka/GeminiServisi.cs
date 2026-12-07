@@ -2,6 +2,7 @@ using System.Net;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using PortfolioSim.Business.Gunluk;
 using PortfolioSim.Domain.Enums;
 using PortfolioSim.Domain.Exceptions;
 
@@ -17,12 +18,16 @@ namespace PortfolioSim.Business.YapayZeka;
 /// bozuk yanıt olursa uygulama ÇÖKMEZ; cevap SahteYapayZekaServisi'nden (çevrimdışı yedek) gelir. Nedeni türüyle
 /// birlikte SonNeden'de tutulur (arayüz "429 kota", "zaman aşımı" gibi kısa sebebi gösterir), AktifKaynak
 /// "Çevrimdışı yedek" olur. 429 sonrası 1 dakika Gemini'ye hiç istek atılmaz.
+/// Her yedeğe düşüş ve Gemini'nin yeniden cevap vermesi uygulama günlüğüne (IUygulamaGunlugu) zaman damgasıyla yazılır.
 /// Yalnızca kullanıcı isteği kendisi iptal ederse (pencere kapandı) OperationCanceledException yukarı iletilir.
 /// </summary>
 public class GeminiServisi : IYapayZekaServisi
 {
     public const string Ad = "Gemini";
     public const string AnahtarOrtamDegiskeni = "GEMINI_API_KEY";
+
+    /// <summary>Günlük satırlarında görünen kaynak adı.</summary>
+    public const string GunlukKaynagi = "Asistan";
 
     /// <summary>Sunucu 429 döndürürse bu süre boyunca doğrudan yedek kullanılır.</summary>
     public static readonly TimeSpan KotaBeklemesi = TimeSpan.FromMinutes(1);
@@ -46,14 +51,16 @@ public class GeminiServisi : IYapayZekaServisi
     private readonly string? _ayarHatasi;
     private readonly IYapayZekaServisi _yedek;
     private readonly TimeProvider _zaman;
+    private readonly IUygulamaGunlugu? _gunluk;
     private DateTimeOffset? _kotaBitis;
 
     /// <param name="anahtar">Gemini API anahtarı; null/boşsa her soru yedekten cevaplanır. Bkz. AnahtariOku.</param>
     /// <param name="ayarlar">Model, uç nokta, zaman aşımı; null ise her soru yedekten cevaplanır.</param>
     /// <param name="ayarHatasi">Ayarlar okunamadıysa nedeni (SonNeden'de gösterilir).</param>
     /// <param name="yedek">Gemini kullanılamayınca cevap veren servis; verilmezse SahteYapayZekaServisi.</param>
+    /// <param name="gunluk">Yedeğe düşme nedenlerinin yazılacağı günlük; verilmezse günlük tutulmaz.</param>
     public GeminiServisi(HttpClient http, string? anahtar, GeminiAyarlari? ayarlar, IYapayZekaServisi? yedek = null,
-        string? ayarHatasi = null, TimeProvider? zaman = null)
+        string? ayarHatasi = null, TimeProvider? zaman = null, IUygulamaGunlugu? gunluk = null)
     {
         _http = http;
         _anahtar = string.IsNullOrWhiteSpace(anahtar) ? null : anahtar.Trim();
@@ -61,10 +68,12 @@ public class GeminiServisi : IYapayZekaServisi
         _ayarHatasi = ayarHatasi;
         _yedek = yedek ?? new SahteYapayZekaServisi();
         _zaman = zaman ?? TimeProvider.System;
+        _gunluk = gunluk;
 
         // Henüz soru sorulmadı: gösterge, ilk cevabın nereden gelmesinin beklendiğini söyler.
         AktifKaynak = Kullanilabilir ? Ad : _yedek.AktifKaynak;
-        SonNeden = KullanilamamaNedeni() is { } neden ? new YedekNedeni(neden.Tur, neden.Message, _zaman.GetUtcNow()) : null;
+        if (KullanilamamaNedeni() is { } neden)
+            YedegeDus(neden, "Açılışta Gemini kullanılamıyor");
     }
 
     /// <summary>Anahtar ve ayarlar tamam mı? Değilse Gemini'ye hiç istek atılmaz.</summary>
@@ -98,17 +107,32 @@ public class GeminiServisi : IYapayZekaServisi
                 throw new YapayZekaYanitiAlinamadiException(YapayZekaHataTuru.Kota, "Gemini kotası doldu (HTTP 429); bir dakika yedek kullanılıyor");
 
             string cevap = await GeminiyeSorAsync(sistemTalimati, gecmis, kullaniciMesaji, iptal);
-            AktifKaynak = Ad;
-            SonNeden = null;
+            GeminiyeDon();
             return cevap;
         }
         catch (YapayZekaYanitiAlinamadiException ex)
         {
             // Uygulama çökmesin: aynı soruyu çevrimdışı yedeğe sor.
-            AktifKaynak = _yedek.AktifKaynak;
-            SonNeden = new YedekNedeni(ex.Tur, ex.Message, _zaman.GetUtcNow());
+            YedegeDus(ex, "Çevrimdışı yedeğe düşüldü");
             return await _yedek.CevapUretAsync(sistemTalimati, gecmis, kullaniciMesaji, iptal);
         }
+    }
+
+    /// <summary>Gemini cevap verdi: gösterge yeşile döner; önceden yedekteysek bu da günlüğe yazılır.</summary>
+    private void GeminiyeDon()
+    {
+        if (SonNeden is not null)
+            _gunluk?.Yaz(GunlukKaynagi, $"Gemini yeniden yanıt veriyor (model: {Model})");
+        AktifKaynak = Ad;
+        SonNeden = null;
+    }
+
+    /// <summary>Yedeğe geçer, nedeni saklar ve günlüğe "[Tür] ayrıntı" olarak yazar.</summary>
+    private void YedegeDus(YapayZekaYanitiAlinamadiException hata, string baslik)
+    {
+        AktifKaynak = _yedek.AktifKaynak;
+        SonNeden = new YedekNedeni(hata.Tur, hata.Message, _zaman.GetUtcNow());
+        _gunluk?.Yaz(GunlukKaynagi, $"{baslik} [{SonNeden.KisaMetin}]: {SonNeden.Ayrinti}");
     }
 
     private YapayZekaYanitiAlinamadiException? KullanilamamaNedeni() =>

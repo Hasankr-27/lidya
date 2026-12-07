@@ -8,6 +8,7 @@ using DevExpress.XtraGrid;
 using DevExpress.XtraGrid.Views.Grid;
 using PortfolioSim.Business.Fiyat;
 using PortfolioSim.Business.Gecmis;
+using PortfolioSim.Business.Gunluk;
 using PortfolioSim.Business.Kur;
 using PortfolioSim.Business.Motor;
 using PortfolioSim.Business.Portfoy;
@@ -134,12 +135,13 @@ namespace PortfolioSim.UI
             _hesaplayici = new PortfoyHesaplayici(_fiyatlar, _kurServisi);
 
             // Asistan: Gemini (GEMINI_API_KEY tanımlıysa), olmazsa çevrimdışı yedek. Komisyon oranı emir motoruyla aynı.
+            // Yedeğe düşme nedenleri exe'nin yanındaki portfoysim.log dosyasına zaman damgasıyla yazılır.
             // Portföy sorularında yalnızca AKTİF simülasyonun özeti gönderilir (bkz. PortfoyOzetiAlAsync).
             // Tavsiye/değerlendirme sorularında ayrıca o varlığın özeti (ABD hisselerinde Finnhub haber/analist verisiyle).
             _ozetUreticisi = new PortfoyOzetiUreticisi(_hesaplayici, _fiyatlar);
             _varlikOzetiUreticisi = new VarlikOzetiUreticisi(_hesaplayici, _fiyatlar, _kurServisi, KomisyonOrani, kaynaklar.SirketVerisi);
             _asistanPaneli = new AsistanPaneli(
-                AsistanServisi.Kur(_http, KomisyonOrani, PortfoyOzetiAlAsync, VarlikOzetiAlAsync),
+                AsistanServisi.Kur(_http, KomisyonOrani, PortfoyOzetiAlAsync, VarlikOzetiAlAsync, new DosyaGunlugu()),
                 seciliSembol: () => (lueVarlik.GetSelectedDataRow() as VarlikSatiri)?.Sembol) { Dock = DockStyle.Fill };
             tabAsistan.Controls.Add(_asistanPaneli);
 

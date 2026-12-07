@@ -205,13 +205,15 @@ public sealed class AsistanServisi
     /// <param name="komisyonOrani">Emir motorunun oranı; talimatta ve yedek cevapta aynı oran anlatılır.</param>
     /// <param name="portfoyOzetiKaynagi">Aktif simülasyonun özeti (portföy soruları için); bkz. kurucu.</param>
     /// <param name="varlikOzetiKaynagi">Bir varlığın özeti (tavsiye/değerlendirme soruları için); bkz. kurucu.</param>
+    /// <param name="gunluk">Yedeğe düşme nedenlerinin yazılacağı uygulama günlüğü (isteğe bağlı).</param>
     public static AsistanServisi Kur(HttpClient http, decimal komisyonOrani,
         Func<CancellationToken, Task<string?>>? portfoyOzetiKaynagi = null,
-        Func<VarlikOzetiIstegi, CancellationToken, Task<VarlikDegerlendirmesi?>>? varlikOzetiKaynagi = null)
+        Func<VarlikOzetiIstegi, CancellationToken, Task<VarlikDegerlendirmesi?>>? varlikOzetiKaynagi = null,
+        Gunluk.IUygulamaGunlugu? gunluk = null)
     {
         var yedek = new SahteYapayZekaServisi(komisyonOrani);
         var ayarlar = GeminiAyarlari.Oku(out string? ayarHatasi);
-        var gemini = new GeminiServisi(http, GeminiServisi.AnahtariOku(), ayarlar, yedek, ayarHatasi);
+        var gemini = new GeminiServisi(http, GeminiServisi.AnahtariOku(), ayarlar, yedek, ayarHatasi, gunluk: gunluk);
         return new AsistanServisi(gemini, SistemTalimati.Olustur(komisyonOrani), portfoyOzetiKaynagi, varlikOzetiKaynagi);
     }
 
