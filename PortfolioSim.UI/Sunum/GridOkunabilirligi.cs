@@ -1,5 +1,8 @@
 using System.Runtime.CompilerServices;
+using DevExpress.Images;
 using DevExpress.Utils;
+using DevExpress.Utils.Drawing;
+using DevExpress.Utils.Svg;
 using DevExpress.XtraGrid;
 using DevExpress.XtraGrid.Views.Grid;
 using DevExpress.XtraGrid.Views.Grid.ViewInfo;
@@ -48,12 +51,16 @@ public static class GridOkunabilirligi
         public bool KolonOlcumuBekliyor { get; set; } = true;
         public bool Yerlesiyor { get; set; }
         public string BosMesaj { get; set; } = "";
+        public string? BosIpucu { get; set; }
+        public SvgImage? BosSimge { get; set; }
         public Control? OzetSeridi { get; set; }
     }
 
     /// <summary>Grid oluşturulurken bir kez çağrılır.</summary>
     /// <param name="bosMesaj">Hiç satır yokken grid'in ortasında yazacak açıklama.</param>
-    public static void Uygula(GridView gorunum, string bosMesaj)
+    /// <param name="ipucu">Mesajın altında kullanıcıyı eyleme yönlendiren kısa ipucu (yoksa null).</param>
+    /// <param name="simge">Mesajın üstündeki küçük simge: DevExpress simge kütüphanesinden SVG yolu (yoksa null).</param>
+    public static void Uygula(GridView gorunum, string bosMesaj, string? ipucu = null, string? simge = null)
     {
         gorunum.Appearance.Row.Font = HucreYazisi;
         gorunum.Appearance.Row.Options.UseFont = true;
@@ -68,6 +75,8 @@ public static class GridOkunabilirligi
 
         var durum = Durumlar.GetValue(gorunum, _ => new GridDurumu());
         durum.BosMesaj = bosMesaj;
+        durum.BosIpucu = ipucu;
+        durum.BosSimge = simge is null ? null : ImageResourceCache.Default.GetSvgImage(simge);
         var grid = gorunum.GridControl;
 
         // Kolon genişlikleri grid boyutu veya satır sayısı değişince yeniden ölçülür (her 3 sn'lik tazelemede değil,
@@ -92,15 +101,62 @@ public static class GridOkunabilirligi
             });
         };
 
-        // Hiç satır yokken: ortada açıklayıcı mesaj (filtre yüzünden boşsa farklı mesaj).
+        // Hiç satır yokken: ortada simge + mesaj + eylem ipucu (filtre yüzünden boşsa yalnızca filtre mesajı).
         gorunum.CustomDrawEmptyForeground += (_, e) =>
         {
             bool filtreli = gorunum.ActiveFilterEnabled && !string.IsNullOrEmpty(gorunum.ActiveFilterString);
-            string mesaj = filtreli ? "Filtreye uyan kayıt yok." : durum.BosMesaj;
-            using var firca = new SolidBrush(Tema.IkincilMetin);
-            using var bicim = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
-            e.Cache.DrawString(mesaj, BosMesajYazisi, firca, e.Bounds, bicim);
+            if (filtreli)
+                BosDurumuCiz(e.Cache, e.Bounds, "Filtreye uyan kayıt yok.", null, null);
+            else
+                BosDurumuCiz(e.Cache, e.Bounds, durum.BosMesaj, durum.BosIpucu, durum.BosSimge);
         };
+    }
+
+    private const int SimgeBoyutu = 40;
+
+    /// <summary>
+    /// Boş durumu çizer: üstte küçük simge (soluk), ortada mesaj (gövde rengi), altta soluk eylem ipucu.
+    /// Üçü birlikte alanın ortasına yerleşir; olmayan parça yer kaplamaz.
+    /// </summary>
+    private static void BosDurumuCiz(GraphicsCache cache, Rectangle alan, string mesaj, string? ipucu, SvgImage? simge)
+    {
+        const TextFormatFlags bicim = TextFormatFlags.HorizontalCenter | TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix;
+        int genislik = Math.Max(0, Math.Min(alan.Width - 40, 520));
+        int mesajYuksekligi = TextRenderer.MeasureText(mesaj, BosMesajYazisi, new Size(genislik, 0), bicim).Height;
+        int ipucuYuksekligi = ipucu is null ? 0 : TextRenderer.MeasureText(ipucu, Yazilar.Etiket, new Size(genislik, 0), bicim).Height;
+        int toplam = (simge is null ? 0 : SimgeBoyutu + 12) + mesajYuksekligi + (ipucu is null ? 0 : 6 + ipucuYuksekligi);
+
+        int x = alan.Left + (alan.Width - genislik) / 2;
+        int y = alan.Top + Math.Max(0, (alan.Height - toplam) / 2);
+
+        if (simge is not null)
+        {
+            var kutu = new Rectangle(alan.Left + (alan.Width - SimgeBoyutu) / 2, y, SimgeBoyutu, SimgeBoyutu);
+            // Simge tek renk, soluk tonda: dikkat çekmez, yalnızca boşluğu anlamlandırır.
+            cache.DrawSvgImage(simge, kutu, SolukSimgePaleti());
+            y += SimgeBoyutu + 12;
+        }
+        TextRenderer.DrawText(cache.Graphics, mesaj, BosMesajYazisi, new Rectangle(x, y, genislik, mesajYuksekligi), Tema.Metin, bicim);
+        y += mesajYuksekligi + 6;
+        if (ipucu is not null)
+            TextRenderer.DrawText(cache.Graphics, ipucu, Yazilar.Etiket, new Rectangle(x, y, genislik, ipucuYuksekligi), Tema.IkincilMetin, bicim);
+    }
+
+    private static SvgPalette? _solukSimgePaleti;
+
+    /// <summary>
+    /// DevExpress simgelerindeki renk sınıflarının (Black, Blue, Red…) hepsini ikincil metnin zemine karışmış tonuna
+    /// çeken palet. Renk Tema'dan, yani skin paletinden türetilir.
+    /// </summary>
+    private static SvgPalette SolukSimgePaleti()
+    {
+        if (_solukSimgePaleti is not null)
+            return _solukSimgePaleti;
+        var palet = new SvgPalette();
+        var renk = Tema.Karistir(Tema.IkincilMetin, Tema.Zemin, 0.25);
+        foreach (var ad in new[] { "Black", "White", "Blue", "Red", "Green", "Yellow" })
+            palet.Colors.Add(new SvgColor(ad, renk));
+        return _solukSimgePaleti = palet;
     }
 
     /// <summary>

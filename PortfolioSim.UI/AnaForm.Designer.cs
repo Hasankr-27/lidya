@@ -566,7 +566,8 @@ namespace PortfolioSim.UI
                 sekme.Padding = sekme == tabAsistan ? Padding.Empty : new Padding(KenarBoslugu);
 
             // Portföy
-            (gridPortfoy, gvPortfoy) = GridOlustur(tabPortfoy, "Henüz pozisyonunuz yok. Emir vererek başlayabilirsiniz.");
+            (gridPortfoy, gvPortfoy) = GridOlustur(tabPortfoy, "Henüz pozisyonunuz yok.",
+                BosDurumIpucu, "svgimages/chart/charttype_pie.svg");
             KolonEkle(gvPortfoy, "Sembol", "Sembol", 95);
             KolonEkle(gvPortfoy, "Adet", "Adet", 80, siralamaAlani: "AdetSayi");
             KolonEkle(gvPortfoy, "GuncelFiyat", "Güncel fiyat", 110, siralamaAlani: "GuncelFiyatSayi");
@@ -577,7 +578,8 @@ namespace PortfolioSim.UI
             KolonEkle(gvPortfoy, "KarZararYuzdesi", "K/Z %", 95, siralamaAlani: "KarZararYuzdesiSayi");
 
             // Emirler
-            (gridEmirler, gvEmirler) = GridOlustur(tabEmirler, "Henüz emir yok. Emir vererek başlayabilirsiniz.");
+            (gridEmirler, gvEmirler) = GridOlustur(tabEmirler, "Henüz emir yok.",
+                BosDurumIpucu, "svgimages/business%20objects/bo_order.svg");
             KolonEkle(gvEmirler, "No", "No", 50, sagaYasla: true);
             KolonEkle(gvEmirler, "Tarih", "Tarih", 140, siralamaAlani: "Zaman", sagaYasla: false);
             KolonEkle(gvEmirler, "Sembol", "Sembol", 95);
@@ -643,7 +645,8 @@ namespace PortfolioSim.UI
         /// </summary>
         private void YatirimlarSekmesiniOlustur()
         {
-            (gridYatirimlar, gvYatirimlar) = GridOlustur(tabYatirimlar, "Henüz işlem yok. Emir vererek başlayabilirsiniz.");
+            (gridYatirimlar, gvYatirimlar) = GridOlustur(tabYatirimlar, "Henüz gerçekleşmiş işlem yok.",
+                BosDurumIpucu, "svgimages/business%20objects/bo_audit_changehistory.svg");
             KolonEkle(gvYatirimlar, "Tarih", "Tarih / saat", 150, siralamaAlani: "Zaman", sagaYasla: false);
             KolonEkle(gvYatirimlar, "Sembol", "Sembol", 95);
             KolonEkle(gvYatirimlar, "Yon", "Yön", 70);
@@ -916,7 +919,11 @@ namespace PortfolioSim.UI
         }
 
         /// <summary>Salt okunur, satır ekleme/silme kapalı bir grid oluşturup kapsayıcıya (sekme, diyalog) yerleştirir.</summary>
-        internal static (GridControl grid, GridView gorunum) GridOlustur(Control kap, string bosMesaj)
+        /// <summary>Boş gridlerin altındaki eylem ipucu: kullanıcıyı ilk adıma yönlendirir.</summary>
+        private const string BosDurumIpucu = "Sağdaki panelden emir vererek başlayın.";
+
+        internal static (GridControl grid, GridView gorunum) GridOlustur(Control kap, string bosMesaj,
+            string? bosIpucu = null, string? bosSimge = null)
         {
             var grid = new GridControl { Dock = DockStyle.Fill };
             var gorunum = new GridView(grid);
@@ -954,7 +961,7 @@ namespace PortfolioSim.UI
             }
 
             // Okunabilirlik (dört grid için ortak): büyük yazı, kalın başlıklar, ferah satırlar, genişliğe oturan kolonlar.
-            GridOkunabilirligi.Uygula(gorunum, bosMesaj);
+            GridOkunabilirligi.Uygula(gorunum, bosMesaj, bosIpucu, bosSimge);
 
             // Sembol kolonu piyasa renginde rozet olarak çizilir (ABD mavi, BIST yeşil, Döviz turuncu).
             gorunum.CustomDrawCell += (_, e) => SembolRozeti.Ciz(gorunum, e);
