@@ -58,7 +58,8 @@ public class GecmisDoldurucu
         new(BaglamAyarlari.SqliteDosyasi(dosyaYolu),
         [
             new TcmbGecmisKaynagi(http),
-            new FinnhubGecmisKaynagi(http, finnhubAnahtari),
+            // Mum ucu ücretsiz planda kapalı: 403 veritabanında hatırlanır, her açılışta yeniden denenmez.
+            new FinnhubGecmisKaynagi(http, finnhubAnahtari, kapaliUclar: Servisler.VeritabaniKapaliUcKaydi.DosyaIle(dosyaYolu)),
             new SimuleGecmisKaynagi(guncelFiyatlar),
         ]);
 

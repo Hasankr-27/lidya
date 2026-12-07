@@ -179,6 +179,41 @@ namespace PortfolioSim.Data.Migrations
                     b.ToTable("Islemler");
                 });
 
+            modelBuilder.Entity("PortfolioSim.Domain.Modeller.KapaliUc", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("AnahtarIzi")
+                        .IsRequired()
+                        .HasMaxLength(12)
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("DogrulamaZamani")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("HttpKodu")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Saglayici")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Uc")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Saglayici", "Uc")
+                        .IsUnique();
+
+                    b.ToTable("KapaliUclar", (string)null);
+                });
+
             modelBuilder.Entity("PortfolioSim.Domain.Modeller.KurKaydi", b =>
                 {
                     b.Property<int>("Id")

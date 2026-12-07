@@ -67,9 +67,13 @@ public class FiyatGecmisiServisi
         return yeniler;
     }
 
-    /// <summary>Grafikte gösterilecek kayıtlar (dakikalık son 24 saat + günlük son 30 iş günü), eskiden yeniye.</summary>
+    /// <summary>Grafikte gösterilecek kayıtlar (dakikalık son 24 saat + günlük son 60 iş günü), eskiden yeniye.</summary>
     public IReadOnlyList<FiyatKaydi> GosterimKayitlari(DateTime simdiUtc) =>
         _depo.GosterimKayitlari(simdiUtc - GosterimSuresi, GunlukBaslangic(simdiUtc));
+
+    /// <summary>Bir varlığın son <paramref name="gunSayisi"/> takvim gününün kayıtları (dakikalık + günlük), eskiden yeniye.</summary>
+    public IReadOnlyList<FiyatKaydi> VarlikGecmisi(int varlikId, DateTime simdiUtc, int gunSayisi = 30) =>
+        _depo.VarlikKayitlari(varlikId, simdiUtc.AddDays(-gunSayisi));
 
     /// <summary>Saklama süresini aşan kayıtları siler (dakikalık: 7 gün, günlük: pencere dışı); silinen toplam sayıyı döner.</summary>
     public int EskileriTemizle(DateTime simdiUtc) =>

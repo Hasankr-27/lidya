@@ -22,6 +22,7 @@ public class PortfolioSimContext : DbContext
     public DbSet<Islem> Islemler => Set<Islem>();
     public DbSet<KurKaydi> Kurlar => Set<KurKaydi>();
     public DbSet<FiyatKaydi> FiyatGecmisi => Set<FiyatKaydi>();
+    public DbSet<KapaliUc> KapaliUclar => Set<KapaliUc>();
 
     // Tüm tablolar için ortak kurallar tek yerden:
     // para/fiyat alanları aynı hassasiyette, enum'lar okunabilir metin olarak saklanır.
@@ -92,6 +93,16 @@ public class PortfolioSimContext : DbContext
             f.Property(x => x.Tur).HasDefaultValue(FiyatKaydiTuru.Dakikalik);   // bu alanlardan önceki kayıtlar dakikalıktı
             f.HasIndex(x => new { x.VarlikId, x.Zaman });
             f.HasIndex(x => x.Zaman);
+        });
+
+        // Planda kapalı API uçları: her açılışta aynı uca boşuna istek atılmasın diye. Sağlayıcı + uç başına tek kayıt.
+        model.Entity<KapaliUc>(k =>
+        {
+            k.ToTable("KapaliUclar");
+            k.Property(x => x.Saglayici).IsRequired().HasMaxLength(KapaliUc.SaglayiciEnUzun);
+            k.Property(x => x.Uc).IsRequired().HasMaxLength(KapaliUc.UcEnUzun);
+            k.Property(x => x.AnahtarIzi).IsRequired().HasMaxLength(KapaliUc.AnahtarIziUzunlugu);
+            k.HasIndex(x => new { x.Saglayici, x.Uc }).IsUnique();
         });
 
         model.Entity<Islem>(i =>

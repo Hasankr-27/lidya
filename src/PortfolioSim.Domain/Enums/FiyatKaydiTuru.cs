@@ -6,6 +6,6 @@ public enum FiyatKaydiTuru
     /// <summary>Uygulama açıkken canlı fiyattan dakikada bir alınan kayıt (7 gün saklanır, "24 saat" grafiği).</summary>
     Dakikalik,
 
-    /// <summary>Günde bir kapanış/referans fiyatı (geçmiş doldurma; 30 iş günü saklanır, "30 gün" grafiği).</summary>
+    /// <summary>Günde bir kapanış/referans fiyatı (geçmiş doldurma; 60 iş günü saklanır, grafikte son 30 iş günü).</summary>
     Gunluk,
 }

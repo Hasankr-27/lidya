@@ -32,6 +32,8 @@ public static class Ornek
 
     public static Varlik Aapl() => new("AAPL", "Apple", VarlikTuru.Hisse, Piyasa.ABD, ParaBirimi.USD);
 
+    public static Varlik Msft() => new("MSFT", "Microsoft", VarlikTuru.Hisse, Piyasa.ABD, ParaBirimi.USD);
+
     public static Hesap TryHesap(decimal bakiye)
     {
         var hesap = new Hesap("Test Hesabı");

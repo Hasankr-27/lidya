@@ -10,6 +10,7 @@ namespace PortfolioSim.Business.Fiyat;
 ///   Piyasa.Doviz → DovizFiyatSaglayici (TCMB günlük kuru) + simüle gün içi hareket
 ///   Piyasa.BIST  → simülasyon (gerçek kaynak bağlı değil)
 ///   Kur çevirisi → TCMB kuru, alınamazsa simüle kur (YedekliKurServisi)
+///   Şirket verisi (asistan) → FinnhubSirketVerisiKaynagi, yalnızca Piyasa.ABD
 ///
 /// Gerçek kaynaklardan biri hata verirse BilesikFiyatSaglayici o varlığı simülasyondan fiyatlar ve
 /// kullanılan kaynağı günlüğe yazar. FINNHUB_API_KEY tanımlı değilse Finnhub hiç kaydedilmez:
@@ -28,14 +29,22 @@ public sealed class VeriKaynaklari
     /// <summary>Emir motoru ve portföy hesaplayıcının kullandığı fiyat kaynağı.</summary>
     public BilesikFiyatSaglayici Fiyatlar { get; }
 
+    /// <summary>
+    /// ABD hisseleri için şirket verisi (haber, analist, temel; Finnhub). Anahtar yoksa da kurulur: istek atmaz,
+    /// her uç "anahtar tanımlı değil" döner ve asistan bu veriye ulaşamadığını söyler.
+    /// </summary>
+    public Sirket.ISirketVerisiKaynagi SirketVerisi { get; }
+
     /// <summary>Finnhub sağlayıcısı; anahtar yoksa null.</summary>
     public FinnhubFiyatSaglayici? Finnhub { get; }
 
-    private VeriKaynaklari(SimuleFiyatSaglayici piyasa, GunlukKurServisiTemel gunlukKur, FinnhubFiyatSaglayici? finnhub)
+    private VeriKaynaklari(SimuleFiyatSaglayici piyasa, GunlukKurServisiTemel gunlukKur, FinnhubFiyatSaglayici? finnhub,
+        Sirket.ISirketVerisiKaynagi sirketVerisi)
     {
         Piyasa = piyasa;
         GunlukKur = gunlukKur;
         Finnhub = finnhub;
+        SirketVerisi = sirketVerisi;
         KurServisi = new YedekliKurServisi(gunlukKur, new SimuleKurServisi(piyasa));
 
         Fiyatlar = new BilesikFiyatSaglayici(yedekSaglayici: piyasa);   // kayıtsız piyasa (BIST) ve hatalarda simülasyon
@@ -52,8 +61,14 @@ public sealed class VeriKaynaklari
     /// Kur servisi; verilmezse TcmbKurServisi. Örneğin new FrankfurterKurServisi(http) verilebilir:
     /// ikisi de GunlukKurServisiTemel olduğu için başka hiçbir şey değişmez (çok biçimlilik).
     /// </param>
+    /// <param name="kapaliUclar">
+    /// Planda kapalÄ± API uÃ§larÄ±nÄ±n kaydÄ± (uygulamada VeritabaniKapaliUcKaydi: kapanÄ±p aÃ§Ä±lsa da hatÄ±rlanÄ±r);
+    /// verilmezse yalnÄ±zca bellekte.
+    /// </param>
+    /// </param>
     public static VeriKaynaklari Kur(HttpClient http, SimuleFiyatSaglayici piyasa, IKurOnbellegi? kurOnbellegi,
-        string? finnhubAnahtari, GunlukKurServisiTemel? gunlukKur = null, TimeProvider? zaman = null)
+        string? finnhubAnahtari, GunlukKurServisiTemel? gunlukKur = null, TimeProvider? zaman = null,
+        Servisler.KapaliUcKaydi? kapaliUclar = null)
     {
         gunlukKur ??= new TcmbKurServisi(http, kurOnbellegi, zaman);
 
@@ -61,6 +76,7 @@ public sealed class VeriKaynaklari
             ? null
             : new FinnhubFiyatSaglayici(http, piyasa, finnhubAnahtari, zaman);
 
-        return new VeriKaynaklari(piyasa, gunlukKur, finnhub);
+        return new VeriKaynaklari(piyasa, gunlukKur, finnhub, new Sirket.FinnhubSirketVerisiKaynagi(http, finnhubAnahtari, zaman,
+            kapaliUclar: kapaliUclar));
     }
 }

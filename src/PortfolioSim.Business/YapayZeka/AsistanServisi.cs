@@ -1,3 +1,5 @@
+using PortfolioSim.Business.Gorunum;
+using PortfolioSim.Business.Sirket;
 using PortfolioSim.Domain.Exceptions;
 
 namespace PortfolioSim.Business.YapayZeka;
@@ -6,8 +8,12 @@ namespace PortfolioSim.Business.YapayZeka;
 /// Asistan sohbetini yönetir; arayüz yalnızca bu sınıfı çağırır (iş mantığı arayüze yazılmaz).
 ///   - Soruyu doğrular (boş veya çok uzun olamaz).
 ///   - Modele tüm geçmişi değil, yalnızca son <see cref="BaglamMesajSayisi"/> mesajı bağlam olarak gönderir.
-///   - Soru portföyle ilgiliyse (NiyetSiniflandirici) aktif simülasyonun özetini sistem talimatının sonuna ekler;
-///     genel bilgi sorusunda eklemez (gereksiz veri ve token yok).
+///   - Soru portföyle ilgiliyse (NiyetSiniflandirici) aktif simülasyonun özetini sistem talimatının sonuna ekler.
+///   - Soru bir varlık için tavsiye/değerlendirme istiyorsa ("AAPL alayım mı?") o varlığın özetini ekler;
+///     birden fazla varlık geçiyorsa en fazla <see cref="NiyetSiniflandirici.EnFazlaVarlik"/> tanesini.
+///   - Soru sembol belirtmeden tavsiye ya da piyasa hareketi istiyorsa ("Ne alayım?", "Bugün öne çıkanlar")
+///     tüm kataloğun piyasa görünümünü (PiyasaGorunumuUreticisi) ekler.
+///   - Genel bilgi sorusunda hiçbir veri eklenmez (gereksiz veri ve token yok).
 ///   - Sohbet geçmişini BELLEKTE tutar; veritabanına yazmaz. Uygulama kapanınca sohbet silinir.
 /// Hangi yapay zeka servisiyle konuştuğunu bilmez: IYapayZekaServisi (Gemini ya da çevrimdışı yedek) dışarıdan verilir.
 /// </summary>
@@ -19,26 +25,55 @@ public sealed class AsistanServisi
     /// <summary>Bir sorunun en fazla karakter sayısı.</summary>
     public const int EnUzunSoru = 1000;
 
+    /// <summary>Durum bildirimleri (arayüzdeki "veriler getiriliyor..." göstergesi için).</summary>
+    public const string DurumVerilerGetiriliyor = "Veriler getiriliyor";
+    public const string DurumYaziyor = "Asistan yazıyor";
+
     /// <summary>Özet alınamadığında talimata eklenen not: model sayı uydurmasın.</summary>
     public const string OzetYokNotu =
         "Kullanıcı portföyünü sordu ama portföy özeti şu an alınamadı. Portföy hakkında sayı verme; " +
         "verilere şu an ulaşılamadığını söyle.";
 
+    /// <summary>Varlık özeti alınamadığında talimata eklenen not.</summary>
+    public static string VarlikOzetYokNotu(string sembol) =>
+        $"Kullanıcı {sembol} hakkında soru sordu ama {sembol} için veriler şu an alınamadı. {sembol} hakkında sayı verme; " +
+        "bu verilere şu an ulaşamadığını söyle.";
+
+    /// <summary>Piyasa görünümü alınamadığında talimata eklenen not.</summary>
+    public const string PiyasaOzetYokNotu =
+        "Kullanıcı sembol belirtmeden tavsiye ya da piyasa hareketlerini sordu ama piyasa görünümü şu an alınamadı. " +
+        "Hiçbir varlık için sayı verme; tek cümlede tavsiye vermediğini söyle, verilere şu an ulaşamadığını belirt ve " +
+        "hangi varlığı incelemek istediğini sor.";
+
     private readonly IYapayZekaServisi _servis;
     private readonly string _sistemTalimati;
     private readonly Func<CancellationToken, Task<string?>>? _portfoyOzetiKaynagi;
+    private readonly Func<VarlikOzetiIstegi, CancellationToken, Task<VarlikDegerlendirmesi?>>? _varlikOzetiKaynagi;
+    private readonly Func<CancellationToken, Task<string?>>? _piyasaGorunumuKaynagi;
     private readonly List<SohbetMesaji> _gecmis = new();
 
     /// <param name="portfoyOzetiKaynagi">
     /// Aktif simülasyonun özet metnini veren fonksiyon (bkz. PortfoyOzetiUreticisi). Yalnızca portföy sorusunda çağrılır;
     /// null dönerse (ör. henüz simülasyon açılmadı) özet eklenmez. Verilmezse asistan yalnızca genel bilgi verir.
     /// </param>
+    /// <param name="varlikOzetiKaynagi">
+    /// Bir varlığın özetini veren fonksiyon (bkz. VarlikOzetiUreticisi). Yalnızca tavsiye/değerlendirme sorusunda,
+    /// mesajda geçen her varlık için (en fazla iki) çağrılır; null dönerse "veriye ulaşılamadı" notu eklenir.
+    /// </param>
+    /// <param name="piyasaGorunumuKaynagi">
+    /// Tüm kataloğun piyasa görünümünü veren fonksiyon (bkz. PiyasaGorunumuUreticisi). Yalnızca sembolsüz tavsiye ve
+    /// piyasa hareketi sorularında çağrılır; null dönerse ya da verilmezse "veriye ulaşılamadı" notu eklenir.
+    /// </param>
     public AsistanServisi(IYapayZekaServisi servis, string sistemTalimati,
-        Func<CancellationToken, Task<string?>>? portfoyOzetiKaynagi = null)
+        Func<CancellationToken, Task<string?>>? portfoyOzetiKaynagi = null,
+        Func<VarlikOzetiIstegi, CancellationToken, Task<VarlikDegerlendirmesi?>>? varlikOzetiKaynagi = null,
+        Func<CancellationToken, Task<string?>>? piyasaGorunumuKaynagi = null)
     {
         _servis = servis;
         _sistemTalimati = sistemTalimati;
         _portfoyOzetiKaynagi = portfoyOzetiKaynagi;
+        _varlikOzetiKaynagi = varlikOzetiKaynagi;
+        _piyasaGorunumuKaynagi = piyasaGorunumuKaynagi;
     }
 
     /// <summary>Tüm sohbet (en eskiden yeniye). Dışarıdan değiştirilemez.</summary>
@@ -50,46 +85,120 @@ public sealed class AsistanServisi
     /// <summary>Kullanılan servis (örn. GeminiServisi ise son hatayı göstermek için).</summary>
     public IYapayZekaServisi Servis => _servis;
 
+    /// <summary>Gemini ile çalışılıyorsa en son yedeğe düşme nedeni; Gemini cevap veriyorsa ya da servis başkaysa null.</summary>
+    public YedekNedeni? YedekNedeni => (_servis as GeminiServisi)?.SonNeden;
+
+    /// <summary>
+    /// Arayüzdeki "Yeniden dene" düğmesi: Gemini'ye yeniden bağlanmayı dener (bkz. GeminiServisi.YenidenDeneAsync).
+    /// Servis Gemini değilse denenecek bir şey yoktur, false döner.
+    /// </summary>
+    public Task<bool> YenidenDeneAsync(CancellationToken iptal = default) =>
+        _servis is GeminiServisi gemini ? gemini.YenidenDeneAsync(iptal) : Task.FromResult(false);
+
     /// <summary>Son sorunun niyeti.</summary>
     public SoruNiyeti SonNiyet { get; private set; }
 
-    /// <summary>Son portföy sorusunda özet alınamadıysa nedeni; alındıysa null.</summary>
+    /// <summary>Son soruda bir özet (portföy ya da varlık) alınamadıysa nedeni; alındıysa null.</summary>
     public string? SonOzetHatasi { get; private set; }
 
     /// <summary>
     /// Soruyu sorar, cevabı geçmişe ekleyip döndürür. Soru ile cevap geçmişe birlikte eklenir;
     /// istek iptal edilirse geçmiş değişmez.
     /// </summary>
+    /// <param name="durum">
+    /// İsteğe bağlı ilerleme bildirimi: veri gerekiyorsa önce <see cref="DurumVerilerGetiriliyor"/>,
+    /// model çağrılırken <see cref="DurumYaziyor"/>. Arayüz bununla bekleme balonunun yazısını değiştirir.
+    /// </param>
     /// <exception cref="GecersizSoruException">Soru boş veya çok uzun.</exception>
-    public async Task<SohbetMesaji> SorAsync(string soru, CancellationToken iptal = default)
+    public async Task<SohbetMesaji> SorAsync(string soru, CancellationToken iptal = default, IProgress<string>? durum = null)
     {
         soru = Dogrula(soru);
 
         SonNiyet = NiyetSiniflandirici.Siniflandir(soru);
-        string talimat = _sistemTalimati;
-        bool ozetEklendi = false;
-        if (SonNiyet == SoruNiyeti.Portfoy && _portfoyOzetiKaynagi is not null)
+        SonOzetHatasi = null;
+        bool portfoyIstendi = NiyetSiniflandirici.PortfoyIfadesiVarMi(soru) && _portfoyOzetiKaynagi is not null;
+        var semboller = SonNiyet == SoruNiyeti.Varlik
+            ? NiyetSiniflandirici.SembolleriBul(soru).Take(NiyetSiniflandirici.EnFazlaVarlik).ToList()
+            : [];
+
+        bool piyasaIstendi = SonNiyet == SoruNiyeti.Piyasa;
+
+        if (portfoyIstendi || semboller.Count > 0 || piyasaIstendi)
+            durum?.Report(DurumVerilerGetiriliyor);
+
+        var ekler = new List<string>();
+        bool portfoyEklendi = false;
+        if (portfoyIstendi)
         {
-            string? ozet = await OzetAlAsync(iptal);
-            ozetEklendi = ozet is not null;
-            talimat += Environment.NewLine + Environment.NewLine + (ozet ?? OzetYokNotu);
+            string? ozet = await PortfoyOzetiAlAsync(iptal);
+            portfoyEklendi = ozet is not null;
+            ekler.Add(ozet ?? OzetYokNotu);
         }
 
+        bool piyasaEklendi = false;
+        if (piyasaIstendi)
+        {
+            string? ozet = await PiyasaGorunumuAlAsync(iptal);
+            piyasaEklendi = ozet is not null;
+            ekler.Add(ozet ?? PiyasaOzetYokNotu);
+        }
+
+        var varliklar = new List<string>();
+        var haberler = new List<HaberBasligi>();
+        var kartlar = new List<GorunumKarti>();
+        var haberNotlari = new List<string>();
+        decimal? adet = NiyetSiniflandirici.AdetBul(soru);
+        foreach (string sembol in semboller)
+        {
+            var ozet = await VarlikOzetiAlAsync(new VarlikOzetiIstegi(sembol, adet), iptal);
+            if (ozet is null)
+            {
+                ekler.Add(VarlikOzetYokNotu(sembol));
+                continue;
+            }
+            varliklar.Add(sembol);
+            ekler.Add(ozet.Metin);
+            haberler.AddRange(ozet.Haberler ?? []);
+            if (ozet.HaberNotu is { } not)
+                haberNotlari.Add($"{sembol}: {not}");
+            if (ozet.Kart is not null)
+                kartlar.Add(ozet.Kart);
+        }
+
+        string talimat = string.Join(Environment.NewLine + Environment.NewLine, ekler.Prepend(_sistemTalimati));
+
+        durum?.Report(DurumYaziyor);
         string cevap = await _servis.CevapUretAsync(talimat, BaglamMesajlari(), soru, iptal);
 
-        var cevapMesaji = SohbetMesaji.Asistandan(cevap, _servis.AktifKaynak, ozetEklendi);
+        var cevapMesaji = SohbetMesaji.Asistandan(cevap, _servis.AktifKaynak, portfoyEklendi) with
+        {
+            Varliklar = varliklar, Haberler = haberler, Kartlar = kartlar, PiyasaVerisiKullanildi = piyasaEklendi,
+            HaberNotlari = haberNotlari,
+        };
         _gecmis.Add(SohbetMesaji.Kullanicidan(soru));
         _gecmis.Add(cevapMesaji);
         return cevapMesaji;
     }
 
+    /// <summary>
+    /// "Seçili varlığı değerlendir" düğmesi: o varlık için özet, haber ve analist görünümünü tek seferde ister.
+    /// Sıradan bir değerlendirme sorusu gibi işlenir, böylece aynı kurallar (tek cümle, veriler) geçerlidir.
+    /// </summary>
+    public Task<SohbetMesaji> VarlikDegerlendirAsync(string sembol, CancellationToken iptal = default, IProgress<string>? durum = null) =>
+        SorAsync(DegerlendirmeSorusu(sembol), iptal, durum);
+
+    /// <summary>Düğmenin sohbete yazdığı soru.</summary>
+    public static string DegerlendirmeSorusu(string sembol) =>
+        $"{sembol.Trim().ToUpperInvariant()} için güncel verileri, haberleri ve analist görünümünü değerlendirir misin?";
+
     /// <summary>Özeti alır; veritabanı/fiyat hatasında sohbet durmaz, özetsiz devam edilir.</summary>
-    private async Task<string?> OzetAlAsync(CancellationToken iptal)
+    private async Task<string?> PortfoyOzetiAlAsync(CancellationToken iptal)
     {
         try
         {
             string? ozet = await _portfoyOzetiKaynagi!(iptal);
-            SonOzetHatasi = ozet is null ? "Aktif simülasyon yok" : null;
+            if (ozet is null)
+                HataEkle("Aktif simülasyon yok");
             return ozet;
         }
         catch (OperationCanceledException) when (iptal.IsCancellationRequested)
@@ -98,10 +207,64 @@ public sealed class AsistanServisi
         }
         catch (Exception ex)
         {
-            SonOzetHatasi = ex.Message;
+            HataEkle(ex.Message);
             return null;
         }
     }
+
+    /// <summary>Piyasa görünümünü alır; kaynak yoksa ya da hata olursa null (asistan "ulaşılamadı" der).</summary>
+    private async Task<string?> PiyasaGorunumuAlAsync(CancellationToken iptal)
+    {
+        if (_piyasaGorunumuKaynagi is null)
+        {
+            HataEkle("Piyasa görünümü kaynağı yok");
+            return null;
+        }
+        try
+        {
+            string? ozet = await _piyasaGorunumuKaynagi(iptal);
+            if (ozet is null)
+                HataEkle("Piyasa görünümü alınamadı");
+            return ozet;
+        }
+        catch (OperationCanceledException) when (iptal.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            HataEkle(ex.Message);
+            return null;
+        }
+    }
+
+    /// <summary>Varlık özetini alır; kaynak yoksa ya da hata olursa null (asistan "ulaşılamadı" der).</summary>
+    private async Task<VarlikDegerlendirmesi?> VarlikOzetiAlAsync(VarlikOzetiIstegi istek, CancellationToken iptal)
+    {
+        if (_varlikOzetiKaynagi is null)
+        {
+            HataEkle($"{istek.Sembol}: varlık özeti kaynağı yok");
+            return null;
+        }
+        try
+        {
+            var ozet = await _varlikOzetiKaynagi(istek, iptal);
+            if (ozet is null)
+                HataEkle($"{istek.Sembol}: aktif simülasyon yok");
+            return ozet;
+        }
+        catch (OperationCanceledException) when (iptal.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            HataEkle($"{istek.Sembol}: {ex.Message}");
+            return null;
+        }
+    }
+
+    private void HataEkle(string hata) => SonOzetHatasi = SonOzetHatasi is null ? hata : SonOzetHatasi + "; " + hata;
 
     /// <summary>
     /// Uygulamanın asistanını kurar: Gemini (anahtar GEMINI_API_KEY'den, model/uç nokta yapayzeka.json'dan),
@@ -109,13 +272,21 @@ public sealed class AsistanServisi
     /// </summary>
     /// <param name="komisyonOrani">Emir motorunun oranı; talimatta ve yedek cevapta aynı oran anlatılır.</param>
     /// <param name="portfoyOzetiKaynagi">Aktif simülasyonun özeti (portföy soruları için); bkz. kurucu.</param>
+    /// <param name="varlikOzetiKaynagi">Bir varlığın özeti (tavsiye/değerlendirme soruları için); bkz. kurucu.</param>
+    /// <param name="gunluk">Yedeğe düşme nedenlerinin yazılacağı uygulama günlüğü (isteğe bağlı).</param>
+    /// <param name="piyasaGorunumuKaynagi">Tüm kataloğun piyasa görünümü (sembolsüz tavsiye soruları için); bkz. kurucu.</param>
     public static AsistanServisi Kur(HttpClient http, decimal komisyonOrani,
-        Func<CancellationToken, Task<string?>>? portfoyOzetiKaynagi = null)
+        Func<CancellationToken, Task<string?>>? portfoyOzetiKaynagi = null,
+        Func<VarlikOzetiIstegi, CancellationToken, Task<VarlikDegerlendirmesi?>>? varlikOzetiKaynagi = null,
+        Gunluk.IUygulamaGunlugu? gunluk = null,
+        Func<CancellationToken, Task<string?>>? piyasaGorunumuKaynagi = null)
     {
         var yedek = new SahteYapayZekaServisi(komisyonOrani);
         var ayarlar = GeminiAyarlari.Oku(out string? ayarHatasi);
-        var gemini = new GeminiServisi(http, GeminiServisi.AnahtariOku(), ayarlar, yedek, ayarHatasi);
-        return new AsistanServisi(gemini, SistemTalimati.Olustur(komisyonOrani), portfoyOzetiKaynagi);
+        var gemini = new GeminiServisi(http, GeminiServisi.AnahtariOku(), ayarlar, yedek, ayarHatasi,
+            gunluk: gunluk, anahtarKaynagi: GeminiServisi.AnahtariOku);
+        return new AsistanServisi(gemini, SistemTalimati.Olustur(komisyonOrani), portfoyOzetiKaynagi, varlikOzetiKaynagi,
+            piyasaGorunumuKaynagi);
     }
 
     /// <summary>Modele gönderilecek bağlam: geçmişin son 10 mesajı (kopyası).</summary>

@@ -255,18 +255,18 @@ public class GecmisDoldurmaTestleri
     // ================= Saklama ve gösterim =================
 
     [Fact]
-    public void GunlukKayitlar_30IsGunuSaklanir_DakikaliklarIse7Gun()
+    public void GunlukKayitlar_PencereKadarSaklanir_DakikaliklarIse7Gun()
     {
         using var vt = new BellekVeriTabani();
         var simdi = Bugun.UtcDateTime;
-        var pencere = GunlukPencere.IsGunleri(DateOnly.FromDateTime(simdi));   // varsayılan 30 iş günü
+        var pencere = GunlukPencere.IsGunleri(DateOnly.FromDateTime(simdi));   // varsayılan pencere (60 iş günü)
         using (var baglam = vt.YeniBaglam())
         {
             var aapl = Ornek.Aapl();
             baglam.Varliklar.Add(aapl);
             baglam.FiyatGecmisi.AddRange(
                 new FiyatKaydi(aapl, 1m, FiyatKaynaklari.GunlukZaman(pencere[0].AddDays(-1)), FiyatKaydiTuru.Gunluk, "TCMB"),   // pencere dışı
-                new FiyatKaydi(aapl, 2m, FiyatKaynaklari.GunlukZaman(pencere[0]), FiyatKaydiTuru.Gunluk, "TCMB"),              // 30 iş günü önce: kalır
+                new FiyatKaydi(aapl, 2m, FiyatKaynaklari.GunlukZaman(pencere[0]), FiyatKaydiTuru.Gunluk, "TCMB"),              // pencerenin ilk günü: kalır
                 new FiyatKaydi(aapl, 3m, simdi.AddDays(-8), FiyatKaydiTuru.Dakikalik, "Canlı"),                              // 7 günden eski
                 new FiyatKaydi(aapl, 4m, simdi.AddDays(-2), FiyatKaydiTuru.Dakikalik, "Canlı"),                              // kalır, ama 24 saatten eski
                 new FiyatKaydi(aapl, 5m, simdi.AddHours(-1), FiyatKaydiTuru.Dakikalik, "Canlı"));
@@ -278,7 +278,7 @@ public class GecmisDoldurmaTestleri
             var servis = new FiyatGecmisiServisi(new FiyatGecmisiDeposu(baglam));
             Assert.Equal(2, servis.EskileriTemizle(simdi));
 
-            // Grafik: günlükler 30 iş günü geriye gider, dakikalıklar son 24 saat.
+            // Grafik: günlükler pencere kadar geriye gider, dakikalıklar son 24 saat.
             Assert.Equal([2m, 5m], servis.GosterimKayitlari(simdi).Select(k => k.Fiyat).ToList());
         }
     }

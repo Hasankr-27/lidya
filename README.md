@@ -154,10 +154,10 @@ PortfolioSim.Tests ────────▶ Business, Data, Domain
 
 | Kavram | Nerede |
 |---|---|
-| Soyut sınıf | `Emir`, `KurServisiTemel` (şablon metod), `GunlukKurServisiTemel` (önbellek + son başarılı kur), `ReferansliFiyatSaglayiciTemel` (gerçek referans + simüle hareket), `PortfoySimException` |
+| Soyut sınıf | `Emir`, `SohbetOgesi` (mesaj balonu ve görünüm kartı), `KapaliUcKaydi` (bellek / veritabanı), `KurServisiTemel` (şablon metod), `GunlukKurServisiTemel` (önbellek + son başarılı kur), `ReferansliFiyatSaglayiciTemel` (gerçek referans + simüle hareket), `PortfoySimException` |
 | Kalıtım ve çok biçimlilik | `PiyasaEmri`, `LimitEmri`, `StopEmri`; her biri `KosulSaglandiMi` metodunu kendi kuralıyla yazar. `TcmbKurServisi` (XML) ve `FrankfurterKurServisi` (JSON) aynı soyut atadan türer, birbirinin yerine takılabilir. `DovizFiyatSaglayici` ve `FinnhubFiyatSaglayici` referans fiyatı farklı yerden alır |
-| Arayüz (interface) | `IYapayZekaServisi` (`GeminiServisi`, `SahteYapayZekaServisi`), `IFiyatSaglayici` (`SimuleFiyatSaglayici`, `DovizFiyatSaglayici`, `FinnhubFiyatSaglayici`, `BilesikFiyatSaglayici`), `IKurServisi`, `IKurOnbellegi`, `IVeriDeposu<T>` |
-| Generic yapılar | `IVeriDeposu<T>`, `VeriDeposu<T>`, `List<T>`, `Dictionary<K,V>`, `Task<T>` |
+| Arayüz (interface) | `IYapayZekaServisi` (`GeminiServisi`, `SahteYapayZekaServisi`), `ISirketVerisiKaynagi` (`FinnhubSirketVerisiKaynagi`), `IFiyatSaglayici` (`SimuleFiyatSaglayici`, `DovizFiyatSaglayici`, `FinnhubFiyatSaglayici`, `BilesikFiyatSaglayici`), `IKurServisi`, `IKurOnbellegi`, `IVeriDeposu<T>` |
+| Generic yapılar | `IVeriDeposu<T>`, `VeriDeposu<T>`, `UcSonucu<T>` (Finnhub uç sonucu: veri ya da neden; görünüm kartında da kullanılır), generic `UcGetirAsync<T>`, `List<T>`, `Dictionary<K,V>`, `Task<T>` |
 | Kapsülleme | `private set` property'ler; `Hesap.Bakiye` yalnızca `ParaYatir`/`ParaCek` ile değişir; pozisyon listesi `IReadOnlyList` olarak açılır |
 | Özel exception | Ortak atası `PortfoySimException` olan `YetersizBakiyeException`, `YetersizPozisyonException`, `GecersizEmirException`, `KurBulunamadiException`, `FiyatAlinamadiException` ve ondan türeyen `HizSiniriAsildiException`, `YapayZekaYanitiAlinamadiException`, `GecersizSoruException` |
 | İstisna yönetimi | `EmirMotoru` içinde `try/catch`; hatalı emir iptal edilir, diğerleri işlenmeye devam eder |
@@ -180,6 +180,7 @@ SQLite + Entity Framework Core. Uygulama açılışında (`PortfoySimOturumu`) `
 | **Kurlar** | `ParaBirimi` (benzersiz), `TlKarsiligi`, `KurTarihi`, `CekilmeZamani`, `Kaynak` | Günlük kur önbelleği; her para birimi için tek kayıt, her gün güncellenir |
 | **Islemler** | `EmirId`, `HesapId`, `VarlikId`, `Yon`, `Adet`, `Fiyat`, `Tutar`, `Komisyon`, `Zaman` | `Fiyat` varlığın, `Tutar` ve `Komisyon` hesabın para biriminde |
 | **FiyatGecmisi** | `VarlikId`, `Fiyat`, `Zaman`, `Tur` (dakikalık / günlük), `Kaynak` | Grafikler için; varlığa aittir, hesaba değil |
+| **KapaliUclar** | `Saglayici` + `Uc` (birlikte benzersiz), `AnahtarIzi`, `HttpKodu`, `DogrulamaZamani` | Planda kapalı API uçları (HTTP 403); her açılışta yeniden denenmesin diye. Anahtar değil, yalnızca kısa SHA-256 izi saklanır |
 
 ### İlişkiler
 
@@ -197,7 +198,7 @@ Emirler  1───* Islemler
 - Enum'lar okunabilir metin, para/fiyat alanları `decimal` (18,4), zamanlar UTC saklanır.
 - Bir emrin gerçekleşmesi (emir durumu, bakiye, pozisyon, işlem kaydı) tek transaction'da yazılır.
 
-### Migration'lar (6 adet)
+### Migration'lar (7 adet)
 
 | Migration | İçerik |
 |---|---|
@@ -207,6 +208,7 @@ Emirler  1───* Islemler
 | `FiyatGecmisi` | Grafikler için `FiyatGecmisi` tablosu |
 | `FiyatKaynagiVeTuru` | Fiyat kaydına kaynak ve tür (dakikalık / günlük) |
 | `HesapTarihleri` | Hesaba oluşturma ve son kullanım zamanı; eski hesaplara ilk emirlerinin zamanı yazılır |
+| `KapaliUclar` | Planda kapalı API uçlarını hatırlayan `KapaliUclar` tablosu |
 
 ## Kurulum ve çalıştırma
 
@@ -235,7 +237,9 @@ dotnet ef migrations add MigrationAdi --project src/PortfolioSim.Data
 
 Uygulamadaki **Asistan** sekmesi, finans kavramlarını (emir türleri, komisyon, temel kavramlar) açıklayan ve
 **aktif simülasyonun** durumunu (dağılım, yoğunlaşma, kâr/zarar, nakit, bekleyen emirler) özetleyen bir sohbet
-asistanıdır. Finnhub'dan şirket bilgisi sonraki aşamada eklenecektir.
+asistanıdır. Bir varlık sorulduğunda ("AAPL almamı önerir misin?") tavsiye vermez ama o varlığın verilerini
+(fiyat, 30 günlük değişim, pozisyon, tahmini maliyet; ABD hisselerinde Finnhub'dan haber ve analist görünümü)
+düzenli biçimde aktarır.
 
 > ⚠️ Yapay zeka **yatırım tavsiyesi vermez**. Eğitim amaçlıdır.
 
@@ -287,6 +291,100 @@ Soru ──▶ NiyetSiniflandirici ──portföy──▶ PortfoyOzetiUreticisi
   Çevrimdışı yedek, özet varsa yorum yapmadan özetin kendisini gösterir.
 - Portföy verisiyle üretilen cevabın başlığında **"portföy verisiyle"** yazar.
 
+### Varlık soruları: tavsiye yerine veri
+
+"AAPL almamı önerir misin?", "Doları alsam mı?", "THYAO nasıl?" gibi bir soruda asistan **tek cümlede** tavsiye
+vermediğini ve kararın kullanıcıya ait olduğunu söyler, sonra **kendisine verilen verileri** düzenli biçimde aktarır.
+Uzun bir ret paragrafı yazmaz, sayı uydurmaz, fiyat tahmini yapmaz.
+
+```
+Soru ──▶ NiyetSiniflandirici ──varlık + değerlendirme──▶ VarlikOzetiUreticisi (en fazla 2 varlık) ──┐
+                                   (ABD hissesi ise) ──▶ FinnhubSirketVerisiKaynagi ─────────────────┴▶ talimat + özet ──▶ Gemini / yedek
+```
+
+- **Niyet ayrımı**: mesajda bir varlık (sembol, ad ya da "Apple", "dolar", "THY", "Garanti" gibi karşılığı) geçiyor
+  **ve** bir değerlendirme isteniyorsa (al, sat, alayım mı, alsam mı, önerir misin, nasıl, iyi mi...) o varlığın
+  özeti eklenir. Birden fazla varlık geçerse **en fazla ikisi**. "10 adet", "2,5 lot" gibi miktar okunur.
+  "yen" Japon yeni sayılır ama "yeni simülasyon" sayılmaz; "aldığım" geçmiş zaman olduğu için portföy sorusudur.
+- **Varlık özeti** (`VarlikOzetiUreticisi`, hepsi C# tarafında hesaplanır):
+  güncel fiyat ve günlük değişim; `FiyatGecmisi` tablosundan **son 30 günün değişimi** ve **en düşük/en yüksek**
+  değeri; kullanıcının o varlıktaki **pozisyonu** (yoksa "pozisyon yok") ve o varlıktaki bekleyen emirler;
+  **portföy etkisi**: belirtilen adet (yazılmadıysa 1 adet) piyasa emriyle alınırsa kur ve komisyon dahil tahmini
+  maliyet, mevcut nakdin yetip yetmediği, alım sonrası portföydeki ağırlık ve nakitle alınabilecek en fazla adet.
+- **Finnhub şirket verisi** (`FinnhubSirketVerisiKaynagi`, yalnızca `Piyasa.ABD`):
+
+  | Uç | Ne alınır |
+  |---|---|
+  | `company-news` | Son 7 günün haberleri, en fazla 5 başlık (kaynak ve tarihiyle; yalnızca Kuzey Amerika şirketleri) |
+  | `stock/recommendation` | Analist tavsiye eğilimi: en yeni dönemde kaç güçlü al / al / tut / sat / güçlü sat |
+  | `stock/metric` | Temel veriler: F/K, 52 hafta en yüksek / en düşük (tarihleriyle) |
+
+  Anahtar yine `FINNHUB_API_KEY`'den okunur. Uç başına **30 dakikalık önbellek**, kendi **hız sınırlayıcısı**
+  (`DakikalikHizSinirlayici`, 429'da 1 dk bekleme). Hata **fırlatılmaz**: her uç `UcSonucu<T>` ile ya veriyi ya da
+  "alınamadı (neden)" döndürür; asistan o veri için "bu veriye ulaşamadım" der, uygulama çökmez.
+- **Analist verisi asistanın görüşü değildir**: özette ve cevapta kaynak ve dönem her zaman birlikte yazılır
+  ("Finnhub, 01.11.2026"). Haber başlıkları yorumlanmaz, olumlu/olumsuz diye etiketlenmez.
+- **BIST ve döviz**: bu uçlar yoktur, hiç istek atılmaz. Yalnızca fiyat geçmişi ve portföy verisi kullanılır;
+  özet bu verilerin eksik olduğunu açıkça yazar ve asistan bunu kullanıcıya söyler.
+- **Arayüz**: Asistan sekmesindeki **"Seçili varlığı değerlendir"** düğmesi, sağ paneldeki emir formunda seçili
+  varlık için özet + haber + analist görünümünü tek seferde getirir. Haber başlıkları ayrı bir balonda kaynak ve
+  tarihleriyle listelenir. Veri çekilirken bekleme balonu **"Veriler getiriliyor..."**, model çağrılırken
+  "Asistan yazıyor..." der; şirket verisi veritabanı kilidi alınmadan çekildiği için arayüz ve fiyat akışı donmaz.
+- Testler gerçek API'ye istek atmaz: başarılı yanıt, 429, hız sınırı, boş haber listesi, ağ/JSON hatası, anahtar
+  yokluğu ve BIST/döviz varlığında isteğin atlanması `SahteHttpIsleyici` ile denenir.
+
+### Görünüm kartı (koddan hesaplanır, yapay zeka üretmez)
+
+"Seçili varlığı değerlendir" ya da bir varlık sorusu, asistanın cevabından önce bir **Görünüm kartı** gösterir.
+Karttaki **her değer C# tarafında hesaplanır** (`GorunumKartiHesaplayici`, saf fonksiyonlar); yapay zekanın işi yalnızca
+bu değerleri Türkçe açıklamaktır. Model kendi yönlü tahminini eklemez: "analistler şöyle bekliyor" diyebilir,
+"bence yükselir" diyemez (sistem talimatında kural).
+
+| Bölüm | Varlıklar | Nasıl hesaplanır |
+|---|---|---|
+| **Analist görünümü** | Yalnızca ABD | Finnhub `stock/recommendation`. "Al + güçlü al" toplamın yarısından fazlaysa **Olumlu ▲**, "sat + güçlü sat" yarısından fazlaysa **Olumsuz ▼**, aksi hâlde **Karışık**. Ham sayılar, oranlar ve "Kaynak: Finnhub, <dönem>" |
+| **Fiyat hedefi** | Yalnızca ABD | Finnhub `stock/price-target` konsensüs (ortalama) hedefi; güncel fiyata göre % fark ve ▲/▼, hedef aralığı, kaynak ve tarih |
+| **Teknik görünüm** | Hepsi | `FiyatGecmisi`'nden: 30 günlük değişim, dönem en düşük/en yüksek, fiyatın aralıktaki konumu (alt / orta / üst üçte bir), 20 ve 50 günlük basit hareketli ortalama ve fiyatın bunlara göre yeri. Not: *"Geçmiş veriden hesaplanmıştır; aritmetiktir, tahmin değildir."* |
+
+- Kartın altında sabit uyarı: *"Analist beklentileri bir tahmindir, gerçekleşme garantisi yoktur. Bu kart bilgi
+  amaçlıdır, yatırım tavsiyesi değildir."*
+- **BIST ve döviz**: analist ve fiyat hedefi bölümleri "bu varlık için veri yok" der; yalnızca teknik görünüm hesaplanır.
+- **Eksik veri uydurulmaz**: hareketli ortalama için yeterli günlük kapanış yoksa "Yetersiz veri (N günlük kapanış var,
+  20 gerekli)" yazar; geçmiş 30 günden kısaysa değişimin yanında "yalnızca N günlük geçmiş var" notu çıkar.
+- **Fiyat hedefi ucu Finnhub'ın ücretsiz planında kapalıdır (HTTP 403)**. Kart bunu hata olarak değil, sakin bir not
+  olarak gösterir: *"Fiyat hedefi: Finnhub ücretsiz planında kapalı."* (analist ucu kapalı olsaydı o da aynı şekilde).
+  Ücretli bir anahtarla kod değişmeden çalışır. Ayrıntı: aşağıdaki **Ücretsiz API sınırları**.
+- Günlük kapanış = o günün son kaydı; bugün henüz kapanmadığı için ortalamaya girmez. 50 günlük ortalama için
+  günlük fiyat geçmişi **60 iş günü** doldurulup saklanır (fiyat grafiğinin "30 gün" görünümü yine son 30 iş günüdür).
+  ABD hisselerinde Finnhub mum verisi ücretsiz planda kapalı olduğundan geçmiş yalnızca uygulama açıkken birikir;
+  bu yüzden ABD hisselerinde ortalamalar ilk günlerde "yetersiz veri" gösterir.
+- Ekrandaki kart (`GorunumKartiKontrolu`) ile modele giden metin **aynı satırlardan** (`GorunumKartiMetni`) üretilir;
+  ikisi asla farklı sayı göstermez. Kart ve mesaj balonu ortak `SohbetOgesi` atasından türer.
+
+### Ücretsiz API sınırları
+
+Proje Finnhub'ın **ücretsiz** anahtarıyla çalışır. Uçlar 02.12.2026'da bu anahtarla gerçek istekle denendi:
+
+| Uç | Ücretsiz planda | Ne için | Karta / uygulamaya etkisi |
+|---|---|---|---|
+| `quote` | ✅ açık (200) | ABD hisselerinin anlık fiyatı | Güncel fiyat gerçek |
+| `company-news` | ✅ açık (200) | Son 7 günün haber başlıkları | Haber listesi gösterilir |
+| `stock/recommendation` | ✅ açık (200) | Analist al/tut/sat sayıları | Kartın **Analist görünümü** bölümü dolu (Olumlu ▲ / Olumsuz ▼ / Karışık) |
+| `stock/metric` | ✅ açık (200) | F/K, 52 hafta en yüksek/en düşük | Varlık özetinde temel veriler |
+| `stock/price-target` | ❌ kapalı (403) | Konsensüs fiyat hedefi | Kartın **Fiyat hedefi** bölümü: *"Fiyat hedefi: Finnhub ücretsiz planında kapalı."* |
+| `stock/candle` | ❌ kapalı (403) | Geçmiş günlük kapanışlar | ABD geçmişi yalnızca uygulama açıkken birikir; **20/50 günlük ortalamalar** ABD'de ilk günlerde "yetersiz veri" der. BIST (simüle) ve döviz (TCMB arşivi) etkilenmez |
+
+Kapalı uçlar nasıl ele alınır:
+
+- **403 bir arıza değil, plan sınırıdır.** Uç `UcSonucu.PlandaKapali` olarak işaretlenir; arayüz hata mesajı yerine
+  soluk bir not gösterir, asistan da "bu veriye ulaşamadım" yerine "ücretsiz planda kapalı" der.
+- **Her açılışta yeniden denenmez.** 403 alınan uç veritabanındaki `KapaliUclar` tablosuna yazılır (`VeritabaniKapaliUcKaydi`);
+  **7 gün** boyunca, uygulama kapanıp açılsa bile o uca hiç istek atılmaz. Süre dolunca bir kez denenir; açılmışsa kayıt
+  silinir. Böylece ücretsiz planın dakikada ~60 isteklik sınırı boşuna harcanmaz.
+- **Anahtar değişirse hemen denenir.** Kayıtta anahtarın kendisi değil, SHA-256 özetinin ilk 12 karakteri (iz)
+  tutulur; ücretli bir anahtara geçildiğinde iz tutmaz ve uç beklemeden yeniden denenir.
+- **401 (anahtar geçersiz) kalıcı yazılmaz**; yalnızca 30 dakika beklenir, çünkü anahtar düzeltilebilir.
+
 ### Gemini anahtarını tanımlama
 
 1. [Google AI Studio](https://aistudio.google.com/apikey) üzerinden ücretsiz bir API anahtarı alın.
@@ -308,8 +406,11 @@ Soru ──▶ NiyetSiniflandirici ──portföy──▶ PortfoyOzetiUreticisi
   "yarın yükselir" gibi bir cevap, öğrenciyi yanlış yönlendirebilecek bir **yatırım tavsiyesi** olur; bu da hem
   sorumluluk hem de mevzuat açısından (yatırım danışmanlığı lisans gerektirir) uygun değildir.
 - Bu yüzden kural iki yerde uygulanır: sistem talimatı modele tavsiye ve fiyat tahminini yasaklar; çevrimdışı yedek de
-  "almalı mıyım", "yükselir mi" gibi soruları reddeder. Arayüzde sabit not: *"Yapay zeka yatırım tavsiyesi vermez.
-  Eğitim amaçlıdır."*
+  "almalı mıyım", "yükselir mi" gibi sorulara tek cümlede "tavsiye veremem, karar sana ait" der. Arayüzde sabit not:
+  *"Yapay zeka yatırım tavsiyesi vermez. Eğitim amaçlıdır."*
+- Ret tek cümledir; ardından kullanıcıya **karar vermesi için gereken veriler** (fiyat, dönemsel değişim, pozisyon,
+  tahmini maliyet, kaynaklı analist görünümü, haberler) aktarılır. Yani asistan "yapamam" deyip bırakmaz, ama kararı
+  da kullanıcının yerine vermez.
 
 ## Gizli bilgiler
 

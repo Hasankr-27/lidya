@@ -8,6 +8,7 @@ using DevExpress.XtraGrid;
 using DevExpress.XtraGrid.Views.Grid;
 using PortfolioSim.Business.Fiyat;
 using PortfolioSim.Business.Gecmis;
+using PortfolioSim.Business.Gunluk;
 using PortfolioSim.Business.Kur;
 using PortfolioSim.Business.Motor;
 using PortfolioSim.Business.Portfoy;
@@ -68,6 +69,8 @@ namespace PortfolioSim.UI
         private readonly PortfoyHesaplayici _hesaplayici;
         private readonly AsistanPaneli _asistanPaneli;
         private readonly PortfoyOzetiUreticisi _ozetUreticisi;
+        private readonly VarlikOzetiUreticisi _varlikOzetiUreticisi;
+        private readonly PiyasaGorunumuUreticisi _piyasaGorunumuUreticisi;
 
         /// <summary>Veritabanı oturumu; form açılınca kurulur, kapanınca bırakılır.</summary>
         private PortfoySimOturumu? _oturum;
@@ -124,7 +127,8 @@ namespace PortfolioSim.UI
             InitializeComponent();
 
             var kaynaklar = VeriKaynaklari.Kur(_http, _piyasa, VeritabaniKurOnbellegi.DosyaIle(VeritabaniYolu),
-                FinnhubFiyatSaglayici.AnahtariOku());   // anahtar yoksa ABD hisseleri sessizce simülasyondan gelir
+                FinnhubFiyatSaglayici.AnahtariOku(),   // anahtar yoksa ABD hisseleri sessizce simülasyondan gelir
+                kapaliUclar: VeritabaniKapaliUcKaydi.DosyaIle(VeritabaniYolu));   // planda kapalı uçlar her açılışta denenmez
             _gunlukKur = kaynaklar.GunlukKur;
             _kurServisi = kaynaklar.KurServisi;
             _fiyatlar = kaynaklar.Fiyatlar;
@@ -132,9 +136,17 @@ namespace PortfolioSim.UI
             _hesaplayici = new PortfoyHesaplayici(_fiyatlar, _kurServisi);
 
             // Asistan: Gemini (GEMINI_API_KEY tanımlıysa), olmazsa çevrimdışı yedek. Komisyon oranı emir motoruyla aynı.
+            // Yedeğe düşme nedenleri exe'nin yanındaki portfoysim.log dosyasına zaman damgasıyla yazılır.
             // Portföy sorularında yalnızca AKTİF simülasyonun özeti gönderilir (bkz. PortfoyOzetiAlAsync).
+            // Tavsiye/değerlendirme sorularında ayrıca o varlığın özeti (ABD hisselerinde Finnhub haber/analist verisiyle).
+            // Sembolsüz tavsiye sorularında ("Ne alayım?") tüm kataloğun piyasa görünümü (bkz. PiyasaGorunumuAlAsync).
             _ozetUreticisi = new PortfoyOzetiUreticisi(_hesaplayici, _fiyatlar);
-            _asistanPaneli = new AsistanPaneli(AsistanServisi.Kur(_http, KomisyonOrani, PortfoyOzetiAlAsync)) { Dock = DockStyle.Fill };
+            _varlikOzetiUreticisi = new VarlikOzetiUreticisi(_hesaplayici, _fiyatlar, _kurServisi, KomisyonOrani, kaynaklar.SirketVerisi);
+            _piyasaGorunumuUreticisi = new PiyasaGorunumuUreticisi(_hesaplayici, _fiyatlar, kaynaklar.SirketVerisi);
+            _asistanPaneli = new AsistanPaneli(
+                AsistanServisi.Kur(_http, KomisyonOrani, PortfoyOzetiAlAsync, VarlikOzetiAlAsync, new DosyaGunlugu(),
+                    piyasaGorunumuKaynagi: PiyasaGorunumuAlAsync),
+                seciliSembol: () => (lueVarlik.GetSelectedDataRow() as VarlikSatiri)?.Sembol) { Dock = DockStyle.Fill };
             tabAsistan.Controls.Add(_asistanPaneli);
 
             cmbEmirTuru.SelectedIndexChanged += (_, _) => { FiyatAlaniniAyarla(); OnizlemeyiGuncelle(); };
@@ -270,7 +282,7 @@ namespace PortfolioSim.UI
         }
 
         /// <summary>
-        /// Günlük fiyat geçmişini arka planda tamamlar (Business: GecmisDoldurucu): ilk açılışta son 30 iş günü,
+        /// Günlük fiyat geçmişini arka planda tamamlar (Business: GecmisDoldurucu): ilk açılışta son 60 iş günü,
         /// sonraki açılışlarda yalnızca eksik günler. TCMB/Finnhub istekleri aralıklı atıldığı için yarım dakika
         /// sürebilir; bu sırada arayüz kilitlenmez. Bitince yeni günler grafiğe eklenir ve grafik tazelenir.
         /// Kaynak hataları rapor günlüğüne yazılır (Grafik sekmesindeki bilgi yazısının tooltip'i).
@@ -381,6 +393,57 @@ namespace PortfolioSim.UI
             try
             {
                 return await Task.Run(() => _ozetUreticisi.UretAsync(oturum, hesapId), iptal);
+            }
+            finally
+            {
+                _kilit.Release();
+            }
+        }
+
+        /// <summary>
+        /// Asistanın tavsiye/değerlendirme soruları için bir varlığın özeti (yalnızca aktif simülasyonun verisiyle).
+        /// Önce şirket verisi alınır: yalnızca ağa çıkar, veritabanına dokunmaz, bu yüzden kilit beklemez ve fiyat akışını
+        /// durdurmaz. Sonra kilit alınıp özet arka planda üretilir (arayüz donmaz). Simülasyon açık değilse null.
+        /// </summary>
+        private async Task<VarlikDegerlendirmesi?> VarlikOzetiAlAsync(VarlikOzetiIstegi istek, CancellationToken iptal)
+        {
+            var oturum = _oturum;
+            int hesapId = _hesapId;
+            if (oturum is null || hesapId == 0)
+                return null;
+
+            var sirket = await _varlikOzetiUreticisi.SirketVerisiGetirAsync(istek.Sembol, iptal);
+
+            await _kilit.WaitAsync(iptal);
+            try
+            {
+                return await Task.Run(() => _varlikOzetiUreticisi.UretAsync(oturum, hesapId, istek, sirket), iptal);
+            }
+            finally
+            {
+                _kilit.Release();
+            }
+        }
+
+        /// <summary>
+        /// Asistanın sembolsüz tavsiye ve piyasa hareketi soruları için tüm kataloğun piyasa görünümü. Önce ABD hisselerinin
+        /// analist verisi alınır (yalnızca ağ; kilit beklemez), sonra kilit alınıp özet arka planda üretilir.
+        /// Simülasyon açık değilse de piyasa kısmı üretilir; kullanıcı durumu "aktif simülasyon yok" yazılır.
+        /// Veritabanı henüz hazır değilse null: asistan sayı vermez.
+        /// </summary>
+        private async Task<string?> PiyasaGorunumuAlAsync(CancellationToken iptal)
+        {
+            var oturum = _oturum;
+            int hesapId = _hesapId;
+            if (oturum is null)
+                return null;
+
+            var analistler = await _piyasaGorunumuUreticisi.AnalistleriGetirAsync(iptal);
+
+            await _kilit.WaitAsync(iptal);
+            try
+            {
+                return await Task.Run(() => _piyasaGorunumuUreticisi.UretAsync(oturum, hesapId == 0 ? null : hesapId, analistler), iptal);
             }
             finally
             {

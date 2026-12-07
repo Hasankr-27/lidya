@@ -8,7 +8,10 @@ namespace PortfolioSim.Business.Servisler;
 /// </summary>
 public static class GunlukPencere
 {
-    public const int VarsayilanGunSayisi = 30;
+    /// <summary>
+    /// 60 iş günü (~3 ay): görünüm kartındaki 50 günlük hareketli ortalama için en az 50 günlük kapanış gerekir.
+    /// </summary>
+    public const int VarsayilanGunSayisi = 60;
 
     /// <summary>Bugünden (hariç) geriye doğru son <paramref name="gunSayisi"/> hafta içi gün, eskiden yeniye.</summary>
     public static IReadOnlyList<DateOnly> IsGunleri(DateOnly bugun, int gunSayisi = VarsayilanGunSayisi)
