@@ -1093,7 +1093,9 @@ namespace PortfolioSim.UI
             GrafikVerisiniEkle(veri.Varliklar, veri.Ozet);
             SeciliFiyatiGoster();
             OnizlemeyiGuncelle();
-            lblKaynak.Text = $"Son güncelleme: {DateTime.Now:HH:mm:ss}  ·  {veri.KaynakMetni}";
+            lblGuncelleme.Text = $"Son güncelleme {DateTime.Now:HH:mm:ss}";
+            _kaynakSecenekleri = KaynakSecenekleri(veri.KaynakMetni);
+            KaynakMetniniSigdir();
             lblKaynak.ToolTip = veri.KaynakAyrintisi;
         }
 
@@ -1216,6 +1218,39 @@ namespace PortfolioSim.UI
             string ayrinti = metin + Environment.NewLine + Environment.NewLine +
                 string.Join(Environment.NewLine, _fiyatlar.Gunluk.Concat(_kurServisi.Gunluk).TakeLast(15));
             return (metin, ayrinti);
+        }
+
+        /// <summary>
+        /// Alt çubuktaki kaynak metninin uzundan kısaya biçimleri; çubuk dar olunca sığan ilki gösterilir (tamamı ipucunda).
+        ///   tam:  "Kaynak — ABD: Finnhub + simüle gün içi hareket | BIST: Simülasyon | Döviz: TCMB + … (TCMB kuru 07.12.2026)"
+        ///   orta: "ABD: Finnhub · BIST: Simülasyon · Döviz: TCMB"   ("+ simüle gün içi hareket" ekleri ve kur tarihi düşer)
+        ///   kısa: "Finnhub · Simülasyon · TCMB"
+        /// </summary>
+        private static string[] KaynakSecenekleri(string tam)
+        {
+            string govde = tam.StartsWith("Kaynak — ", StringComparison.Ordinal) ? tam["Kaynak — ".Length..] : tam;
+            int parantez = govde.LastIndexOf(" (", StringComparison.Ordinal);
+            if (parantez > 0)
+                govde = govde[..parantez];   // kur tarihi
+
+            var gruplar = govde.Split(" | ")
+                .Select(g => g.Split(": ", 2))
+                .Select(p => (Piyasa: p[0], Kaynak: p.Length > 1 ? p[1].Split(" + ")[0] : ""))
+                .ToList();
+            string orta = string.Join(" · ", gruplar.Select(g => $"{g.Piyasa}: {g.Kaynak}"));
+            string kisa = string.Join(" · ", gruplar.Select(g => g.Kaynak).Distinct());
+            return [tam, orta, kisa];
+        }
+
+        private string[] _kaynakSecenekleri = ["Fiyat kaynağı: —"];
+
+        /// <summary>Kaynak etiketine, mevcut genişliğe sığan en uzun biçimi yazar; hiçbiri sığmazsa en kısa "…" ile kısalır.</summary>
+        private void KaynakMetniniSigdir()
+        {
+            int genislik = lblKaynak.ClientSize.Width;
+            var yazi = lblKaynak.Appearance.Font;
+            lblKaynak.Text = _kaynakSecenekleri.FirstOrDefault(s => TextRenderer.MeasureText(s, yazi).Width <= genislik)
+                             ?? _kaynakSecenekleri[^1];
         }
 
         /// <summary>

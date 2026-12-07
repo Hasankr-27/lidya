@@ -4,7 +4,7 @@ using DevExpress.Skins;
 namespace PortfolioSim.UI.Sunum;
 
 /// <summary>
-/// Uygulamanın teması: DevExpress "The Bezier" vektör skin'i + "Blue Velvet" paleti (koyu lacivert zemin,
+/// Uygulamanın teması: DevExpress "The Bezier" vektör skin'i + "Blue Velvet"ten türetilen palet (koyu lacivert zemin,
 /// açık gri-mavi metin, tek mavi vurgu). Zemin ve metin renklerini skin çizer; elle boyama yapılmaz.
 ///
 /// Uygulamanın kendi anlam renkleri (kâr, zarar, uyarı, ikincil metin, rozetler) de paletin KENDİ
@@ -62,7 +62,38 @@ public static class Tema
         // Gövde yazı kademesi tüm DevExpress kontrollerinin varsayılanı: ayrıca yazı verilmeyen her şey aynı boyda.
         DevExpress.XtraEditors.WindowsFormsSettings.DefaultFont = Yazilar.Govde;
         UserLookAndFeel.Default.SetSkinStyle(SkinStyle.Bezier, SkinSvgPalette.Bezier.BlueVelvet);
+        TuretilmisPaletiUygula();
         RenkleriPalettenAl();
+    }
+
+    /// <summary>Blue Velvet'ten türetilen paletin adı.</summary>
+    public const string TuretilmisPaletAdi = "PortfolioSim Lacivert";
+
+    /// <summary>
+    /// Blue Velvet'in kopyası, tek farkla: "Key Paint" (başlık çubuğu ve form kenarlığı) parlak mavi yerine paletin kendi
+    /// koyu yüzey tonu ("Paint Deep Shadow"), "Key Brush" (başlık yazısı) paletin metin rengi. Böylece pencere çerçevesi
+    /// uygulamanın lacivert yüzeyine karışır; Windows'un/skin'in parlak mavi başlık çubuğu kalmaz. Yeni renk uydurulmaz:
+    /// iki renk de paletin kendisinden alınır. Vurgu rengi (seçimler, birincil düğme) aynı kalır.
+    /// </summary>
+    private static void TuretilmisPaletiUygula()
+    {
+        var skin = CommonSkins.GetSkin(UserLookAndFeel.Default);
+        var kaynak = skin.CustomSvgPalettes
+            .FirstOrDefault(p => p.Key.Name == UserLookAndFeel.Default.ActiveSvgPaletteName).Value;
+        if (kaynak is null || kaynak["Key Paint"] is null || kaynak["Paint Deep Shadow"] is null || kaynak["Brush"] is null)
+            return;   // beklenen renkler yoksa Blue Velvet olduğu gibi kalır
+
+        var palet = new DevExpress.Utils.Svg.SvgPalette();
+        foreach (var renk in kaynak.Colors)
+            palet.Colors.Add(new DevExpress.Utils.Svg.SvgColor(renk.Name, renk.Value));
+        palet["Key Paint"].Value = kaynak["Paint Deep Shadow"].Value;
+        palet["Key Brush"].Value = kaynak["Brush"].Value;
+        if (palet["Key Brush Light"] is { } acik)
+            acik.Value = kaynak["Brush"].Value;
+
+        if (!skin.CustomSvgPalettes.Keys.Any(k => k.Name == TuretilmisPaletAdi))
+            skin.CustomSvgPalettes.Add(new DevExpress.Utils.Svg.SvgPaletteKey(skin.CustomSvgPalettes.Count, TuretilmisPaletAdi), palet);
+        UserLookAndFeel.Default.SetSkinStyle(SkinAdi, TuretilmisPaletAdi);
     }
 
     /// <summary>Aktif paletin renklerini okuyup anlam renklerini hesaplar.</summary>

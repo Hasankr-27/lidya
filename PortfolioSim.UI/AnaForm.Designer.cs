@@ -64,6 +64,7 @@ namespace PortfolioSim.UI
         private PanelControl panelAlt = null!;
         private LabelControl lblUyari = null!;
         private LabelControl lblKaynak = null!;
+        private LabelControl lblGuncelleme = null!;   // "Son güncelleme 19:15:14" (sağda, kaynak bilgisinden ayrı)
 
         // ---- Orta: sekmeler ve grid'ler ----
         private XtraTabControl tabAna = null!;
@@ -484,9 +485,20 @@ namespace PortfolioSim.UI
 
         // ================= Alt panel =================
 
+        /// <summary>
+        /// Alt durum çubuğu iki bölge: solda uyarı (her zaman tam görünür), sağda kaynak bilgisi ve son güncelleme saati.
+        /// Kaynak bilgisi aradaki alanı doldurur; pencere daralınca daha kısa biçimine geçer (bkz. KaynakMetniniSigdir),
+        /// en kısası da sığmazsa "…" ile kısalır. Tam metin ipucundadır.
+        /// </summary>
         private void AltPaneliOlustur()
         {
-            panelAlt = new PanelControl { Dock = DockStyle.Bottom, Height = 28, Padding = new Padding(8, 0, 8, 0) };
+            panelAlt = new PanelControl
+            {
+                Dock = DockStyle.Bottom,
+                Height = 28,
+                BorderStyle = BorderStyles.NoBorder,
+                Padding = new Padding(KenarBoslugu, 0, KenarBoslugu, 0),
+            };
 
             lblUyari = new LabelControl
             {
@@ -494,19 +506,35 @@ namespace PortfolioSim.UI
                 Text = "Eğitim amaçlı simülasyondur. Gerçek alım satım yapılmaz, yatırım tavsiyesi değildir.",
             };
             lblUyari.Appearance.ForeColor = Tema.Uyari;   // koyu zeminde en az 7:1 kontrast
-            lblUyari.Appearance.Font = new Font("Segoe UI", 9f, FontStyle.Bold);
+            lblUyari.Appearance.Font = new Font("Segoe UI Semibold", 9f);
             lblUyari.Appearance.TextOptions.VAlignment = VertAlignment.Center;
-            lblUyari.AutoSizeMode = LabelAutoSizeMode.Horizontal;
+            // Genişlik metne göre ölçülür, yükseklik çubuğun tamamı: metin diğer bölgelerle aynı dikey ortada durur.
+            lblUyari.AutoSizeMode = LabelAutoSizeMode.None;
+            lblUyari.Width = TextRenderer.MeasureText(lblUyari.Text, lblUyari.Appearance.Font).Width + 4;
 
-            // Kaynak bilgisi kalan alanı doldurur; sığmazsa "…" ile kısalır (tamamı tooltip'te). Uyarı hep tam görünür.
+            // Uyarı ile kaynak bilgisi arasında en az bu kadar boşluk kalır.
+            var aralik = new Panel { Dock = DockStyle.Left, Width = 32, BackColor = Color.Transparent };
+
+            lblGuncelleme = new LabelControl { Dock = DockStyle.Right, Text = "", AutoSizeMode = LabelAutoSizeMode.None };
+            lblGuncelleme.Appearance.Font = Yazilar.Etiket;
+            lblGuncelleme.Appearance.ForeColor = Tema.IkincilMetin;
+            lblGuncelleme.Appearance.TextOptions.VAlignment = VertAlignment.Center;
+            lblGuncelleme.Appearance.TextOptions.HAlignment = HorzAlignment.Far;
+            // Sabit genişlik ("Son güncelleme 00:00:00" + kaynak metniyle arası): saat her değiştiğinde kaynak metni kaymaz.
+            lblGuncelleme.Width = TextRenderer.MeasureText("Son güncelleme 00:00:00", Yazilar.Etiket).Width + 20;
+
             lblKaynak = new LabelControl { Dock = DockStyle.Fill, AutoSizeMode = LabelAutoSizeMode.None, Text = "Fiyat kaynağı: —" };
             lblKaynak.Appearance.Font = Yazilar.Etiket;
             lblKaynak.Appearance.ForeColor = Tema.IkincilMetin;
             lblKaynak.Appearance.TextOptions.VAlignment = VertAlignment.Center;
             lblKaynak.Appearance.TextOptions.HAlignment = HorzAlignment.Far;
             lblKaynak.Appearance.TextOptions.Trimming = Trimming.EllipsisCharacter;
+            lblKaynak.Resize += (_, _) => KaynakMetniniSigdir();
 
+            // Dock sırası: Fill önce eklenir; sonra sağdaki saat, soldaki uyarı ve aralık yerini alır.
             panelAlt.Controls.Add(lblKaynak);
+            panelAlt.Controls.Add(lblGuncelleme);
+            panelAlt.Controls.Add(aralik);
             panelAlt.Controls.Add(lblUyari);
         }
 
