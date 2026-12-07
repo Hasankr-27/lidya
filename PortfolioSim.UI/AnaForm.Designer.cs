@@ -202,7 +202,7 @@ namespace PortfolioSim.UI
             lueSimulasyon.Height = AracYuksekligi;
             lueSimulasyon.ToolTip = "Kayıtlı simülasyonlar. Seçtiğinizde o simülasyona geçilir.";
 
-            btnSimulasyonlar = new SimpleButton { Text = "Simülasyonlar…", Size = new Size(124, AracYuksekligi) };
+            btnSimulasyonlar = new SimpleButton { Text = "Simülasyonlar…", Size = new Size(140, AracYuksekligi) };
             btnSimulasyonlar.ToolTip = "Tüm simülasyonları listele: aç, yeniden adlandır, sil, yeni başlat.";
 
             btnParaYatir = new SimpleButton { Text = "Para yatır", Size = new Size(104, AracYuksekligi) };
@@ -375,7 +375,7 @@ namespace PortfolioSim.UI
 
             // Birincil eylem: dolgulu, skin'in "Primary" (vurgu) rengiyle. Renk elle seçilmez; DXSkinColors paletten gelir.
             btnEmirVer = new SimpleButton { Text = "Emir ver", Height = 36 };
-            btnEmirVer.Appearance.Font = new Font("Segoe UI Semibold", 10.5f);
+            btnEmirVer.Appearance.Font = Yazilar.BirincilDugme;
             btnEmirVer.Appearance.BackColor = DevExpress.LookAndFeel.DXSkinColors.FillColors.Primary;
             btnEmirVer.Appearance.Options.UseBackColor = true;
             Ekle(btnEmirVer, AlanArasi);
@@ -383,6 +383,7 @@ namespace PortfolioSim.UI
             // Hata / bilgi mesajı: düğmenin hemen altında, metni kadar yer kaplar, birkaç satıra sarılır.
             lblHata = new LabelControl { AutoSizeMode = LabelAutoSizeMode.Vertical, Text = "" };
             lblHata.Appearance.TextOptions.WordWrap = WordWrap.Wrap;
+            lblHata.Appearance.Font = Yazilar.Etiket;   // yardımcı metin kademesi
             lblHata.Appearance.ForeColor = Tema.Zarar;
             Ekle(lblHata, 6);
 
@@ -498,6 +499,7 @@ namespace PortfolioSim.UI
 
             // Kaynak bilgisi kalan alanı doldurur; sığmazsa "…" ile kısalır (tamamı tooltip'te). Uyarı hep tam görünür.
             lblKaynak = new LabelControl { Dock = DockStyle.Fill, AutoSizeMode = LabelAutoSizeMode.None, Text = "Fiyat kaynağı: —" };
+            lblKaynak.Appearance.Font = Yazilar.Etiket;
             lblKaynak.Appearance.ForeColor = Tema.IkincilMetin;
             lblKaynak.Appearance.TextOptions.VAlignment = VertAlignment.Center;
             lblKaynak.Appearance.TextOptions.HAlignment = HorzAlignment.Far;
@@ -520,13 +522,18 @@ namespace PortfolioSim.UI
             tabAsistan = new XtraTabPage { Text = "Asistan" };
             tabAna.TabPages.AddRange(new[] { tabPortfoy, tabEmirler, tabYatirimlar, tabVarliklar, tabGrafik, tabAsistan });
 
-            // Sekme başlıkları grid yazısıyla (11 pt) uyumlu: 12 pt, seçili sekme kalın.
-            tabAna.AppearancePage.Header.Font = new Font("Segoe UI", 12f);
+            // Sekme başlıkları: 11 pt, seçili sekme yarı kalın (Yazilar kademeleri).
+            tabAna.AppearancePage.Header.Font = Yazilar.Sekme;
             tabAna.AppearancePage.Header.Options.UseFont = true;
-            tabAna.AppearancePage.HeaderActive.Font = new Font("Segoe UI", 12f, FontStyle.Bold);
+            tabAna.AppearancePage.HeaderActive.Font = Yazilar.SekmeSecili;
             tabAna.AppearancePage.HeaderActive.Options.UseFont = true;
-            tabAna.AppearancePage.HeaderHotTracked.Font = new Font("Segoe UI", 12f);
+            tabAna.AppearancePage.HeaderHotTracked.Font = Yazilar.Sekme;
             tabAna.AppearancePage.HeaderHotTracked.Options.UseFont = true;
+
+            // Her sekmenin içeriği aynı kenar boşluğundan başlar (üst panel ve sağ panelle aynı: KenarBoslugu).
+            // Asistan sekmesi bu boşluğu kendi içinde uygular (AsistanPaneli.Kenar aynı sabittir), onunki sıfır.
+            foreach (XtraTabPage sekme in tabAna.TabPages)
+                sekme.Padding = sekme == tabAsistan ? Padding.Empty : new Padding(KenarBoslugu);
 
             // Portföy
             (gridPortfoy, gvPortfoy) = GridOlustur(tabPortfoy, "Henüz pozisyonunuz yok. Emir vererek başlayabilirsiniz.");
@@ -667,23 +674,27 @@ namespace PortfolioSim.UI
 
         private void GrafikSekmesiniOlustur()
         {
-            // Üstte varlık seçici ve kısa açıklama.
-            var ust = new PanelControl { Dock = DockStyle.Top, Height = 44 };
-            var lblSecim = new LabelControl { Text = "Varlık", Location = new Point(10, 14) };
-            lblSecim.Appearance.Font = new Font("Segoe UI", 10f, FontStyle.Bold);
-            lueGrafikVarlik = new LookUpEdit { Location = new Point(64, 10), Width = 260 };
+            // Üstte varlık seçici ve kısa açıklama. Kenarlıksız şerit: içerik sekmenin kenar boşluğundan (x = 0) başlar,
+            // kontroller aynı yükseklikte ve aynı dikey hizada.
+            var ust = new PanelControl { Dock = DockStyle.Top, Height = 40, BorderStyle = BorderStyles.NoBorder };
+            var lblSecim = new LabelControl { Text = "Varlık" };
+            lblSecim.Appearance.Font = Yazilar.Etiket;
+            lblSecim.Appearance.ForeColor = Tema.IkincilMetin;
+            lueGrafikVarlik = new LookUpEdit { Width = 260 };
             lueGrafikVarlik.Properties.DisplayMember = "Gorunen";
             lueGrafikVarlik.Properties.ValueMember = "Sembol";
             lueGrafikVarlik.Properties.NullText = "Varlık seçin";
             lueGrafikVarlik.Properties.DropDownRows = 15;
             lueGrafikVarlik.Properties.Columns.Add(new LookUpColumnInfo("Sembol", "Sembol", 60));
             lueGrafikVarlik.Properties.Columns.Add(new LookUpColumnInfo("Ad", "Ad", 170));
+            AlanYuksekliginde(lueGrafikVarlik);
             // İşaretliyse varlık listesinde yalnızca açık pozisyonu olanlar görünür.
-            chkSadecePortfoy = new CheckEdit { Location = new Point(336, 11), Width = 190 };
+            chkSadecePortfoy = new CheckEdit();
             chkSadecePortfoy.Properties.Caption = "Sadece portföyümdekiler";
+            chkSadecePortfoy.Properties.AutoWidth = true;   // genişlik yazıya göre: metin kesilmez
 
             // Fiyat grafiğinin zaman aralığı: son 24 saat (dakikalık + canlı) veya son 30 iş günü (günlük kapanış).
-            rgGrafikAraligi = new RadioGroup { Location = new Point(530, 8), Size = new Size(310, 28) };
+            rgGrafikAraligi = new RadioGroup { Size = new Size(390, AlanYuksekligi) };   // üç seçenek kesilmeden sığar
             rgGrafikAraligi.Properties.Columns = 3;
             rgGrafikAraligi.Properties.Items.Add(new RadioGroupItem(GrafikAraligi24Saat, "24 saat"));
             rgGrafikAraligi.Properties.Items.Add(new RadioGroupItem(GrafikAraligi30Gun, "30 gün"));
@@ -692,13 +703,25 @@ namespace PortfolioSim.UI
             rgGrafikAraligi.SelectedIndex = 0;
 
             // Geçmiş doldurmanın durumu ("Fiyat geçmişi tamamlanıyor...", sonra özet); ayrıntılı günlük tooltip'te.
-            lblGrafikBilgi = new LabelControl
-            {
-                Text = "",
-                Location = new Point(852, 14),
-            };
+            lblGrafikBilgi = new LabelControl { Text = "" };
+            lblGrafikBilgi.Appearance.Font = Yazilar.Etiket;
             lblGrafikBilgi.Appearance.ForeColor = Tema.IkincilMetin;
             ust.Controls.AddRange(new Control[] { lblSecim, lueGrafikVarlik, chkSadecePortfoy, rgGrafikAraligi, lblGrafikBilgi });
+
+            // Soldan sağa dizilir; her kontrol 28 px'lik satırın dikey ortasına oturur.
+            void UstSeridiYerlestir()
+            {
+                int Y(Control c) => (AlanYuksekligi - c.Height) / 2;
+                lblSecim.Location = new Point(0, Y(lblSecim));
+                lueGrafikVarlik.Location = new Point(lblSecim.Right + 8, 0);
+                chkSadecePortfoy.Location = new Point(lueGrafikVarlik.Right + 16, Y(chkSadecePortfoy));
+                rgGrafikAraligi.Location = new Point(chkSadecePortfoy.Right + 16, 0);
+                lblGrafikBilgi.Location = new Point(rgGrafikAraligi.Right + 16, Y(lblGrafikBilgi));
+            }
+            lblSecim.SizeChanged += (_, _) => UstSeridiYerlestir();
+            chkSadecePortfoy.SizeChanged += (_, _) => UstSeridiYerlestir();
+            lblGrafikBilgi.SizeChanged += (_, _) => UstSeridiYerlestir();
+            UstSeridiYerlestir();
 
             // Altta iki grafik alt alta: seçili varlığın fiyatı ve portföy toplam değeri.
             var bolme = new SplitContainerControl { Dock = DockStyle.Fill, Horizontal = false, SplitterPosition = 300 };

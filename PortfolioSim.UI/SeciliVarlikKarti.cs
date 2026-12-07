@@ -58,6 +58,7 @@ public sealed class SeciliVarlikKarti : PanelControl
                 SembolRozeti.RozetCiz(e.Graphics, new Rectangle(-6, 0, _rozetAlani.Width, _rozetAlani.Height), _sembol, _piyasa, RozetYazisi);
         };
         _lblFiyat = Etiket("", 16f, FontStyle.Bold);
+        _lblFiyat.Appearance.Font = Yazilar.KartDegeri;   // üst paneldeki kart rakamlarıyla aynı kademe
         _lblFiyat.AutoSizeMode = LabelAutoSizeMode.None;
         _lblFiyat.Appearance.TextOptions.VAlignment = VertAlignment.Center;
 

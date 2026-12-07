@@ -8,7 +8,7 @@ namespace PortfolioSim.UI.Sunum;
 
 /// <summary>
 /// Dört grid'in (Portföy, Emirler, Yatırımlarım, Varlıklar) ortak okunabilirlik ve yerleşim ayarları tek yerde:
-///   - büyük ve kalın başlıklar, büyük hücre yazısı;
+///   - yazı kademeleri Yazilar sınıfından (kolon başlığı yarı kalın, hücre bir kademe büyük);
 ///   - kolonlar grid genişliğine yayılır (sığmıyorsa yatay kaydırma, yazı kesilmez);
 ///   - satırlar mevcut yüksekliğe yayılır (<see cref="EnAzSatirYuksekligi"/>–<see cref="EnFazlaSatirYuksekligi"/> piksel);
 ///   - satırlar üst sınıra dayanıp hâlâ yer kalıyorsa grid'in altındaki özet şeridi görünür;
@@ -16,9 +16,9 @@ namespace PortfolioSim.UI.Sunum;
 /// </summary>
 public static class GridOkunabilirligi
 {
-    private static readonly Font HucreYazisi = new("Segoe UI", 11f);
-    private static readonly Font BaslikYazisi = new("Segoe UI", 11.5f, FontStyle.Bold);
-    private static readonly Font BosMesajYazisi = new("Segoe UI", 12f);
+    private static readonly Font HucreYazisi = Yazilar.GridHucresi;
+    private static readonly Font BaslikYazisi = Yazilar.KolonBasligi;
+    private static readonly Font BosMesajYazisi = Yazilar.BosDurum;
 
     public const int EnAzSatirYuksekligi = 38;
     public const int EnFazlaSatirYuksekligi = 60;

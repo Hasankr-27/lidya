@@ -53,6 +53,8 @@ public static class Tema
     public static void Uygula()
     {
         SkinManager.EnableFormSkins();   // pencere başlık çubuğu da skin'e uysun
+        // Gövde yazı kademesi tüm DevExpress kontrollerinin varsayılanı: ayrıca yazı verilmeyen her şey aynı boyda.
+        DevExpress.XtraEditors.WindowsFormsSettings.DefaultFont = Yazilar.Govde;
         UserLookAndFeel.Default.SetSkinStyle(SkinStyle.Bezier, SkinSvgPalette.Bezier.BlueVelvet);
         RenkleriPalettenAl();
     }
