@@ -38,11 +38,17 @@ public sealed class SeciliVarlikKarti : PanelControl
 
     public SeciliVarlikKarti()
     {
+        // Kart yüzeyi zeminden bir ton açık (paletten türetilir). Kenarlıklı PanelControl skin rengini yok saydığından
+        // kenarlık dıştaki çerçeve panelinden gelir (bkz. AnaForm.SagPaneliOlustur).
+        BorderStyle = DevExpress.XtraEditors.Controls.BorderStyles.NoBorder;
+        Appearance.BackColor = Tema.KartZemini;
+        Appearance.Options.UseBackColor = true;
+
         _lblBaslik = Etiket("Seçili varlık", 9f, renk: Tema.IkincilMetin);
-        _lblBos = Etiket("Varlık seçin", 12f, renk: Tema.IkincilMetin);
-        _lblBos.AutoSizeMode = LabelAutoSizeMode.None;
-        _lblBos.Appearance.TextOptions.HAlignment = HorzAlignment.Center;
-        _lblBos.Appearance.TextOptions.VAlignment = VertAlignment.Center;
+        // Boş durum: tek kısa açıklama; kart küçük kalır, kocaman boş kutu olmaz.
+        _lblBos = Etiket("Yukarıdaki listeden bir varlık seçin; fiyatı ve pozisyonunuz burada görünür.", 9.5f, renk: Tema.IkincilMetin);
+        _lblBos.AutoSizeMode = LabelAutoSizeMode.Vertical;
+        _lblBos.Appearance.TextOptions.WordWrap = WordWrap.Wrap;
 
         // Rozet (grid'dekiyle aynı piyasa rengi) solda, güncel fiyat aynı satırda sağda.
         _rozetAlani = new Panel { BackColor = Color.Transparent };
@@ -136,8 +142,9 @@ public sealed class SeciliVarlikKarti : PanelControl
 
         if (_lblBos.Visible)
         {
-            _lblBos.SetBounds(Kenar, y, genislik, Math.Max(40, ClientSize.Height - y - Kenar));
-            YukseklikBildir(y + 50 + Kenar);
+            _lblBos.Width = genislik;   // yüksekliği metne göre (sarılır)
+            _lblBos.Location = new Point(Kenar, y);
+            YukseklikBildir(y + _lblBos.Height + Kenar);
             return;
         }
 

@@ -9,6 +9,9 @@ public static class Yazilar
     private const string Aile = "Segoe UI";
     private const string YariKalin = "Segoe UI Semibold";
 
+    /// <summary>Bölüm başlığı: sağ paneldeki "Emir ver", "Simülasyon".</summary>
+    public static readonly Font BolumBasligi = new(YariKalin, 12f);
+
     /// <summary>Özet kartındaki büyük rakam (portföy değeri, nakit...).</summary>
     public static readonly Font KartDegeri = new(YariKalin, 16f);
 
