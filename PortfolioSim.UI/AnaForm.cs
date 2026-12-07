@@ -70,6 +70,7 @@ namespace PortfolioSim.UI
         private readonly AsistanPaneli _asistanPaneli;
         private readonly PortfoyOzetiUreticisi _ozetUreticisi;
         private readonly VarlikOzetiUreticisi _varlikOzetiUreticisi;
+        private readonly PiyasaGorunumuUreticisi _piyasaGorunumuUreticisi;
 
         /// <summary>Veritabanı oturumu; form açılınca kurulur, kapanınca bırakılır.</summary>
         private PortfoySimOturumu? _oturum;
@@ -138,10 +139,13 @@ namespace PortfolioSim.UI
             // Yedeğe düşme nedenleri exe'nin yanındaki portfoysim.log dosyasına zaman damgasıyla yazılır.
             // Portföy sorularında yalnızca AKTİF simülasyonun özeti gönderilir (bkz. PortfoyOzetiAlAsync).
             // Tavsiye/değerlendirme sorularında ayrıca o varlığın özeti (ABD hisselerinde Finnhub haber/analist verisiyle).
+            // Sembolsüz tavsiye sorularında ("Ne alayım?") tüm kataloğun piyasa görünümü (bkz. PiyasaGorunumuAlAsync).
             _ozetUreticisi = new PortfoyOzetiUreticisi(_hesaplayici, _fiyatlar);
             _varlikOzetiUreticisi = new VarlikOzetiUreticisi(_hesaplayici, _fiyatlar, _kurServisi, KomisyonOrani, kaynaklar.SirketVerisi);
+            _piyasaGorunumuUreticisi = new PiyasaGorunumuUreticisi(_hesaplayici, _fiyatlar, kaynaklar.SirketVerisi);
             _asistanPaneli = new AsistanPaneli(
-                AsistanServisi.Kur(_http, KomisyonOrani, PortfoyOzetiAlAsync, VarlikOzetiAlAsync, new DosyaGunlugu()),
+                AsistanServisi.Kur(_http, KomisyonOrani, PortfoyOzetiAlAsync, VarlikOzetiAlAsync, new DosyaGunlugu(),
+                    piyasaGorunumuKaynagi: PiyasaGorunumuAlAsync),
                 seciliSembol: () => (lueVarlik.GetSelectedDataRow() as VarlikSatiri)?.Sembol) { Dock = DockStyle.Fill };
             tabAsistan.Controls.Add(_asistanPaneli);
 
@@ -414,6 +418,32 @@ namespace PortfolioSim.UI
             try
             {
                 return await Task.Run(() => _varlikOzetiUreticisi.UretAsync(oturum, hesapId, istek, sirket), iptal);
+            }
+            finally
+            {
+                _kilit.Release();
+            }
+        }
+
+        /// <summary>
+        /// Asistanın sembolsüz tavsiye ve piyasa hareketi soruları için tüm kataloğun piyasa görünümü. Önce ABD hisselerinin
+        /// analist verisi alınır (yalnızca ağ; kilit beklemez), sonra kilit alınıp özet arka planda üretilir.
+        /// Simülasyon açık değilse de piyasa kısmı üretilir; kullanıcı durumu "aktif simülasyon yok" yazılır.
+        /// Veritabanı henüz hazır değilse null: asistan sayı vermez.
+        /// </summary>
+        private async Task<string?> PiyasaGorunumuAlAsync(CancellationToken iptal)
+        {
+            var oturum = _oturum;
+            int hesapId = _hesapId;
+            if (oturum is null)
+                return null;
+
+            var analistler = await _piyasaGorunumuUreticisi.AnalistleriGetirAsync(iptal);
+
+            await _kilit.WaitAsync(iptal);
+            try
+            {
+                return await Task.Run(() => _piyasaGorunumuUreticisi.UretAsync(oturum, hesapId == 0 ? null : hesapId, analistler), iptal);
             }
             finally
             {

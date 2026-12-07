@@ -18,7 +18,9 @@ namespace PortfolioSim.UI;
 ///   │ [Görünüm kartı: analist, fiyat hedefi, teknik — koddan hesaplanır]           │
 ///   │ (asistanın açıklaması)                                                      │
 ///   │ (haber başlıkları balonu: kaynak ve tarihleriyle, varsa)                    │
-///   ├ [Limit emri nedir?] [Stop emri ne işe yarar?] [Komisyon nasıl hesaplanıyor?] ┤
+///   ├ Kavramlar  [Limit emri nedir?] [Stop emri ne işe yarar?] [Komisyon nasıl hesaplanıyor?] ┤
+///   ├ Portföyüm  [Portföyümde risk nerede yoğunlaşıyor?] [En çok nerede zarardayım?] ...  ┤
+///   ├ Piyasa     [Bugün öne çıkanlar] [Son 30 günde en çok hareket edenler]                ┤
 ///   ├ [ mesaj kutusu (Enter gönderir, Shift+Enter yeni satır) ]         [Gönder]   ┤
 ///   └ Yapay zeka yatırım tavsiyesi vermez. Eğitim amaçlıdır.                       ┘
 ///
@@ -34,6 +36,9 @@ public sealed class AsistanPaneli : XtraUserControl
     {
         "Portföyümde risk nerede yoğunlaşıyor?", "En çok nerede zarardayım?", "Nakit oranım ne?", "Bekleyen emirlerim ne durumda?",
     };
+
+    /// <summary>Piyasa soruları: bunlarda tüm kataloğun piyasa görünümü modele gönderilir (bkz. PiyasaGorunumuUreticisi).</summary>
+    public static readonly string[] PiyasaSorulari = { "Bugün öne çıkanlar", "Son 30 günde en çok hareket edenler" };
 
     private const int Kenar = 14;
     private const int BalonArasi = 10;
@@ -138,9 +143,10 @@ public sealed class AsistanPaneli : XtraUserControl
         _mesajAlani.Controls.Add(_icerik);
         _mesajAlani.Resize += (_, _) => Yerlestir();
 
-        // ---- Hazır sorular: üstte kavramlar (genel bilgi), altta portföy (aktif simülasyonun özeti gönderilir) ----
+        // ---- Hazır sorular: kavramlar (genel bilgi), portföy (aktif simülasyonun özeti), piyasa (tüm kataloğun görünümü) ----
         var kavramSerit = HazirSoruSeridi("Kavramlar", HazirSorular);
         var portfoySerit = HazirSoruSeridi("Portföyüm", PortfoySorulari);
+        var piyasaSerit = HazirSoruSeridi("Piyasa", PiyasaSorulari);
 
         // ---- Mesaj kutusu + Gönder ----
         var girdiSatiri = new PanelControl { Dock = DockStyle.Bottom, Height = 74, BorderStyle = DevExpress.XtraEditors.Controls.BorderStyles.NoBorder, Padding = new Padding(Kenar, 6, Kenar, 6) };
@@ -182,6 +188,7 @@ public sealed class AsistanPaneli : XtraUserControl
         Controls.Add(_mesajAlani);
         Controls.Add(kavramSerit);
         Controls.Add(portfoySerit);
+        Controls.Add(piyasaSerit);   // Portföyüm şeridinin hemen altında
         Controls.Add(girdiSatiri);
         Controls.Add(not);
         Controls.Add(ust);
@@ -408,6 +415,7 @@ public sealed class AsistanPaneli : XtraUserControl
         string veri = string.Join("", new[]
         {
             mesaj.PortfoyVerisiKullanildi ? " · portföy verisiyle" : "",
+            mesaj.PiyasaVerisiKullanildi ? " · piyasa verisiyle" : "",
             mesaj.Varliklar is { Count: > 0 } v ? $" · {string.Join(", ", v)} verisiyle" : "",
         });
         string ustYazi = kullanici
