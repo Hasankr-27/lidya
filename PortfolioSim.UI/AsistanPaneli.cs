@@ -40,17 +40,17 @@ public sealed class AsistanPaneli : XtraUserControl
     /// <summary>Piyasa soruları: bunlarda tüm kataloğun piyasa görünümü modele gönderilir (bkz. PiyasaGorunumuUreticisi).</summary>
     public static readonly string[] PiyasaSorulari = { "Bugün öne çıkanlar", "Son 30 günde en çok hareket edenler" };
 
-    private const int Kenar = 14;
+    private const int Kenar = AnaForm.KenarBoslugu;   // diğer sekmelerle aynı kenar boşluğu
     private const int BalonArasi = 10;
     private const double BalonOrani = 0.72;   // balon en fazla alanın bu kadarı genişlikte
 
     // Yazı boyutları diğer sekmelerle aynı: grid hücresi 11 pt, başlık 12 pt kalın, küçük etiketler 9 pt.
     private static readonly Font MesajYazisi = new("Segoe UI", 11f);
     private static readonly Font YaziyorYazisi = new("Segoe UI", 11f, FontStyle.Italic);
-    private static readonly Font KucukYazi = new("Segoe UI", 9f);
-    private static readonly Font BaslikYazisi = new("Segoe UI", 12f, FontStyle.Bold);
+    private static readonly Font KucukYazi = Yazilar.Etiket;
+    private static readonly Font BaslikYazisi = Yazilar.BolumBasligi;
     private static readonly Font GostergeYazisi = new("Segoe UI", 10f, FontStyle.Bold);
-    private static readonly Font DugmeYazisi = new("Segoe UI", 10f);
+    private static readonly Font DugmeYazisi = Yazilar.Govde;
 
     private readonly AsistanServisi _asistan;
     private readonly CancellationTokenSource _kapanis = new();
@@ -112,7 +112,7 @@ public sealed class AsistanPaneli : XtraUserControl
                       "fiyat hedefi ve teknik görünüm), fiyat/pozisyon/alım etkisi özetini ve ABD hisselerinde son haberleri\n" +
                       "tek seferde getirir; ardından asistan değerleri açıklar.",
         };
-        _btnDegerlendir.Appearance.Font = new Font("Segoe UI", 10f, FontStyle.Bold);
+        _btnDegerlendir.Appearance.Font = Yazilar.Govde;
         _btnDegerlendir.Click += async (_, _) => await SeciliVarligiDegerlendirAsync();
 
         // Yalnızca çevrimdışı yedekteyken görünür: Gemini'ye yeniden bağlanmayı dener (anahtar yeniden okunur).
@@ -164,7 +164,10 @@ public sealed class AsistanPaneli : XtraUserControl
             }
         };
         _btnGonder = new SimpleButton { Text = "Gönder", Dock = DockStyle.Right, Width = 110 };
-        _btnGonder.Appearance.Font = new Font("Segoe UI", 10f, FontStyle.Bold);   // "Emir ver" düğmesiyle aynı
+        // Sekmenin birincil eylemi: "Emir ver" düğmesiyle aynı yazı ve skin'in Primary dolgusu.
+        _btnGonder.Appearance.Font = Yazilar.BirincilDugme;
+        _btnGonder.Appearance.BackColor = DevExpress.LookAndFeel.DXSkinColors.FillColors.Primary;
+        _btnGonder.Appearance.Options.UseBackColor = true;
         _btnGonder.Click += async (_, _) => await GonderAsync(_txtMesaj.Text);
         var aralik = new Panel { Dock = DockStyle.Right, Width = 8, BackColor = Color.Transparent };
         girdiSatiri.Controls.Add(_txtMesaj);

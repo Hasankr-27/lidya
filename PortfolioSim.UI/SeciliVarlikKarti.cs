@@ -38,11 +38,17 @@ public sealed class SeciliVarlikKarti : PanelControl
 
     public SeciliVarlikKarti()
     {
+        // Kart yüzeyi zeminden bir ton açık (paletten türetilir). Kenarlıklı PanelControl skin rengini yok saydığından
+        // kenarlık dıştaki çerçeve panelinden gelir (bkz. AnaForm.SagPaneliOlustur).
+        BorderStyle = DevExpress.XtraEditors.Controls.BorderStyles.NoBorder;
+        Appearance.BackColor = Tema.KartZemini;
+        Appearance.Options.UseBackColor = true;
+
         _lblBaslik = Etiket("Seçili varlık", 9f, renk: Tema.IkincilMetin);
-        _lblBos = Etiket("Varlık seçin", 12f, renk: Tema.IkincilMetin);
-        _lblBos.AutoSizeMode = LabelAutoSizeMode.None;
-        _lblBos.Appearance.TextOptions.HAlignment = HorzAlignment.Center;
-        _lblBos.Appearance.TextOptions.VAlignment = VertAlignment.Center;
+        // Boş durum: tek kısa açıklama; kart küçük kalır, kocaman boş kutu olmaz.
+        _lblBos = Etiket("Yukarıdaki listeden bir varlık seçin; fiyatı ve pozisyonunuz burada görünür.", 9.5f, renk: Tema.IkincilMetin);
+        _lblBos.AutoSizeMode = LabelAutoSizeMode.Vertical;
+        _lblBos.Appearance.TextOptions.WordWrap = WordWrap.Wrap;
 
         // Rozet (grid'dekiyle aynı piyasa rengi) solda, güncel fiyat aynı satırda sağda.
         _rozetAlani = new Panel { BackColor = Color.Transparent };
@@ -52,6 +58,7 @@ public sealed class SeciliVarlikKarti : PanelControl
                 SembolRozeti.RozetCiz(e.Graphics, new Rectangle(-6, 0, _rozetAlani.Width, _rozetAlani.Height), _sembol, _piyasa, RozetYazisi);
         };
         _lblFiyat = Etiket("", 16f, FontStyle.Bold);
+        _lblFiyat.Appearance.Font = Yazilar.KartDegeri;   // üst paneldeki kart rakamlarıyla aynı kademe
         _lblFiyat.AutoSizeMode = LabelAutoSizeMode.None;
         _lblFiyat.Appearance.TextOptions.VAlignment = VertAlignment.Center;
 
@@ -91,7 +98,8 @@ public sealed class SeciliVarlikKarti : PanelControl
             _sembol = varlik.Sembol;
             _piyasa = varlik.PiyasaDeger;
             _rozetAlani.Invalidate();
-            _lblFiyat.Text = varlik.GuncelFiyat;
+            // Grid'de birim ayrı kolonda; kartta fiyatın yanına yazılır ("347,79 USD").
+            _lblFiyat.Text = varlik.GuncelFiyatSayi > 0 ? $"{varlik.GuncelFiyat} {varlik.ParaBirimi}" : varlik.GuncelFiyat;
             _lblAd.Text = varlik.Ad;
 
             if (gunlukDegisimYuzde is { } d)
@@ -116,8 +124,8 @@ public sealed class SeciliVarlikKarti : PanelControl
         if (pozisyon is not null)
         {
             _adet.Deger.Text = pozisyon.Adet;
-            _maliyet.Deger.Text = pozisyon.OrtalamaMaliyet;
-            _karZarar.Deger.Text = $"{pozisyon.KarZarar}  {pozisyon.KarZararYuzdesi}";
+            _maliyet.Deger.Text = $"{pozisyon.OrtalamaMaliyet} {pozisyon.HesapParaBirimi}";
+            _karZarar.Deger.Text = $"{pozisyon.KarZarar} {pozisyon.HesapParaBirimi}  {pozisyon.KarZararYuzdesi}";
             _karZarar.Deger.Appearance.ForeColor =
                 pozisyon.KarZararSayi > 0 ? Tema.Kar : pozisyon.KarZararSayi < 0 ? Tema.Zarar : Tema.Metin;
         }
@@ -136,8 +144,9 @@ public sealed class SeciliVarlikKarti : PanelControl
 
         if (_lblBos.Visible)
         {
-            _lblBos.SetBounds(Kenar, y, genislik, Math.Max(40, ClientSize.Height - y - Kenar));
-            YukseklikBildir(y + 50 + Kenar);
+            _lblBos.Width = genislik;   // yüksekliği metne göre (sarılır)
+            _lblBos.Location = new Point(Kenar, y);
+            YukseklikBildir(y + _lblBos.Height + Kenar);
             return;
         }
 

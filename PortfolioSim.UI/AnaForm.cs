@@ -456,6 +456,7 @@ namespace PortfolioSim.UI
         {
             _hesapId = hesap.Id;
             _hesapParaBirimi = hesap.ParaBirimi;
+            ParaBirimiBasliklariniYaz(hesap.ParaBirimi);
             MiktarAlaniniAyarla();
             Text = $"PortfolioSim — Portföy ve Emir Simülatörü  [{hesap.Ad}, {hesap.ParaBirimi}]";
         }
@@ -1092,7 +1093,9 @@ namespace PortfolioSim.UI
             GrafikVerisiniEkle(veri.Varliklar, veri.Ozet);
             SeciliFiyatiGoster();
             OnizlemeyiGuncelle();
-            lblKaynak.Text = $"Son güncelleme: {DateTime.Now:HH:mm:ss}  ·  {veri.KaynakMetni}";
+            lblGuncelleme.Text = $"Son güncelleme {DateTime.Now:HH:mm:ss}";
+            _kaynakSecenekleri = KaynakSecenekleri(veri.KaynakMetni);
+            KaynakMetniniSigdir();
             lblKaynak.ToolTip = veri.KaynakAyrintisi;
         }
 
@@ -1215,6 +1218,39 @@ namespace PortfolioSim.UI
             string ayrinti = metin + Environment.NewLine + Environment.NewLine +
                 string.Join(Environment.NewLine, _fiyatlar.Gunluk.Concat(_kurServisi.Gunluk).TakeLast(15));
             return (metin, ayrinti);
+        }
+
+        /// <summary>
+        /// Alt çubuktaki kaynak metninin uzundan kısaya biçimleri; çubuk dar olunca sığan ilki gösterilir (tamamı ipucunda).
+        ///   tam:  "Kaynak — ABD: Finnhub + simüle gün içi hareket | BIST: Simülasyon | Döviz: TCMB + … (TCMB kuru 07.12.2026)"
+        ///   orta: "ABD: Finnhub · BIST: Simülasyon · Döviz: TCMB"   ("+ simüle gün içi hareket" ekleri ve kur tarihi düşer)
+        ///   kısa: "Finnhub · Simülasyon · TCMB"
+        /// </summary>
+        private static string[] KaynakSecenekleri(string tam)
+        {
+            string govde = tam.StartsWith("Kaynak — ", StringComparison.Ordinal) ? tam["Kaynak — ".Length..] : tam;
+            int parantez = govde.LastIndexOf(" (", StringComparison.Ordinal);
+            if (parantez > 0)
+                govde = govde[..parantez];   // kur tarihi
+
+            var gruplar = govde.Split(" | ")
+                .Select(g => g.Split(": ", 2))
+                .Select(p => (Piyasa: p[0], Kaynak: p.Length > 1 ? p[1].Split(" + ")[0] : ""))
+                .ToList();
+            string orta = string.Join(" · ", gruplar.Select(g => $"{g.Piyasa}: {g.Kaynak}"));
+            string kisa = string.Join(" · ", gruplar.Select(g => g.Kaynak).Distinct());
+            return [tam, orta, kisa];
+        }
+
+        private string[] _kaynakSecenekleri = ["Fiyat kaynağı: —"];
+
+        /// <summary>Kaynak etiketine, mevcut genişliğe sığan en uzun biçimi yazar; hiçbiri sığmazsa en kısa "…" ile kısalır.</summary>
+        private void KaynakMetniniSigdir()
+        {
+            int genislik = lblKaynak.ClientSize.Width;
+            var yazi = lblKaynak.Appearance.Font;
+            lblKaynak.Text = _kaynakSecenekleri.FirstOrDefault(s => TextRenderer.MeasureText(s, yazi).Width <= genislik)
+                             ?? _kaynakSecenekleri[^1];
         }
 
         /// <summary>
@@ -1431,8 +1467,9 @@ namespace PortfolioSim.UI
                 ttlKaynak.Text = "";
             }
 
+            // Portföy değeri: eksen en az ±%0,5 aralık gösterir; değişim binde birden azsa grafikte kısa not çıkar.
             SeriyiDoldur(chartPortfoy, _grafik.Portfoy(), "Portföy toplam değeri",
-                $"Değer ({_hesapParaBirimi})", "N2");
+                $"Değer ({_hesapParaBirimi})", "N2", enAzAralikOrani: 0.01, notBasligi: ttlPortfoyNotu);
         }
 
         /// <summary>Sağ üstteki son fiyat: son iki noktaya göre ▲ yeşil, ▼ kırmızı, değişmediyse nötr.</summary>
@@ -1519,9 +1556,11 @@ namespace PortfolioSim.UI
         /// Y aralığı veriye (ve varsa <paramref name="ekDegerler"/> seviyelerine) göre ayarlanır, kenarda pay bırakılır.
         /// </summary>
         /// <param name="gunluk">true: 30 günlük görünüm (eksen gün.ay, noktalar işaretli); false: 24 saat (saat:dakika).</param>
+        /// <param name="enAzAralikOrani">Y ekseninin değerin en az bu oranı kadar aralık göstermesi (bkz. YAraliginiAyarla).</param>
+        /// <param name="notBasligi">Değişim ihmal edilebilir düzeydeyse kısa notun yazılacağı başlık (yoksa not yazılmaz).</param>
         private static void SeriyiDoldur(ChartControl grafik, IReadOnlyList<GrafikNoktasi> noktalar,
             string baslik, string yEkseni, string sayiBicimi, IEnumerable<decimal>? ekDegerler = null, bool gunluk = false,
-            bool? noktaIsaretli = null)
+            bool? noktaIsaretli = null, double enAzAralikOrani = 0, ChartTitle? notBasligi = null)
         {
             var seri = grafik.Series[0];
             if (seri.View is LineSeriesView cizgi)   // günlük kapanışlar nokta nokta görünsün
@@ -1536,8 +1575,9 @@ namespace PortfolioSim.UI
 
             if (grafik.Diagram is XYDiagram diyagram)
             {
-                diyagram.AxisX.Title.Text = "Zaman";
-                diyagram.AxisX.Title.Visibility = DefaultBoolean.True;
+                EksenGorunumu(diyagram);   // koyu temaya uyumlu eksen ve ızgara (diyagram sonradan oluştuysa da)
+                // X ekseni başlığı yok: saat/gün etiketleri zaten zamanı gösteriyor, başlık yalnızca yer kaplıyordu.
+                diyagram.AxisX.Title.Visibility = DefaultBoolean.False;
                 diyagram.AxisX.DateTimeScaleOptions.AggregateFunction = AggregateFunction.None;
                 // Etiketler sığmazsa döndürülmez (dikey etiketler grafiği daraltır), aradakiler gizlenir.
                 diyagram.AxisX.Label.ResolveOverlappingOptions.AllowRotate = false;
@@ -1560,7 +1600,15 @@ namespace PortfolioSim.UI
                 diyagram.AxisY.Title.Visibility = DefaultBoolean.True;
                 diyagram.AxisY.WholeRange.AlwaysShowZeroLevel = false;   // küçük hareketler görünsün
                 diyagram.AxisY.Label.TextPattern = "{V:" + sayiBicimi + "}";
-                YAraliginiAyarla(diyagram.AxisY, noktalar.Select(n => n.Deger).Concat(ekDegerler ?? []));
+                double? kucukDegisim = YAraliginiAyarla(diyagram.AxisY, noktalar.Select(n => n.Deger).Concat(ekDegerler ?? []),
+                    enAzAralikOrani);
+                if (notBasligi is not null)
+                {
+                    notBasligi.Text = kucukDegisim is { } y
+                        ? $"Bu aralıkta değişim ihmal edilebilir düzeyde (%{y.ToString("N2", Tr)}); eksen ±%{(enAzAralikOrani * 50).ToString("N1", Tr)} aralığı gösteriyor."
+                        : "";
+                    notBasligi.Visibility = kucukDegisim is null ? DefaultBoolean.False : DefaultBoolean.True;
+                }
             }
         }
 
@@ -1568,24 +1616,46 @@ namespace PortfolioSim.UI
         /// Y eksenini verinin en küçük ve en büyük değerine göre ayarlar, üstte ve altta aralığın %15'i kadar pay
         /// bırakır. Tüm değerler aynıysa (tek nokta, hareketsiz fiyat) değerin binde 2'si kadar pay verilir;
         /// böylece çizgi ne kenara yapışır ne de kocaman bir aralıkta düz görünür.
+        ///
+        /// <paramref name="enAzAralikOrani"/> verilirse eksen değerin en az bu oranı kadar bir aralığı gösterir
+        /// (portföy grafiğinde 0,01 → en az ±%0,5). Böylece 48.643 TRY'lik portföyde 5 TRY'lik oynama ekranı
+        /// dolduran bir dalga gibi görünmez; küçük değişim küçük görünür.
         /// </summary>
-        private static void YAraliginiAyarla(AxisY eksen, IEnumerable<decimal> degerler)
+        /// <returns>Değişim çok küçükse (aralık, değerin binde birinden az) değişimin yüzdesi; değilse null.</returns>
+        private static double? YAraliginiAyarla(AxisY eksen, IEnumerable<decimal> degerler, double enAzAralikOrani = 0)
         {
             var liste = degerler.ToList();
             if (liste.Count == 0)
             {
                 eksen.WholeRange.Auto = true;
                 eksen.VisualRange.Auto = true;
-                return;
+                return null;
             }
 
             double enKucuk = (double)liste.Min();
             double enBuyuk = (double)liste.Max();
             double aralik = enBuyuk - enKucuk;
-            double pay = aralik > 0 ? aralik * 0.15 : Math.Max(Math.Abs(enBuyuk) * 0.002, 0.0001);
+            double merkez = (enBuyuk + enKucuk) / 2;
+            double enAzAralik = Math.Abs(merkez) * enAzAralikOrani;
 
-            eksen.WholeRange.SetMinMaxValues(enKucuk - pay, enBuyuk + pay);
-            eksen.VisualRange.SetMinMaxValues(enKucuk - pay, enBuyuk + pay);
+            double alt, ust;
+            if (enAzAralik > 0 && aralik < enAzAralik)
+            {
+                // Değişim, gösterilecek en küçük aralıktan az: eksen değerin etrafında sabit genişlikte kalır.
+                alt = merkez - enAzAralik / 2;
+                ust = merkez + enAzAralik / 2;
+            }
+            else
+            {
+                double pay = aralik > 0 ? aralik * 0.15 : Math.Max(Math.Abs(enBuyuk) * 0.002, 0.0001);
+                alt = enKucuk - pay;
+                ust = enBuyuk + pay;
+            }
+            eksen.WholeRange.SetMinMaxValues(alt, ust);
+            eksen.VisualRange.SetMinMaxValues(alt, ust);
+
+            double yuzde = merkez == 0 ? 0 : aralik / Math.Abs(merkez) * 100;
+            return enAzAralikOrani > 0 && liste.Count > 1 && yuzde < 0.1 ? yuzde : null;
         }
 
         /// <summary>
@@ -1639,12 +1709,11 @@ namespace PortfolioSim.UI
 
         private void OzetiGoster(PortfoyOzeti ozet, int bekleyenEmirSayisi)
         {
-            // Portföy değeri: son değişimin yönüne göre ▲ yeşil / ▼ kırmızı (değişmediyse önceki yön korunur).
+            // Portföy değeri: rengi nötr kalır (renk yalnızca kâr/zarar kartında); ok son değişimin yönünü gösterir.
             if (_oncekiPortfoyDegeri is { } oncekiDeger && ozet.ToplamDeger != oncekiDeger)
                 _portfoyYonu = Math.Sign(ozet.ToplamDeger - oncekiDeger);
             _oncekiPortfoyDegeri = ozet.ToplamDeger;
             lblPortfoyDegeri.Text = SatirDonusturucu.YonOku(_portfoyYonu) + SatirDonusturucu.Para(ozet.ToplamDeger, ozet.ParaBirimi);
-            lblPortfoyDegeri.Appearance.ForeColor = IsaretRengi(_portfoyYonu) ?? Color.Empty;
 
             lblNakit.Text = SatirDonusturucu.Para(ozet.Nakit, ozet.ParaBirimi);
             _sonNakit = ozet.Nakit;

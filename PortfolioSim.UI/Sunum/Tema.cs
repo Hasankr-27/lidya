@@ -4,7 +4,7 @@ using DevExpress.Skins;
 namespace PortfolioSim.UI.Sunum;
 
 /// <summary>
-/// Uygulamanın teması: DevExpress "The Bezier" vektör skin'i + "Blue Velvet" paleti (koyu lacivert zemin,
+/// Uygulamanın teması: DevExpress "The Bezier" vektör skin'i + "Blue Velvet"ten türetilen palet (koyu lacivert zemin,
 /// açık gri-mavi metin, tek mavi vurgu). Zemin ve metin renklerini skin çizer; elle boyama yapılmaz.
 ///
 /// Uygulamanın kendi anlam renkleri (kâr, zarar, uyarı, ikincil metin, rozetler) de paletin KENDİ
@@ -25,6 +25,21 @@ public static class Tema
     public static Color Zemin { get; private set; } = Color.FromArgb(28, 50, 74);
     private static Color _satirZemini = Color.FromArgb(31, 54, 80);
 
+    /// <summary>
+    /// Kart yüzeyi (KPI kartları, seçili varlık kartı): zeminden bir kademe açık. Paletin "Paint Shadow" ve
+    /// "Paint Deep Shadow" tonlarının arasıdır; paletten türetilir, elle seçilmiş bir renk değildir.
+    /// </summary>
+    public static Color KartZemini { get; private set; } = Color.FromArgb(36, 60, 87);
+
+    /// <summary>İnce kenarlık ve ayraç çizgileri (paletin "Paint Deep Shadow" rengi).</summary>
+    public static Color Ayrac { get; private set; } = Color.FromArgb(45, 70, 100);
+
+    /// <summary>
+    /// Grid'de seçili satır: paletin vurgu rengi ("Accent Paint") satır zeminine %25 karıştırılmış hali. Skin'in tam doygun
+    /// vurgu mavisi tabloda fazla bağırıyor; bu ton belirgin ama sakin kalır, üstündeki metin ve renkli rakamlar okunur.
+    /// </summary>
+    public static Color SeciliSatir { get; private set; } = Color.FromArgb(28, 81, 122);
+
     /// <summary>Ana metin rengi (paletin "Brush" rengi).</summary>
     public static Color Metin { get; private set; } = Color.FromArgb(201, 220, 242);
 
@@ -44,8 +59,41 @@ public static class Tema
     public static void Uygula()
     {
         SkinManager.EnableFormSkins();   // pencere başlık çubuğu da skin'e uysun
+        // Gövde yazı kademesi tüm DevExpress kontrollerinin varsayılanı: ayrıca yazı verilmeyen her şey aynı boyda.
+        DevExpress.XtraEditors.WindowsFormsSettings.DefaultFont = Yazilar.Govde;
         UserLookAndFeel.Default.SetSkinStyle(SkinStyle.Bezier, SkinSvgPalette.Bezier.BlueVelvet);
+        TuretilmisPaletiUygula();
         RenkleriPalettenAl();
+    }
+
+    /// <summary>Blue Velvet'ten türetilen paletin adı.</summary>
+    public const string TuretilmisPaletAdi = "PortfolioSim Lacivert";
+
+    /// <summary>
+    /// Blue Velvet'in kopyası, tek farkla: "Key Paint" (başlık çubuğu ve form kenarlığı) parlak mavi yerine paletin kendi
+    /// koyu yüzey tonu ("Paint Deep Shadow"), "Key Brush" (başlık yazısı) paletin metin rengi. Böylece pencere çerçevesi
+    /// uygulamanın lacivert yüzeyine karışır; Windows'un/skin'in parlak mavi başlık çubuğu kalmaz. Yeni renk uydurulmaz:
+    /// iki renk de paletin kendisinden alınır. Vurgu rengi (seçimler, birincil düğme) aynı kalır.
+    /// </summary>
+    private static void TuretilmisPaletiUygula()
+    {
+        var skin = CommonSkins.GetSkin(UserLookAndFeel.Default);
+        var kaynak = skin.CustomSvgPalettes
+            .FirstOrDefault(p => p.Key.Name == UserLookAndFeel.Default.ActiveSvgPaletteName).Value;
+        if (kaynak is null || kaynak["Key Paint"] is null || kaynak["Paint Deep Shadow"] is null || kaynak["Brush"] is null)
+            return;   // beklenen renkler yoksa Blue Velvet olduğu gibi kalır
+
+        var palet = new DevExpress.Utils.Svg.SvgPalette();
+        foreach (var renk in kaynak.Colors)
+            palet.Colors.Add(new DevExpress.Utils.Svg.SvgColor(renk.Name, renk.Value));
+        palet["Key Paint"].Value = kaynak["Paint Deep Shadow"].Value;
+        palet["Key Brush"].Value = kaynak["Brush"].Value;
+        if (palet["Key Brush Light"] is { } acik)
+            acik.Value = kaynak["Brush"].Value;
+
+        if (!skin.CustomSvgPalettes.Keys.Any(k => k.Name == TuretilmisPaletAdi))
+            skin.CustomSvgPalettes.Add(new DevExpress.Utils.Svg.SvgPaletteKey(skin.CustomSvgPalettes.Count, TuretilmisPaletAdi), palet);
+        UserLookAndFeel.Default.SetSkinStyle(SkinAdi, TuretilmisPaletAdi);
     }
 
     /// <summary>Aktif paletin renklerini okuyup anlam renklerini hesaplar.</summary>
@@ -61,6 +109,9 @@ public static class Tema
 
         Zemin = Al("Paint", Zemin);
         _satirZemini = Al("White", _satirZemini);   // Bezier'de "White" koyu paletlerde açık zemin tonudur
+        Ayrac = Al("Paint Deep Shadow", Ayrac);
+        KartZemini = Karistir(Al("Paint Shadow", KartZemini), Ayrac, 0.35);
+        SeciliSatir = Karistir(_satirZemini, Al("Accent Paint", SeciliSatir), 0.25);
         Metin = Al("Brush", Metin);
         Vurgu = Okunur(Al("Accent Paint", Vurgu), MetinHedefi);
 
@@ -80,7 +131,7 @@ public static class Tema
     // ================= Renk yardımcıları =================
 
     /// <summary>
-    /// Rengi, iki zemine karşı da en az <paramref name="hedef"/> kontrast verene kadar beyaza doğru açar.
+    /// Rengi, üç zemine (panel, grid satırı, kart) karşı da en az <paramref name="hedef"/> kontrast verene kadar beyaza doğru açar.
     /// Zaten yeterliyse rengi değiştirmez.
     /// </summary>
     public static Color Okunur(Color renk, double hedef)
@@ -88,7 +139,7 @@ public static class Tema
         for (double oran = 0; oran <= 1.0; oran += 0.05)
         {
             var aday = Karistir(renk, Color.White, oran);
-            if (Kontrast(aday, Zemin) >= hedef && Kontrast(aday, _satirZemini) >= hedef)
+            if (Kontrast(aday, Zemin) >= hedef && Kontrast(aday, _satirZemini) >= hedef && Kontrast(aday, KartZemini) >= hedef)
                 return aday;
         }
         return Color.White;
