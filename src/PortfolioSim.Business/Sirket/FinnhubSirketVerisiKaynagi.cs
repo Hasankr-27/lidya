@@ -99,6 +99,13 @@ public sealed class FinnhubSirketVerisiKaynagi : ISirketVerisiKaynagi
         return new SirketVerisi(sembol, true, haberler, analist, temel, hedef);
     }
 
+    /// <summary>Yalnızca analist ucu (önbellek ve hız sınırı GetirAsync ile ortak). BIST/dövizde istek atılmaz.</summary>
+    public Task<UcSonucu<AnalistGorunumu>> AnalistGetirAsync(Varlik varlik, CancellationToken iptal = default) =>
+        varlik.Piyasa != Piyasa.ABD
+            ? Task.FromResult(UcSonucu<AnalistGorunumu>.Alinamadi(SirketVerisi.DesteklenmiyorNedeni))
+            : UcGetirAsync<AnalistGorunumu>("analist", varlik.Sembol,
+                $"stock/recommendation?symbol={Uri.EscapeDataString(varlik.Sembol)}", AnalistiCozumle, iptal);
+
     /// <summary>
     /// Tek bir ucu getirir: önbellek → hız sınırı → istek → çözümleme. Hata fırlatmaz (iptal hariç);
     /// generic olduğu için üç uç aynı kuralları paylaşır.
