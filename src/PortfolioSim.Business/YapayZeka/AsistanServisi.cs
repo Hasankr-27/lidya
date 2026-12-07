@@ -70,6 +70,16 @@ public sealed class AsistanServisi
     /// <summary>Kullanılan servis (örn. GeminiServisi ise son hatayı göstermek için).</summary>
     public IYapayZekaServisi Servis => _servis;
 
+    /// <summary>Gemini ile çalışılıyorsa en son yedeğe düşme nedeni; Gemini cevap veriyorsa ya da servis başkaysa null.</summary>
+    public YedekNedeni? YedekNedeni => (_servis as GeminiServisi)?.SonNeden;
+
+    /// <summary>
+    /// Arayüzdeki "Yeniden dene" düğmesi: Gemini'ye yeniden bağlanmayı dener (bkz. GeminiServisi.YenidenDeneAsync).
+    /// Servis Gemini değilse denenecek bir şey yoktur, false döner.
+    /// </summary>
+    public Task<bool> YenidenDeneAsync(CancellationToken iptal = default) =>
+        _servis is GeminiServisi gemini ? gemini.YenidenDeneAsync(iptal) : Task.FromResult(false);
+
     /// <summary>Son sorunun niyeti.</summary>
     public SoruNiyeti SonNiyet { get; private set; }
 
@@ -213,7 +223,8 @@ public sealed class AsistanServisi
     {
         var yedek = new SahteYapayZekaServisi(komisyonOrani);
         var ayarlar = GeminiAyarlari.Oku(out string? ayarHatasi);
-        var gemini = new GeminiServisi(http, GeminiServisi.AnahtariOku(), ayarlar, yedek, ayarHatasi, gunluk: gunluk);
+        var gemini = new GeminiServisi(http, GeminiServisi.AnahtariOku(), ayarlar, yedek, ayarHatasi,
+            gunluk: gunluk, anahtarKaynagi: GeminiServisi.AnahtariOku);
         return new AsistanServisi(gemini, SistemTalimati.Olustur(komisyonOrani), portfoyOzetiKaynagi, varlikOzetiKaynagi);
     }
 

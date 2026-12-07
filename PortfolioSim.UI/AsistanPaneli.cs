@@ -11,7 +11,7 @@ namespace PortfolioSim.UI;
 /// "Asistan" sekmesi: finans kavramlarını açıklayan yapay zeka sohbeti.
 /// İş mantığı içermez; soruyu AsistanServisi'ne iletir, cevabı balon olarak gösterir.
 ///
-///   ┌ Başlık ........... ● Gemini  [Seçili varlığı değerlendir]  [Sohbeti temizle] ┐
+///   ┌ Başlık ... ● Gemini (yedekte: ● Çevrimdışı yedek · 429 kota [Yeniden dene])  [Seçili varlığı değerlendir]  [Sohbeti temizle] ┐
 ///   │ (asistan balonu, solda)                                                     │
 ///   │                                              (kullanıcı balonu, sağda)      │
 ///   │ Veriler getiriliyor... → Asistan yazıyor...                                 │
@@ -57,6 +57,7 @@ public sealed class AsistanPaneli : XtraUserControl
     private readonly SimpleButton _btnGonder;
     private readonly SimpleButton _btnTemizle;
     private readonly SimpleButton _btnDegerlendir;
+    private readonly SimpleButton _btnYenidenDene;
     private readonly Func<string?> _seciliSembol;
     private readonly List<SimpleButton> _hazirDugmeler = new();
     private readonly System.Windows.Forms.Timer _tmrYaziyor = new() { Interval = 400 };
@@ -109,9 +110,24 @@ public sealed class AsistanPaneli : XtraUserControl
         _btnDegerlendir.Appearance.Font = new Font("Segoe UI", 10f, FontStyle.Bold);
         _btnDegerlendir.Click += async (_, _) => await SeciliVarligiDegerlendirAsync();
 
-        // Dock sırası: son eklenen en sağa yerleşir → [● Gemini] [Seçili varlığı değerlendir] [Sohbeti temizle]
+        // Yalnızca çevrimdışı yedekteyken görünür: Gemini'ye yeniden bağlanmayı dener (anahtar yeniden okunur).
+        _btnYenidenDene = new SimpleButton
+        {
+            Text = "Yeniden dene",
+            Dock = DockStyle.Right,
+            Width = 110,
+            Visible = false,
+            ToolTip = "GEMINI_API_KEY'i yeniden okur ve Gemini'ye kısa bir deneme isteği atar.",
+        };
+        _btnYenidenDene.Appearance.Font = DugmeYazisi;
+        _btnYenidenDene.Click += async (_, _) => await YenidenDeneAsync();
+
+        // Dock sırası: son eklenen en sağa yerleşir →
+        // [● Çevrimdışı yedek · 429 kota] [Yeniden dene] [Seçili varlığı değerlendir] [Sohbeti temizle]
         ust.Controls.Add(baslik);
         ust.Controls.Add(_lblGosterge);
+        ust.Controls.Add(_btnYenidenDene);
+        ust.Controls.Add(new Panel { Dock = DockStyle.Right, Width = 8, BackColor = Color.Transparent });
         ust.Controls.Add(_btnDegerlendir);
         ust.Controls.Add(new Panel { Dock = DockStyle.Right, Width = 8, BackColor = Color.Transparent });
         ust.Controls.Add(_btnTemizle);
@@ -286,6 +302,7 @@ public sealed class AsistanPaneli : XtraUserControl
         _btnGonder.Enabled = !bekleniyor;
         _btnTemizle.Enabled = !bekleniyor;
         _btnDegerlendir.Enabled = !bekleniyor;
+        _btnYenidenDene.Enabled = !bekleniyor;
         foreach (var dugme in _hazirDugmeler)
             dugme.Enabled = !bekleniyor;
 
@@ -331,7 +348,7 @@ public sealed class AsistanPaneli : XtraUserControl
     {
         bool gemini = _asistan.AktifKaynak == GeminiServisi.Ad;
         var servis = _asistan.Servis as GeminiServisi;
-        var neden = gemini ? null : servis?.SonNeden;
+        var neden = gemini ? null : _asistan.YedekNedeni;
 
         _lblGosterge.Text = "● " + _asistan.AktifKaynak + (neden is null ? "" : " · " + neden.KisaMetin);
         _lblGosterge.Appearance.ForeColor = gemini ? Tema.Kar : Tema.Uyari;
@@ -339,6 +356,41 @@ public sealed class AsistanPaneli : XtraUserControl
             ? $"Cevaplar Google Gemini'den geliyor (model: {servis?.Model})."
             : "Cevaplar internete çıkmadan, hazır şablonlardan geliyor."
               + (neden is null ? "" : $"\nNeden ({neden.Zaman.ToLocalTime():HH:mm:ss}): {neden.Ayrinti}");
+        _btnYenidenDene.Visible = !gemini && servis is not null;
+    }
+
+    /// <summary>"Yeniden dene": Gemini'ye bağlanmayı dener; sonucu gösterge ve kısa bir balonla bildirir.</summary>
+    private async Task YenidenDeneAsync()
+    {
+        if (_bekleniyor)
+            return;
+        _btnYenidenDene.Enabled = false;
+        _btnYenidenDene.Text = "Deneniyor…";
+        try
+        {
+            bool basarili = await _asistan.YenidenDeneAsync(_kapanis.Token);
+            if (IsDisposed)
+                return;
+            if (basarili)
+                BalonEkle("Gemini'ye yeniden bağlanıldı; cevaplar artık Gemini'den gelecek.", kullanicininMi: false,
+                    ustYazi: "Bağlantı", yaziRengi: Tema.Kar);
+            else if (_asistan.YedekNedeni is { } neden)
+                BalonEkle($"Gemini'ye bağlanılamadı ({neden.KisaMetin}): {neden.Ayrinti}", kullanicininMi: false,
+                    ustYazi: "Bağlantı", yaziRengi: Tema.Uyari);
+        }
+        catch (OperationCanceledException)
+        {
+            // Pencere kapanıyor.
+        }
+        finally
+        {
+            if (!IsDisposed)
+            {
+                _btnYenidenDene.Text = "Yeniden dene";
+                _btnYenidenDene.Enabled = true;
+                GostergeyiGuncelle();
+            }
+        }
     }
 
     // ================= Balonlar =================

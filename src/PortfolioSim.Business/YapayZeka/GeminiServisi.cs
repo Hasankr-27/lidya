@@ -45,8 +45,13 @@ public class GeminiServisi : IYapayZekaServisi
         PropertyNameCaseInsensitive = true,
     };
 
+    /// <summary>"Yeniden dene"de atılan kısa deneme isteği: az token harcar, cevabı kullanıcıya gösterilmez.</summary>
+    private const string DenemeTalimati = "Bu bir bağlantı denemesidir.";
+    private const string DenemeSorusu = "Yalnızca \"tamam\" yaz.";
+
     private readonly HttpClient _http;
-    private readonly string? _anahtar;
+    private readonly Func<string?>? _anahtarKaynagi;
+    private string? _anahtar;
     private readonly GeminiAyarlari? _ayarlar;
     private readonly string? _ayarHatasi;
     private readonly IYapayZekaServisi _yedek;
@@ -59,11 +64,13 @@ public class GeminiServisi : IYapayZekaServisi
     /// <param name="ayarHatasi">Ayarlar okunamadıysa nedeni (SonNeden'de gösterilir).</param>
     /// <param name="yedek">Gemini kullanılamayınca cevap veren servis; verilmezse SahteYapayZekaServisi.</param>
     /// <param name="gunluk">Yedeğe düşme nedenlerinin yazılacağı günlük; verilmezse günlük tutulmaz.</param>
+    /// <param name="anahtarKaynagi">"Yeniden dene"de anahtarı tekrar okumak için (örn. AnahtariOku); verilmezse ilk anahtar kalır.</param>
     public GeminiServisi(HttpClient http, string? anahtar, GeminiAyarlari? ayarlar, IYapayZekaServisi? yedek = null,
-        string? ayarHatasi = null, TimeProvider? zaman = null, IUygulamaGunlugu? gunluk = null)
+        string? ayarHatasi = null, TimeProvider? zaman = null, IUygulamaGunlugu? gunluk = null, Func<string?>? anahtarKaynagi = null)
     {
         _http = http;
-        _anahtar = string.IsNullOrWhiteSpace(anahtar) ? null : anahtar.Trim();
+        _anahtarKaynagi = anahtarKaynagi;
+        _anahtar = Temizle(anahtar);
         _ayarlar = ayarlar;
         _ayarHatasi = ayarHatasi;
         _yedek = yedek ?? new SahteYapayZekaServisi();
@@ -90,11 +97,46 @@ public class GeminiServisi : IYapayZekaServisi
     /// <summary>Kullanılan model adı (ayar yoksa null).</summary>
     public string? Model => _ayarlar?.Model;
 
-    /// <summary>Anahtarı GEMINI_API_KEY ortam değişkeninden okur; tanımlı değilse null.</summary>
+    /// <summary>
+    /// Anahtarı GEMINI_API_KEY ortam değişkeninden okur; tanımlı değilse null.
+    /// Önce sürecin kendi ortamına, bulamazsa kullanıcı düzeyindeki değişkene bakar: "setx" ile tanımlanan değişken,
+    /// ondan ÖNCE açılmış Visual Studio'nun başlattığı uygulamaya geçmez; bu yüzden ayrıca okunur.
+    /// </summary>
     public static string? AnahtariOku()
     {
-        string? deger = Environment.GetEnvironmentVariable(AnahtarOrtamDegiskeni);
-        return string.IsNullOrWhiteSpace(deger) ? null : deger.Trim();
+        string? deger = Temizle(Environment.GetEnvironmentVariable(AnahtarOrtamDegiskeni));
+        if (deger is null && OperatingSystem.IsWindows())
+            deger = Temizle(Environment.GetEnvironmentVariable(AnahtarOrtamDegiskeni, EnvironmentVariableTarget.User));
+        return deger;
+    }
+
+    private static string? Temizle(string? deger) => string.IsNullOrWhiteSpace(deger) ? null : deger.Trim();
+
+    /// <summary>
+    /// "Yeniden dene": anahtarı yeniden okur (kaynak verildiyse), kota beklemesini sıfırlar ve Gemini'ye kısa bir
+    /// deneme isteği atar. Başarılıysa kaynak "Gemini" olur ve true döner; değilse yeni neden SonNeden'e
+    /// (ve günlüğe) yazılır, false döner. Kullanıcı iptal ederse OperationCanceledException iletilir.
+    /// </summary>
+    public async Task<bool> YenidenDeneAsync(CancellationToken iptal)
+    {
+        if (_anahtarKaynagi is not null)
+            _anahtar = Temizle(_anahtarKaynagi());
+        _kotaBitis = null;   // kullanıcı bilerek istedi: 1 dakikalık bekleme beklenmez
+        _gunluk?.Yaz(GunlukKaynagi, "Yeniden deneme istendi");
+
+        try
+        {
+            if (KullanilamamaNedeni() is { } neden)
+                throw neden;
+            await GeminiyeSorAsync(DenemeTalimati, [], DenemeSorusu, iptal);
+            GeminiyeDon();
+            return true;
+        }
+        catch (YapayZekaYanitiAlinamadiException ex)
+        {
+            YedegeDus(ex, "Yeniden deneme başarısız");
+            return false;
+        }
     }
 
     public async Task<string> CevapUretAsync(string sistemTalimati, List<SohbetMesaji> gecmis, string kullaniciMesaji, CancellationToken iptal)
@@ -121,7 +163,7 @@ public class GeminiServisi : IYapayZekaServisi
     /// <summary>Gemini cevap verdi: gösterge yeşile döner; önceden yedekteysek bu da günlüğe yazılır.</summary>
     private void GeminiyeDon()
     {
-        if (SonNeden is not null)
+        if (SonNeden is not null || AktifKaynak != Ad)
             _gunluk?.Yaz(GunlukKaynagi, $"Gemini yeniden yanıt veriyor (model: {Model})");
         AktifKaynak = Ad;
         SonNeden = null;
