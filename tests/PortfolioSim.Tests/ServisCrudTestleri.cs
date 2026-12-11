@@ -108,4 +108,44 @@ public class ServisCrudTestleri
         s.Emirler.Sil(emir.Id);
         Assert.Empty(s.Emirler.HesabinEmirleri(hesap.Id));
     }
+
+    [Fact]
+    public void KullaniciIptali_NedeniKalicidir()
+    {
+        using var vt = new BellekVeriTabani();
+        int emirId;
+        using (var baglam = vt.YeniBaglam())
+        {
+            var s = new TestServisleri(baglam);
+            var thyao = s.Varliklar.Ekle(Ornek.Thyao());
+            var hesap = s.Hesaplar.Olustur("Ali");
+            emirId = s.Emirler.EmirVer(new LimitEmri(hesap, thyao, EmirYonu.Al, 5, 150m)).Id;
+            s.Emirler.IptalEt(emirId);
+        }
+
+        using (var baglam = vt.YeniBaglam())
+        {
+            var emir = new TestServisleri(baglam).Emirler.Getir(emirId);
+            Assert.Equal(EmirDurumu.IptalEdildi, emir.Durum);
+            Assert.Equal("Kullanıcı iptal etti", emir.IptalNedeni);
+        }
+    }
+
+    [Fact]
+    public async Task GerceklesmisEmir_IptalEdilemez()
+    {
+        using var vt = new BellekVeriTabani();
+        using var baglam = vt.YeniBaglam();
+        var fiyatlar = new SahteFiyatSaglayici();
+        fiyatlar.FiyatBelirle("THYAO", 100m);
+        var s = new TestServisleri(baglam, new PortfolioSim.Business.Motor.EmirMotoru(fiyatlar, Ornek.Kur()));
+        var thyao = s.Varliklar.Ekle(Ornek.Thyao());
+        var hesap = s.Hesaplar.Olustur("Ali");
+        s.Hesaplar.ParaYatir(hesap.Id, 10_000m);
+        var emir = s.Emirler.EmirVer(new PiyasaEmri(hesap, thyao, EmirYonu.Al, 5));
+        await s.Emirler.BekleyenleriIsleAsync();
+
+        Assert.Throws<GecersizEmirException>(() => s.Emirler.IptalEt(emir.Id));
+        Assert.Equal(EmirDurumu.Gerceklesti, s.Emirler.Getir(emir.Id).Durum);
+    }
 }

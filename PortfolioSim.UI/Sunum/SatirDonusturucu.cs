@@ -117,6 +117,7 @@ public static class SatirDonusturucu
             GerceklesenFiyat = islem is null ? "" : Fiyat(islem.Fiyat, emir.Varlik),
             NetTutar = islem is null ? "" : Sayi(islem.NetTutar),   // birim kolon başlığında
             Aciklama = emir.IptalNedeni ?? "",
+            BekliyorMu = emir.Durum == EmirDurumu.Bekliyor,
 
             Zaman = emir.OlusturmaZamani,
             AdetSayi = emir.Adet,

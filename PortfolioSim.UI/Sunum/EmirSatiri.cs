@@ -31,6 +31,9 @@ public class EmirSatiri : IRozetliSatir
     /// <summary>Emir iptal edildiyse nedeni (örn. "Yetersiz bakiye", "Kullanıcı iptal etti"); yoksa boş.</summary>
     public string Aciklama { get; set; } = string.Empty;
 
+    /// <summary>Yalnızca "Bekliyor" durumundaki emir iptal edilebilir (sağ tık menüsü buna bakar).</summary>
+    public bool BekliyorMu { get; set; }
+
     // Sıralama için ham değerler
     public DateTime Zaman { get; set; }
     public decimal AdetSayi { get; set; }

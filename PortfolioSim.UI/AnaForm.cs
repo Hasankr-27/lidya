@@ -188,6 +188,17 @@ namespace PortfolioSim.UI
             gvPortfoy.DoubleClick += (_, _) => SatirdanGrafigeGit(gvPortfoy);
             gvYatirimlar.DoubleClick += (_, _) => SatirdanGrafigeGit(gvYatirimlar);
 
+            // Emirler: bekleyen emre sağ tık → "Emri iptal et" (Delete tuşu da aynı işi yapar).
+            gvEmirler.PopupMenuShowing += EmirMenusunuGoster;
+            gvEmirler.KeyDown += async (_, e) =>
+            {
+                if (e.KeyCode == Keys.Delete && gvEmirler.GetFocusedRow() is EmirSatiri satir)
+                {
+                    e.Handled = true;
+                    await EmirIptalEtAsync(satir);
+                }
+            };
+
             btnEmirVer.Click += async (_, _) => await EmirVerAsync();
             btnAkis.Click += (_, _) => AkisiAcKapat();
             btnParaYatir.Click += async (_, _) => await ParaIslemiAsync(yatir: true);
@@ -842,6 +853,72 @@ namespace PortfolioSim.UI
         }
 
         private sealed record EmirGirdisi(string Sembol, EmirYonu Yon, string Tur, decimal Adet, decimal? Fiyat);
+
+        // ================= Emir iptali =================
+
+        /// <summary>
+        /// Emirler grid'inde bir satıra sağ tıklanınca "Emri iptal et" seçeneğini ekler. Yalnızca "Bekliyor"
+        /// durumundaki emirde etkindir; gerçekleşmiş/iptal edilmiş emirde soluk görünür.
+        /// </summary>
+        private void EmirMenusunuGoster(object? sender, PopupMenuShowingEventArgs e)
+        {
+            if (e.MenuType != GridMenuType.Row || e.Menu is null || gvEmirler.GetRow(e.HitInfo.RowHandle) is not EmirSatiri satir)
+                return;
+
+            gvEmirler.FocusedRowHandle = e.HitInfo.RowHandle;   // sağ tıklanan satır seçili görünsün
+            var oge = new DevExpress.Utils.Menu.DXMenuItem("Emri iptal et", async (_, _) => await EmirIptalEtAsync(satir))
+            {
+                Enabled = satir.BekliyorMu && _oturum is not null && btnEmirVer.Enabled,
+            };
+            e.Menu.Items.Add(oge);
+        }
+
+        /// <summary>
+        /// Onay sorar, bekleyen emri Business katmanında iptal eder (EmirServisi.IptalEt → durum "İptal edildi",
+        /// neden "Kullanıcı iptal etti") ve grid'i, özetleri tazeler. Emir bu arada gerçekleştiyse anlaşılır mesaj verir.
+        /// </summary>
+        private async Task EmirIptalEtAsync(EmirSatiri satir)
+        {
+            if (_oturum is null || !btnEmirVer.Enabled)
+                return;
+            if (!satir.BekliyorMu)
+            {
+                HataYaz($"#{satir.No} emri {satir.Durum.ToLower(Tr)}; yalnızca bekleyen emirler iptal edilebilir.");
+                return;
+            }
+
+            string emirMetni = $"#{satir.No} {satir.Sembol} {satir.Yon} {satir.Adet} adet ({satir.Tur}" +
+                               (satir.EmirFiyati.Length > 0 ? $" @ {satir.EmirFiyati}" : "") + ")";
+            var cevap = XtraMessageBox.Show(this, $"{emirMetni} emri iptal edilsin mi?",
+                "Emri iptal et", MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2);
+            if (cevap != DialogResult.Yes)
+                return;
+
+            KontrolleriEtkinlestir(false);
+            await _kilit.WaitAsync();
+            try
+            {
+                var oturum = _oturum;
+                await Task.Run(() => oturum.Emirler.IptalEt(satir.No));   // yalnızca Bekliyor durumunda çalışır
+                await TumunuYenileAsync();
+                BasariYaz($"{emirMetni} iptal edildi.");
+            }
+            catch (GecersizEmirException)
+            {
+                // Onay beklerken fiyat akışı emri gerçekleştirmiş olabilir.
+                await TumunuYenileAsync();
+                HataYaz($"#{satir.No} emri artık beklemede değil (bu arada gerçekleşmiş olabilir); iptal edilemedi.");
+            }
+            catch (Exception ex)
+            {
+                HataYaz(KullaniciMesaji(ex));
+            }
+            finally
+            {
+                _kilit.Release();
+                KontrolleriEtkinlestir(true);
+            }
+        }
 
         /// <summary>Formdaki alanları okur. Eksik veya sayı olmayan girdide false ve anlaşılır bir mesaj döner.</summary>
         private bool GirdileriOku(out EmirGirdisi girdi, out string? hata)
