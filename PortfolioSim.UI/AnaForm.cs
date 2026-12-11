@@ -150,10 +150,13 @@ namespace PortfolioSim.UI
             _ozetUreticisi = new PortfoyOzetiUreticisi(_hesaplayici, _fiyatlar);
             _varlikOzetiUreticisi = new VarlikOzetiUreticisi(_hesaplayici, _fiyatlar, _kurServisi, KomisyonOrani, kaynaklar.SirketVerisi);
             _piyasaGorunumuUreticisi = new PiyasaGorunumuUreticisi(_hesaplayici, _fiyatlar, kaynaklar.SirketVerisi);
+            // Doğal dille emir ("AAPL'yi 340 dolardan 5 adet al"): asistan taslak hazırlar, KAYDETMEZ. Onaylanırsa
+            // yalnızca emir formu doldurulur (TaslagiFormaAktar); emri kullanıcı "Emir ver" ile kendisi verir.
             _asistanPaneli = new AsistanPaneli(
                 AsistanServisi.Kur(_http, KomisyonOrani, PortfoyOzetiAlAsync, VarlikOzetiAlAsync, _uygulamaGunlugu,
-                    piyasaGorunumuKaynagi: PiyasaGorunumuAlAsync),
-                seciliSembol: () => (lueVarlik.GetSelectedDataRow() as VarlikSatiri)?.Sembol) { Dock = DockStyle.Fill };
+                    piyasaGorunumuKaynagi: PiyasaGorunumuAlAsync, emirOrtamiKaynagi: EmirOrtamiAlAsync),
+                seciliSembol: () => (lueVarlik.GetSelectedDataRow() as VarlikSatiri)?.Sembol,
+                taslagiFormaAktar: TaslagiFormaAktar) { Dock = DockStyle.Fill };
             tabAsistan.Controls.Add(_asistanPaneli);
 
             cmbEmirTuru.SelectedIndexChanged += (_, _) => { FiyatAlaniniAyarla(); OnizlemeyiGuncelle(); };
@@ -525,6 +528,66 @@ namespace PortfolioSim.UI
             {
                 _kilit.Release();
             }
+        }
+
+        /// <summary>
+        /// Asistanın doğal dille emir taslağı için aktif simülasyonun ortamı (hesap, varlıklar, tahmin). Ortam BİLEREK
+        /// yalnızca tahmin verir; emir kaydedemez. Veritabanı bağlamı tek iş kabul ettiği için hem okuma hem tahmin
+        /// kilitle ve arka planda yapılır. Simülasyon açık değilse null: asistan "önce simülasyon aç" der.
+        /// </summary>
+        private async Task<EmirOrtami?> EmirOrtamiAlAsync(CancellationToken iptal)
+        {
+            var oturum = _oturum;
+            int hesapId = _hesapId;
+            if (oturum is null || hesapId == 0)
+                return null;
+
+            await _kilit.WaitAsync(iptal);
+            try
+            {
+                var ortam = await Task.Run(() => EmirOrtami.Olustur(oturum.Hesaplar, oturum.Varliklar, oturum.Emirler, hesapId), iptal);
+                return ortam with { TahminEt = emir => KilitliTahminAsync(oturum, emir) };
+            }
+            finally
+            {
+                _kilit.Release();
+            }
+        }
+
+        private async Task<EmirTahmini> KilitliTahminAsync(PortfoySimOturumu oturum, Emir emir)
+        {
+            await _kilit.WaitAsync();
+            try
+            {
+                return await Task.Run(() => oturum.Emirler.TahminEtAsync(emir));
+            }
+            finally
+            {
+                _kilit.Release();
+            }
+        }
+
+        /// <summary>
+        /// Asistanın emir taslağı kartında "Onayla"ya basıldı: taslağı sağdaki emir formuna yazar. Emir VERİLMEZ;
+        /// kullanıcı formu kontrol edip "Emir ver"e kendisi basar. Sıra önemli: miktar türü ve emir türü değişince
+        /// adet/fiyat kutuları temizlendiği için önce onlar, sonra değerler yazılır.
+        /// </summary>
+        private void TaslagiFormaAktar(EmirTaslagi taslak)
+        {
+            var tr = CultureInfo.GetCultureInfo("tr-TR");
+            rgMiktarTuru.EditValue = MiktarAdet;
+            lueVarlik.EditValue = taslak.Sembol;
+            rgYon.EditValue = taslak.Yon;
+            cmbEmirTuru.EditValue = taslak.Tur switch
+            {
+                EmirTuru.Limit => EmirTuruLimit,
+                EmirTuru.Stop => EmirTuruStop,
+                _ => EmirTuruPiyasa,
+            };
+            txtAdet.Text = taslak.Adet.ToString("0.########", tr);   // form virgüllü ondalık bekler, binlik ayırıcı yok
+            txtFiyat.Text = taslak.Fiyat is { } f ? f.ToString("0.########", tr) : "";
+            BasariYaz($"Asistanın taslağı forma aktarıldı ({taslak.Sembol}). Kontrol edip \"Emir ver\"e basın; emir henüz verilmedi.");
+            btnEmirVer.Focus();
         }
 
         /// <summary>Ekranı verilen hesaba bağlar (başlık, para birimi, emir formu).</summary>

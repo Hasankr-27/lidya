@@ -21,6 +21,8 @@ namespace PortfolioSim.UI;
 ///   ├ Kavramlar  [Limit emri nedir?] [Stop emri ne işe yarar?] [Komisyon nasıl hesaplanıyor?] ┤
 ///   ├ Portföyüm  [Portföyümde risk nerede yoğunlaşıyor?] [En çok nerede zarardayım?] ...  ┤
 ///   ├ Piyasa     [Bugün öne çıkanlar] [Son 30 günde en çok hareket edenler]                ┤
+///   ├ Emir ver   [AAPL'yi 340 dolardan 5 adet al] [THYAO 280'in altına düşerse 10 adet sat] ┤
+///   │   → asistan "Emir taslağı" kartı gösterir: [Onayla, formu doldur] [Vazgeç]; emri kullanıcı "Emir ver" ile verir
 ///   ├ [ mesaj kutusu (Enter gönderir, Shift+Enter yeni satır) ]         [Gönder]   ┤
 ///   └ Yapay zeka yatırım tavsiyesi vermez. Eğitim amaçlıdır.                       ┘
 ///
@@ -39,6 +41,12 @@ public sealed class AsistanPaneli : XtraUserControl
 
     /// <summary>Piyasa soruları: bunlarda tüm kataloğun piyasa görünümü modele gönderilir (bkz. PiyasaGorunumuUreticisi).</summary>
     public static readonly string[] PiyasaSorulari = { "Bugün öne çıkanlar", "Son 30 günde en çok hareket edenler" };
+
+    /// <summary>
+    /// Doğal dille emir örnekleri: asistan cümleyi onaylanacak bir emir taslağına çevirir (kart). Emir kaydedilmez;
+    /// onaylanırsa yalnızca emir formu doldurulur.
+    /// </summary>
+    public static readonly string[] EmirOrnekleri = { EmirTaslagiAyiklayici.OrnekCumle, "THYAO 280'in altına düşerse 10 adet sat" };
 
     private const int Kenar = AnaForm.KenarBoslugu;   // diğer sekmelerle aynı kenar boşluğu
     private const int BalonArasi = 10;
@@ -64,6 +72,7 @@ public sealed class AsistanPaneli : XtraUserControl
     private readonly SimpleButton _btnDegerlendir;
     private readonly SimpleButton _btnYenidenDene;
     private readonly Func<string?> _seciliSembol;
+    private readonly Action<EmirTaslagi>? _taslagiFormaAktar;
     private readonly List<SimpleButton> _hazirDugmeler = new();
     private readonly System.Windows.Forms.Timer _tmrYaziyor = new() { Interval = 400 };
 
@@ -81,10 +90,15 @@ public sealed class AsistanPaneli : XtraUserControl
     private readonly Color _kartZemini;
 
     /// <param name="seciliSembol">Sağ paneldeki emir formunda seçili varlığın sembolü (seçili değilse null).</param>
-    public AsistanPaneli(AsistanServisi asistan, Func<string?> seciliSembol)
+    /// <param name="taslagiFormaAktar">
+    /// Emir taslağı kartında "Onayla"ya basılınca çağrılır: taslağı sağdaki emir formuna yazar. Emir KAYDETMEZ;
+    /// emri kullanıcı "Emir ver" ile kendisi verir. Verilmezse taslak yalnızca metin olarak gösterilir.
+    /// </param>
+    public AsistanPaneli(AsistanServisi asistan, Func<string?> seciliSembol, Action<EmirTaslagi>? taslagiFormaAktar = null)
     {
         _asistan = asistan;
         _seciliSembol = seciliSembol;
+        _taslagiFormaAktar = taslagiFormaAktar;
         _kullaniciZemini = Tema.Karistir(Tema.Zemin, Tema.Vurgu, 0.38);
         _asistanZemini = Tema.Karistir(Tema.Zemin, Color.White, 0.09);
         _kartZemini = Tema.Karistir(Tema.Zemin, Color.White, 0.05);
@@ -147,6 +161,7 @@ public sealed class AsistanPaneli : XtraUserControl
         var kavramSerit = HazirSoruSeridi("Kavramlar", HazirSorular);
         var portfoySerit = HazirSoruSeridi("Portföyüm", PortfoySorulari);
         var piyasaSerit = HazirSoruSeridi("Piyasa", PiyasaSorulari);
+        var emirSerit = HazirSoruSeridi("Emir ver", EmirOrnekleri);
 
         // ---- Mesaj kutusu + Gönder ----
         var girdiSatiri = new PanelControl { Dock = DockStyle.Bottom, Height = 74, BorderStyle = DevExpress.XtraEditors.Controls.BorderStyles.NoBorder, Padding = new Padding(Kenar, 6, Kenar, 6) };
@@ -154,7 +169,8 @@ public sealed class AsistanPaneli : XtraUserControl
         _txtMesaj.Properties.Appearance.Font = MesajYazisi;
         _txtMesaj.Properties.MaxLength = AsistanServisi.EnUzunSoru;
         _txtMesaj.Properties.ScrollBars = ScrollBars.None;
-        _txtMesaj.Properties.NullValuePrompt = "Bir kavram ya da portföyünüzü sorun… (Enter gönderir, Shift+Enter yeni satır)";
+        _txtMesaj.Properties.NullValuePrompt =
+            $"Bir kavram, portföyünüz ya da bir emir yazın (örn. {EmirTaslagiAyiklayici.OrnekCumle})… (Enter gönderir, Shift+Enter yeni satır)";
         _txtMesaj.KeyDown += async (_, e) =>
         {
             if (e.KeyCode == Keys.Enter && !e.Shift)
@@ -192,6 +208,7 @@ public sealed class AsistanPaneli : XtraUserControl
         Controls.Add(kavramSerit);
         Controls.Add(portfoySerit);
         Controls.Add(piyasaSerit);   // Portföyüm şeridinin hemen altında
+        Controls.Add(emirSerit);     // en altta, mesaj kutusunun hemen üstünde
         Controls.Add(girdiSatiri);
         Controls.Add(not);
         Controls.Add(ust);
@@ -277,8 +294,14 @@ public sealed class AsistanPaneli : XtraUserControl
             if (IsDisposed)
                 return;
             BeklemeyiAyarla(false);
+            if (cevap.EmirTaslagi is { OnayBekliyor: true } taslak && _taslagiFormaAktar is not null)
+            {
+                // Emir taslağı: onay düğmeli ayrı kart (sohbet balonunda kaybolmaz). Emir kaydedilmemiştir.
+                OgeEkle($"Asistan · {cevap.Kaynak} · {cevap.Zaman:HH:mm}", new EmirTaslagiKarti(taslak, _taslagiFormaAktar, _kartZemini));
+                return;
+            }
             KartlariEkle(cevap);   // önce koddan hesaplanan kart, sonra asistanın açıklaması
-            MesajEkle(cevap);
+            MesajEkle(cevap);      // emir anlaşılamadıysa bu, asistanın netleştirme sorusudur (hata değil)
             HaberleriEkle(cevap);
         }
         catch (OperationCanceledException)
@@ -409,6 +432,8 @@ public sealed class AsistanPaneli : XtraUserControl
         "Merhaba! Emir türleri, komisyon ve temel finans kavramlarını açıklayabilirim; aktif simülasyonunun " +
         "dağılımını, kâr/zararını ve bekleyen emirlerini de özetleyebilirim. Bir varlığı sorarsan (ör. \"AAPL alayım mı?\") " +
         "ya da \"Seçili varlığı değerlendir\"e basarsan fiyat, pozisyon, haber ve analist verilerini getiririm. " +
+        $"Bir emri kendi cümlenle de yazabilirsin (ör. \"{EmirTaslagiAyiklayici.OrnekCumle}\"): taslağını çıkarırım, " +
+        "onaylarsan emir formunu doldururum; emri \"Emir ver\" ile sen verirsin. " +
         "Alım-satım tavsiyesi vermem ve fiyat tahmini yapmam.",
         kullanicininMi: false, ustYazi: "Asistan", yaziRengi: Tema.Metin);
 
@@ -506,8 +531,8 @@ public sealed class AsistanPaneli : XtraUserControl
         int y = Kenar;
         foreach (var (ust, balon) in _ogeler)
         {
-            // Görünüm kartı etiket + değer sütunları için daha geniş yer alır (en az 640 px, alan izin verdikçe).
-            balon.Size = balon.BoyutHesapla(balon is GorunumKartiKontrolu ? Math.Min(genislik, Math.Max(enGenis, 640)) : enGenis);
+            // Kartlar (görünüm, emir taslağı) daha geniş yer alır (en az 640 px, alan izin verdikçe).
+            balon.Size = balon.BoyutHesapla(balon is GorunumKartiKontrolu or EmirTaslagiKarti ? Math.Min(genislik, Math.Max(enGenis, 640)) : enGenis);
             int x = balon.KullanicininMi ? Kenar + genislik - balon.Width : Kenar;
             int ustX = balon.KullanicininMi ? Kenar + genislik - ust.Width : Kenar + 2;
 

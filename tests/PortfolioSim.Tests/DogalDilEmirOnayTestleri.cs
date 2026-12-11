@@ -87,6 +87,20 @@ public sealed class DogalDilEmirOnayTestleri : IDisposable
     }
 
     [Fact]
+    public async Task NakitYetmiyorsa_OzetteUyarilir_TaslakYineGosterilir()
+    {
+        var cevap = await Asistan().SorAsync("AAPL'yi 340 dolardan 50 adet al");   // ≈ 680.680 TRY > 100.000 TRY
+
+        Assert.True(cevap.EmirTaslagi!.OnayBekliyor);
+        Assert.Contains("Uyarı: nakit bakiyen (100.000,00 TRY) bu tutara yetmiyor", cevap.Metin);
+        HicEmirYazilmadi();
+    }
+
+    [Fact]
+    public async Task NakitYeterliyse_UyariYok() =>
+        Assert.DoesNotContain("Uyarı:", (await Asistan().SorAsync("THYAO'dan 10 adet al")).Metin);
+
+    [Fact]
     public async Task PiyasaAlis_GuncelFiyattan_PiyasaEmri()
     {
         var cevap = await Asistan().SorAsync("THYAO'dan 10 adet al");

@@ -115,6 +115,11 @@ public sealed class DogalDilEmirServisi
         else
             parcalar.Add("Tahmini tutar şu an hesaplanamadı (fiyat ya da kur alınamadı).");
 
+        // Alışta nakit yetmiyorsa önceden söylenir: emir verilse bile gerçekleşirken "yetersiz bakiye" ile iptal edilir.
+        if (taslak.Yon == EmirYonu.Al && tahmin?.NetTutar is { } gereken && gereken > emir.Hesap.Bakiye)
+            parcalar.Add($"Uyarı: nakit bakiyen ({Para(emir.Hesap.Bakiye)} {tahmin.HesapParaBirimi}) bu tutara yetmiyor; " +
+                         "emir verilirse gerçekleşirken iptal edilir.");
+
         // Limit/stop koşulu şimdiden sağlanıyorsa söylenir (çok biçimlilik: her emir kendi koşulunu bilir).
         if (taslak.Tur != EmirTuru.Piyasa && tahmin?.GuncelFiyat is { } guncel && emir.KosulSaglandiMi(guncel))
             parcalar.Add($"Not: güncel fiyat ({Para(guncel)} {pb}) bu koşulu zaten sağlıyor; emri verirsen hemen gerçekleşebilir.");

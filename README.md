@@ -16,6 +16,9 @@ bakiye ve portföy güncellenir.
   `GridControl` tabloları, `ChartControl` fiyat/portföy grafikleri, sağda canlı önizlemeli emir formu.
 - Bekleyen emir **Emirler** sekmesinde sağ tık → **"Emri iptal et"** (veya `Delete`) ile onaylanarak iptal edilir;
   iptal nedeni "Açıklama" kolonunda görünür.
+- **Asistana doğal dille emir**: "AAPL'yi 340 dolardan 5 adet al" yazılınca asistan onay bekleyen bir **emir taslağı
+  kartı** gösterir; onaylanırsa yalnızca emir formu doldurulur, emri kullanıcı "Emir ver" ile kendisi verir
+  (bkz. [Doğal dille emir](#doğal-dille-emir)).
 
 - Üç emir türü: **piyasa** (hemen), **limit** (alışta fiyat limite inince, satışta limite çıkınca), **stop** (satışta fiyat stopun altına düşünce, alışta stopun üstüne çıkınca).
 - Varlıklar (kripto yok): **ABD hisseleri** (AAPL, MSFT, NVDA, TSLA, AMZN — USD), **BIST hisseleri** (THYAO, GARAN, ASELS, EREGL, BIMAS — TRY) ve **döviz çiftleri** (USDTRY, EURTRY, GBPTRY, CHFTRY, JPYTRY).
@@ -422,6 +425,28 @@ bu değerleri Türkçe açıklamaktır. Model kendi yönlü tahminini eklemez: "
   bu yüzden ABD hisselerinde ortalamalar ilk günlerde "yetersiz veri" gösterir.
 - Ekrandaki kart (`GorunumKartiKontrolu`) ile modele giden metin **aynı satırlardan** (`GorunumKartiMetni`) üretilir;
   ikisi asla farklı sayı göstermez. Kart ve mesaj balonu ortak `SohbetOgesi` atasından türer.
+
+### Doğal dille emir
+
+Kullanıcı Asistan sekmesine serbest bir cümle yazar (ör. **"AAPL'yi 340 dolardan 5 adet al"**, **"THYAO 280'in altına
+düşerse 10 adet sat"**); "Emir ver" şeridinde hazır örnekler de vardır.
+
+1. **Niyet**: `NiyetSiniflandirici.EmirNiyetiMi` emir kipini ("al", "sat", "satın al", "emir ver") tanır; soru
+   biçimleri ("AAPL alayım mı?", "Limit emri nasıl verilir?") emir sayılmaz.
+2. **Ayıklama (yapay zeka)**: Gemini'den serbest metin değil, **yalnızca şemaya uyan JSON** istenir
+   (`responseSchema`, sıcaklık 0): `sembol`, `yon` (Al/Sat), `emirTuru` (Piyasa/Limit/Stop), `adet`, `fiyat`. Fiyat yoksa
+   Piyasa; "şu fiyattan", "düşerse al", "çıkarsa sat" Limit; "düşerse sat", "çıkarsa al" Stop; belirsizse boş.
+   Gemini'ye ulaşılamazsa çevrimdışı yedek aynı JSON'u kurallarla üretir (`KuralTabanliEmirAyiklayici`).
+3. **Doğrulama (tamamen C#, modele güvenilmez)**: `EmirTaslagiAyiklayici.Dogrula` sembolün katalogda olduğunu
+   (yoksa mevcut sembolleri önerir), eksik alanları, Piyasa emrinde fiyat olmadığını, Limit/Stop'ta fiyat olduğunu
+   kontrol eder. Adet ve fiyat kuralları yeniden yazılmaz: `EmirTaslagi.EmirOlustur` türüne göre **doğru alt sınıfı**
+   (`PiyasaEmri` / `LimitEmri` / `StopEmri`) üretir, Domain constructor'ları kontrol eder. Bir şey tutmazsa emir
+   oluşturulmaz; asistan neyi anlamadığını **soru** olarak sorar.
+4. **Onay**: `EmirMotoru.TahminEtAsync` kaydetmeden tahmini tutarı hesaplar; asistan Türkçe özetler
+   ("AAPL için limit alış emri: 5 adet, 340,00 USD. Tahmini maliyet … TRY (komisyon dahil). Onaylıyor musun?") ve
+   nakit yetmiyorsa uyarır. Taslak, sohbet balonundan ayrı **onay düğmeli bir kartta** görünür. "Onayla" yalnızca emir
+   formunu doldurur; emri kullanıcı **"Emir ver"** düğmesiyle kendisi verir. Asistanın emir kaydetme yolu yoktur
+   (`EmirOrtami` yalnızca tahmin verir); testler onaysız hiçbir emrin veritabanına yazılmadığını doğrular.
 
 ### Ücretsiz API sınırları
 
