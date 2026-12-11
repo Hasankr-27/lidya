@@ -11,17 +11,25 @@ public class KurBulunamadiException : PortfoySimException
 {
     public ParaBirimi? ParaBirimi { get; }
 
+    /// <summary>
+    /// Önek eklenmemiş ham neden (örn. "TCMB 10 sn içinde yanıt vermedi"). Hata yeniden sarılırken Message yerine
+    /// bu kullanılır; yoksa "TCMB kurları alınamadı: TCMB kurları alınamadı: ..." gibi çift önek oluşur.
+    /// </summary>
+    public string? Neden { get; }
+
     public KurBulunamadiException(ParaBirimi paraBirimi, string? neden = null, Exception? icHata = null)
         : base(neden is null
             ? $"{paraBirimi} için kur bilgisi bulunamadı."
             : $"{paraBirimi} için kur bilgisi bulunamadı: {neden}", icHata)
     {
         ParaBirimi = paraBirimi;
+        Neden = neden;
     }
 
     /// <summary>Bir kaynağın kurları toptan alınamadığında (örn. "TCMB", "XML bozuk").</summary>
     public KurBulunamadiException(string kaynak, string neden, Exception? icHata = null)
         : base($"{kaynak} kurları alınamadı: {neden}", icHata)
     {
+        Neden = neden;
     }
 }

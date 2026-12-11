@@ -8,7 +8,7 @@ namespace PortfolioSim.Business.Servisler;
 /// <summary>
 /// Uygulamanın açılış noktası: veritabanı bağlantısını açar, VeriTabaniBaslatici'yı çalıştırır
 /// (migration + katalog) ve tüm servisleri aynı bağlam üzerinde kurar.
-/// Arayüz (ConsoleDemo, ileride DevExpress formu) sadece bu sınıfı ve servisleri kullanır.
+/// Arayüz (DevExpress formu, ConsoleDemo) sadece bu sınıfı ve servisleri kullanır.
 /// "using" ile açılıp kapatılır; kapatınca bağlantı serbest kalır.
 /// </summary>
 public sealed class PortfoySimOturumu : IDisposable

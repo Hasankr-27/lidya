@@ -246,6 +246,28 @@ public class YedekNedeniTestleri
     }
 
     [Fact]
+    public void DosyaGunlugu_SiniriGecinceDondurulur_EnFazlaBirEskiDosyaKalir()
+    {
+        string dosya = Path.Combine(Path.GetTempPath(), $"portfoysim-gunluk-{Guid.NewGuid()}.log");
+        var gunluk = new DosyaGunlugu(dosya, enBuyukBoyut: 200);
+        try
+        {
+            for (int i = 0; i < 20; i++)
+                gunluk.Yaz("Fiyat", $"satır {i:00} " + new string('x', 40));   // her satır ~80 bayt
+
+            Assert.True(File.Exists(gunluk.EskiYol));
+            Assert.True(new FileInfo(dosya).Length < 200 + 100);           // sınır + en fazla bir satır
+            Assert.True(new FileInfo(gunluk.EskiYol).Length < 200 + 100);
+            Assert.EndsWith("satır 19 " + new string('x', 40), File.ReadAllLines(dosya).Last());   // en yeni satır kaybolmaz
+        }
+        finally
+        {
+            File.Delete(dosya);
+            File.Delete(gunluk.EskiYol);
+        }
+    }
+
+    [Fact]
     public void DosyaGunlugu_YazilamazsaCokmez()
     {
         var gunluk = new DosyaGunlugu(Path.Combine(Path.GetTempPath(), "olmayan-klasor-" + Guid.NewGuid(), "x.log"));

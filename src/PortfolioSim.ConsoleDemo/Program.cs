@@ -45,7 +45,7 @@ const string demoHesapAdi = "Demo Hesap";
 // - BIST hisseleri: tamamen simülasyon (her çalıştırmada aynı örnek değerlerden başlar, seed sabit).
 // - Kur çevirisi (örn. AAPL USD → TRY hesap): önce TCMB kuru, alınamazsa simülasyon.
 // Kurulum Business katmanındaki VeriKaynaklari sınıfında; arayüz de aynısını kullanır.
-using var http = new HttpClient();
+using var http = HttpIstemcisi.Olustur();   // tek, paylaşılan istemci; yanıt boyutu sınırlı
 var piyasa = new SimuleFiyatSaglayici(seed: 7, oynaklik: 0.02m);
 var kaynaklar = VeriKaynaklari.Kur(http, piyasa, VeritabaniKurOnbellegi.DosyaIle(), FinnhubFiyatSaglayici.AnahtariOku(),
     kapaliUclar: VeritabaniKapaliUcKaydi.DosyaIle());

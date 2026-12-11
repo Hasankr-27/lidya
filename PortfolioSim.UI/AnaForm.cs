@@ -60,7 +60,7 @@ namespace PortfolioSim.UI
         // ---- Business katmanı nesneleri (ConsoleDemo ile aynı kurulum) ----
         // Kaynakların kurulumu Business katmanında (VeriKaynaklari): ABD → Finnhub, Döviz → TCMB, BIST → simülasyon.
         // Gerçek kaynaklarda gün içi hareket simüle edilir; hata olursa o varlık simülasyona düşer.
-        private readonly HttpClient _http = new();
+        private readonly HttpClient _http = HttpIstemcisi.Olustur();   // tek, paylaşılan istemci; yanıt boyutu sınırlı
         private readonly SimuleFiyatSaglayici _piyasa = new(oynaklik: 0.005m);   // her adımda en fazla ±%0,5
         private readonly GunlukKurServisiTemel _gunlukKur;
         private readonly YedekliKurServisi _kurServisi;
@@ -106,13 +106,13 @@ namespace PortfolioSim.UI
         private readonly Dictionary<string, decimal> _sonFiyatlar = new();
         private readonly Dictionary<string, decimal> _oncekiFiyatlar = new();
 
-        /// <summary>Veritabanı dosyası exe'nin yanında durur; uygulama nereden başlatılırsa başlatılsın aynı dosya kullanılır.</summary>
         /// <summary>Exe'nin yanındaki portfoysim.log: asistanın ve fiyat kaynaklarının yedeğe düşmesi, aykırı fiyatlar.</summary>
         private readonly DosyaGunlugu _uygulamaGunlugu = new();
 
         /// <summary>Aykırı fiyat eşiği (varsayılan %10; PORTFOYSIM_AYKIRI_ESIK ortam değişkeniyle değiştirilebilir).</summary>
         private readonly AykiriFiyatAyarlari _aykiriAyarlar = AykiriFiyatAyarlari.OrtamdanOku();
 
+        /// <summary>Veritabanı dosyası exe'nin yanında durur; uygulama nereden başlatılırsa başlatılsın aynı dosya kullanılır.</summary>
         private static string VeritabaniYolu => Path.Combine(AppContext.BaseDirectory, "portfoysim.db");
 
         /// <summary>Arka planda hazırlanıp UI thread'inde ekrana basılan veri paketi.</summary>

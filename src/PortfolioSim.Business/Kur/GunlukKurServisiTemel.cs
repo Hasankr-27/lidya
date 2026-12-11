@@ -89,9 +89,10 @@ public abstract class GunlukKurServisiTemel : KurServisiTemel
         catch (KurBulunamadiException ex)
         {
             // 4) Hafta sonu/tatil, ağ hatası, bozuk yanıt: son başarılı kur varsa onu kullan.
+            // Ham neden saklanır: SonBasariliKurVeyaHata "<kaynak> kurları alınamadı:" önekini kendisi ekler.
             _sonBasarisizDeneme = simdi;
-            _sonHata = ex.Message;
-            return SonBasariliKurVeyaHata(ex.Message, ex);
+            _sonHata = ex.Neden ?? ex.Message;
+            return SonBasariliKurVeyaHata(_sonHata, ex);
         }
     }
 

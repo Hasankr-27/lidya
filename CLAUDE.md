@@ -14,10 +14,11 @@ Nesne Tabanlı Programlama (2. sınıf) bireysel dönem projesi. Portföy ve emi
 - Teslim: GitHub reposu + yazılı rapor + sunum/canlı demo.
 - Rubrik: işlevsellik 25, OOP ve kod kalitesi 20, veritabanı 15, DevExpress arayüz 10, GitHub 10, rapor 10, sunum 10 (+10 yapay zeka).
 
-## Kapsam dışı (şimdilik)
-- **DevExpress ve arayüz (UI) bu aşamada kapsam dışı.** DevExpress deneme sürümü sunumdan ~1 ay önce, **Kasım ortasında** kurulacak (30 günlük deneme). O zamana kadar `PortfolioSim.UI` projesi oluşturulmaz, DevExpress paketi eklenmez.
-- Döviz: Frankfurter (TCMB günlük referans kuru) bağlı; `FrankfurterKurServisi`, `DovizFiyatSaglayici`, `YedekliKurServisi`. Günde bir istek, sonrası önbellek (bellek + `Kurlar` tablosu).
-- ABD (Finnhub) ve BIST gerçek fiyatları şimdilik kapsam dışı; simülasyonda kalır. Yapay zeka sonra eklenecek.
+## Kapsam ve dış kaynaklar
+- **Arayüz kapsamda:** `PortfolioSim.UI` DevExpress WinForms 26.1 (deneme lisansı) ile yapıldı. Paketler nuget.org'dan gelir; derlemek için DevExpress lisans anahtarı gerekir.
+- Döviz: **TCMB** günlük kuru (`TcmbKurServisi`, `today.xml`) bağlı; `DovizFiyatSaglayici`, `YedekliKurServisi` (TCMB yoksa simülasyon). Frankfurter (`FrankfurterKurServisi`) alternatif olarak duruyor. Günde bir istek, sonrası önbellek (bellek + `Kurlar` tablosu).
+- ABD hisseleri: `FINNHUB_API_KEY` varsa Finnhub, yoksa simülasyon. BIST gerçek fiyatları kapsam dışı; simülasyonda kalır.
+- Yapay zeka: Asistan sekmesi, `GEMINI_API_KEY` varsa Google Gemini, yoksa çevrimdışı yedek.
 - Testler gerçek API'ye istek atmaz; HTTP için `SahteHttpIsleyici` kullanılır.
 
 ## Katmanlar
@@ -26,7 +27,7 @@ Nesne Tabanlı Programlama (2. sınıf) bireysel dönem projesi. Portföy ve emi
 - `PortfolioSim.Business` — fiyat sağlayıcılar, kur servisi, emir motoru, portföy hesaplayıcı (Domain, Data'ya bağlı)
 - `PortfolioSim.Tests` — xUnit testleri
 - `PortfolioSim.ConsoleDemo` — konsol demosu (Business'a bağlı)
-- `PortfolioSim.UI` — DevExpress WinForms; **Kasım ortasında eklenecek**
+- `PortfolioSim.UI` — DevExpress WinForms arayüzü (Business'a bağlı; iş mantığı içermez)
 
 ## Varlık kapsamı
 Kripto **yok**.

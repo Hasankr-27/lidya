@@ -148,6 +148,40 @@ public class TcmbKurServisiTestleri
     }
 
     [Fact]
+    public async Task AsiriBuyukYanit_BellegeAlinmaz_KurBulunamadiOlur()
+    {
+        // 5 MB sınırını aşan gövde: HttpClient okumayı keser, servis bunu bağlantı hatası olarak raporlar.
+        string dev = OrnekXml() + new string(' ', (int)HttpIstemcisi.EnBuyukYanitBoyutu);
+        var http = HttpIstemcisi.Olustur(new SahteHttpIsleyici((_, _) => Task.FromResult(Xml(dev))));
+        var servis = new TcmbKurServisi(http, onbellek: null, new SabitZaman(Cuma));
+
+        var hata = await Assert.ThrowsAsync<KurBulunamadiException>(() => servis.KurlariGetirAsync());
+        Assert.Contains("bağlantı hatası", hata.Message);
+    }
+
+    [Fact]
+    public void HttpIstemcisi_YanitBoyutuSinirli()
+    {
+        using var http = HttpIstemcisi.Olustur();
+        Assert.Equal(5 * 1024 * 1024, http.MaxResponseContentBufferSize);
+    }
+
+    [Fact]
+    public async Task HataMesajinda_OnekTekKezGecer()
+    {
+        var servis = Servis(new SahteHttpIsleyici((_, _) => throw new HttpRequestException("ağ yok")));
+
+        var ilk = await Assert.ThrowsAsync<KurBulunamadiException>(() => servis.KurlariGetirAsync());
+        var tekrar = await Assert.ThrowsAsync<KurBulunamadiException>(() => servis.KurlariGetirAsync());   // 5 dk içinde, istek atmadan
+
+        foreach (var hata in new[] { ilk, tekrar })
+        {
+            Assert.StartsWith("TCMB kurları alınamadı: ", hata.Message);
+            Assert.Single(System.Text.RegularExpressions.Regex.Matches(hata.Message, "kurları alınamadı"));
+        }
+    }
+
+    [Fact]
     public async Task BirSaatIcinde_OnbellektenOkunur_SaatDolunca_YenidenCekilir()
     {
         var isleyici = BasariliTcmb();

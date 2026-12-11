@@ -276,7 +276,8 @@ Windows'ta kalıcı tanımlamak için `setx AD "değer"` yazıp Visual Studio'yu
 ### Dosyalar ve sorun giderme
 
 - `portfoysim.db` (SQLite veritabanı) ve `portfoysim.log` (yedeğe düşme, aykırı fiyat, otomatik iptal edilen emirler)
-  **exe'nin yanında** oluşur (`PortfolioSim.UI/bin/Debug/net10.0-windows/`). İkisi de repoya girmez.
+  **exe'nin yanında** oluşur (`PortfolioSim.UI/bin/Debug/net10.0-windows/`). İkisi de repoya girmez. Günlük dosyası
+  1 MB'ı geçince `portfoysim.log.1` adıyla yedeklenip yeniden başlar (en fazla bir eski dosya tutulur).
 - Veritabanı dosyası bozuksa uygulama çökmez: dosyanın yerini ve ne yapılabileceğini Türkçe anlatır, **"Yeni
   veritabanı oluşturulsun mu?"** diye sorar. Evet denirse eski dosya `portfoysim.bozuk-<tarih>.db` adıyla kenara alınır
   (silinmez) ve uygulama boş bir veritabanıyla açılır.
