@@ -8,7 +8,14 @@ bakiye ve portföy güncellenir.
 
 > ⚠️ Bu uygulama bir **simülasyondur**. Gerçek alım-satım yapmaz ve **yatırım tavsiyesi değildir**.
 
+![PortfolioSim ana ekranı: portföy, özet kartları ve emir formu](docs/ekran-goruntusu.png)
+
 ## Özellikler
+
+- **DevExpress WinForms arayüzü** (koyu tema): Portföy, Emirler, Yatırımlarım, Varlıklar, Grafik ve Asistan sekmeleri;
+  `GridControl` tabloları, `ChartControl` fiyat/portföy grafikleri, sağda canlı önizlemeli emir formu.
+- Bekleyen emir **Emirler** sekmesinde sağ tık → **"Emri iptal et"** (veya `Delete`) ile onaylanarak iptal edilir;
+  iptal nedeni "Açıklama" kolonunda görünür.
 
 - Üç emir türü: **piyasa** (hemen), **limit** (alışta fiyat limite inince, satışta limite çıkınca), **stop** (satışta fiyat stopun altına düşünce, alışta stopun üstüne çıkınca).
 - Varlıklar (kripto yok): **ABD hisseleri** (AAPL, MSFT, NVDA, TSLA, AMZN — USD), **BIST hisseleri** (THYAO, GARAN, ASELS, EREGL, BIMAS — TRY) ve **döviz çiftleri** (USDTRY, EURTRY, GBPTRY, CHFTRY, JPYTRY).
@@ -25,11 +32,11 @@ bakiye ve portföy güncellenir.
 ### Yol haritası
 - [x] Gerçek döviz kurları (TCMB günlük resmi kuru; Frankfurter alternatif)
 - [x] Gerçek ABD hisse fiyatları (Finnhub)
-- [ ] Gerçek BIST fiyatları (şimdilik simülasyon)
-- [ ] DevExpress Windows Forms arayüzü
+- [x] DevExpress Windows Forms arayüzü
 - [x] Yapay zeka asistanı, 1. aşama: finans kavramlarını açıklar (Gemini, çevrimdışı yedek; alım-satım tavsiyesi vermez)
 - [x] Yapay zeka asistanı, 2. aşama: aktif simülasyonun portföy özeti (dağılım, yoğunlaşma, kâr/zarar)
-- [ ] Yapay zeka asistanı, sonraki aşama: Finnhub şirket bilgisi
+- [x] Yapay zeka asistanı, 3. aşama: Finnhub şirket bilgisi (haber, analist görünümü) ve görünüm kartı
+- [ ] Gerçek BIST fiyatları (kapsam dışı; simülasyon olarak kalıyor)
 
 ## Teknolojiler
 
@@ -38,7 +45,8 @@ bakiye ve portföy güncellenir.
 | Dil / platform | C#, .NET 10 |
 | Veritabanı | SQLite + Entity Framework Core 10 |
 | Test | xUnit |
-| Arayüz (planlanan) | DevExpress WinForms |
+| Arayüz | DevExpress WinForms 26.1 (`XtraForm`, `GridControl`, `ChartControl`, `XtraTabControl`, `LookUpEdit`) |
+| Yapay zeka | Google Gemini API (anahtar yoksa çevrimdışı yedek) |
 | Sürüm kontrolü | Git, GitHub |
 
 ## Veri kaynakları
@@ -137,13 +145,14 @@ Hangi sembolün hangi kaynaktan geldiği `BilesikFiyatSaglayici.KullanilanKaynak
 ## Mimari (katmanlı)
 
 ```
-PortfolioSim.ConsoleDemo ──▶ PortfolioSim.Business ──▶ PortfolioSim.Data ──▶ PortfolioSim.Domain
+PortfolioSim.UI ──────────┐
+PortfolioSim.ConsoleDemo ─┴─▶ PortfolioSim.Business ──▶ PortfolioSim.Data ──▶ PortfolioSim.Domain
 PortfolioSim.Tests ────────▶ Business, Data, Domain
-(PortfolioSim.UI — daha sonra eklenecek, yalnızca Business'ı çağıracak)
 ```
 
 | Katman | Görevi |
 |---|---|
+| `PortfolioSim.UI` | DevExpress WinForms arayüzü. İş mantığı içermez: veriyi Business'tan alır, `Sunum/` altındaki dönüştürücülerle satırlara çevirip grid'lere bağlar; uzun işler `Task.Run` ile arka planda, kontroller yalnızca UI thread'inde güncellenir. |
 | `PortfolioSim.Domain` | Sınıflar, enum'lar, özel exception'lar. Başka katmana bağımlı değil. |
 | `PortfolioSim.Data` | EF Core `PortfolioSimContext`, migration'lar, generic depo (repository) sınıfları. |
 | `PortfolioSim.Business` | İş mantığı: fiyat sağlayıcılar (simüle, döviz, Finnhub, bileşik), kur servisleri (TCMB, Frankfurter, yedekli, simüle), kaynak kurulumu (`VeriKaynaklari`), `EmirMotoru`, `PortfoyHesaplayici`, CRUD servisleri. |
@@ -160,7 +169,7 @@ PortfolioSim.Tests ────────▶ Business, Data, Domain
 | Generic yapılar | `IVeriDeposu<T>`, `VeriDeposu<T>`, `UcSonucu<T>` (Finnhub uç sonucu: veri ya da neden; görünüm kartında da kullanılır), generic `UcGetirAsync<T>`, `List<T>`, `Dictionary<K,V>`, `Task<T>` |
 | Kapsülleme | `private set` property'ler; `Hesap.Bakiye` yalnızca `ParaYatir`/`ParaCek` ile değişir; pozisyon listesi `IReadOnlyList` olarak açılır |
 | Özel exception | Ortak atası `PortfoySimException` olan `YetersizBakiyeException`, `YetersizPozisyonException`, `GecersizEmirException`, `KurBulunamadiException`, `FiyatAlinamadiException` ve ondan türeyen `HizSiniriAsildiException`, `YapayZekaYanitiAlinamadiException`, `GecersizSoruException` |
-| İstisna yönetimi | `EmirMotoru` içinde `try/catch`; hatalı emir iptal edilir, diğerleri işlenmeye devam eder |
+| İstisna yönetimi | `EmirMotoru` her emri kendi `try/catch`'inde işler: beklenmeyen hata dahil hiçbir hata dışarı taşmaz, hatalı emir nedeniyle birlikte iptal edilir, diğer emirler (başka simülasyonlardakiler dahil) işlenmeye devam eder. Açılışta eski bozuk bekleyen emirler onarılır (`BozukEmirleriOnarAsync`). Bozuk veritabanında `VeritabaniKurtarici` Türkçe, yol gösteren mesaj verir |
 | Katmanlı mimari | Domain / Data / Business ayrımı |
 
 ## Veritabanı
@@ -176,7 +185,7 @@ SQLite + Entity Framework Core. Uygulama açılışında (`PortfoySimOturumu`) `
 | **Hesaplar** | `Ad`, `ParaBirimi` (varsayılan TRY), `Bakiye`, `OlusturmaZamani`, `SonKullanimZamani` | Arayüzde "simülasyon"; bakiye hesap para birimindedir, açılışta en son kullanılan açılır |
 | **Varliklar** | `Sembol` (benzersiz), `Ad`, `Tur`, `Piyasa`, `ParaBirimi` | Fiyat saklanmaz, sağlayıcıdan gelir |
 | **Pozisyonlar** | `HesapId`, `VarlikId`, `Adet`, `OrtalamaMaliyet` | Maliyet hesap para biriminde; (HesapId, VarlikId) benzersiz |
-| **Emirler** | `HesapId`, `VarlikId`, `Yon`, `Adet`, `Durum`, `OlusturmaZamani`, `EmirTuru`, `LimitFiyati`, `StopFiyati` | Üç emir türü tek tabloda (TPH), `EmirTuru`: Piyasa / Limit / Stop |
+| **Emirler** | `HesapId`, `VarlikId`, `Yon`, `Adet`, `Durum`, `OlusturmaZamani`, `EmirTuru`, `LimitFiyati`, `StopFiyati`, `IptalNedeni` | Üç emir türü tek tabloda (TPH), `EmirTuru`: Piyasa / Limit / Stop. İptal edilen emrin nedeni saklanır |
 | **Kurlar** | `ParaBirimi` (benzersiz), `TlKarsiligi`, `KurTarihi`, `CekilmeZamani`, `Kaynak` | Günlük kur önbelleği; her para birimi için tek kayıt, her gün güncellenir |
 | **Islemler** | `EmirId`, `HesapId`, `VarlikId`, `Yon`, `Adet`, `Fiyat`, `Tutar`, `Komisyon`, `Zaman` | `Fiyat` varlığın, `Tutar` ve `Komisyon` hesabın para biriminde |
 | **FiyatGecmisi** | `VarlikId`, `Fiyat`, `Zaman`, `Tur` (dakikalık / günlük), `Kaynak` | Grafikler için; varlığa aittir, hesaba değil |
@@ -198,7 +207,7 @@ Emirler  1───* Islemler
 - Enum'lar okunabilir metin, para/fiyat alanları `decimal` (18,4), zamanlar UTC saklanır.
 - Bir emrin gerçekleşmesi (emir durumu, bakiye, pozisyon, işlem kaydı) tek transaction'da yazılır.
 
-### Migration'lar (7 adet)
+### Migration'lar (8 adet)
 
 | Migration | İçerik |
 |---|---|
@@ -209,18 +218,70 @@ Emirler  1───* Islemler
 | `FiyatKaynagiVeTuru` | Fiyat kaydına kaynak ve tür (dakikalık / günlük) |
 | `HesapTarihleri` | Hesaba oluşturma ve son kullanım zamanı; eski hesaplara ilk emirlerinin zamanı yazılır |
 | `KapaliUclar` | Planda kapalı API uçlarını hatırlayan `KapaliUclar` tablosu |
+| `EmirIptalNedeni` | Emre iptal nedeni (`IptalNedeni`, en fazla 300 karakter) |
 
 ## Kurulum ve çalıştırma
 
-Gereksinimler: Visual Studio ve .NET 10 SDK.
+### Gereksinimler
+
+- Windows 10/11, **.NET 10 SDK** (Visual Studio 2022/2026 ile birlikte gelir)
+- Arayüz (`PortfolioSim.UI`) için **DevExpress WinForms 26.1** ve bir **DevExpress lisans anahtarı** (30 günlük deneme
+  yeterli).
+  - **NuGet paketleri** (`DevExpress.Win.Grid`, `DevExpress.Win.Charts` 26.1.6) **nuget.org'dan** indirilir; yerel DevExpress
+    paket kaynağı kullanılmadan, yalnızca nuget.org ve boş paket önbelleğiyle `dotnet restore`'un çalıştığı denendi
+    (11.12.2026). Ayrı bir paket kaynağı tanımlamak gerekmez.
+  - Ancak **derleme için lisans anahtarı gerekir**: DevExpress, anahtarı olmayan makinede derlerken uyarı ya da hata
+    verir (DX1000/DX1001). Yani DevExpress anahtarı olmayan bir değerlendirici **arayüz projesini derleyemez**.
+  - En kolayı: [DevExpress deneme sürümünü](https://www.devexpress.com/products/try/) indirip **Unified Installer** ile
+    kurun ve DevExpress hesabınızla giriş yapın; anahtar otomatik kaydedilir
+    (`%AppData%\DevExpress\DevExpress_License.txt`). Yalnızca NuGet kullanılacaksa anahtar elle kaydedilir:
+    [License Key for DevExpress Products](https://docs.devexpress.com/GeneralInformation/405494).
+  - Deneme sürümünde açılışta "About DevExpress" penceresi çıkar ve derlemede DX1000 uyarısı görünür; ikisi de normaldir.
+- Domain, Data, Business, testler ve konsol demosu DevExpress'e **bağlı değildir**; DevExpress olmadan da derlenip
+  çalışır (aşağıdaki komutlara bakın).
+
+### Derleme, test ve çalıştırma
 
 ```bash
 git clone https://github.com/Hasankr-27/portfolio_sim.git
 cd portfolio_sim
-dotnet build
-dotnet test
+dotnet build                                   # tüm çözüm (arayüz dahil; DevExpress lisansı gerekir)
+dotnet test                                    # xUnit testleri; gerçek API'ye istek atmaz
+dotnet run --project PortfolioSim.UI           # DevExpress arayüzü
+```
+
+Visual Studio'da `PortfolioSim.sln`'i açıp **PortfolioSim.UI**'yi başlangıç projesi yapın ve F5'e basın.
+
+DevExpress olmadan (yalnızca iş katmanı, testler ve konsol demosu):
+
+```bash
+dotnet test tests/PortfolioSim.Tests
 dotnet run --project src/PortfolioSim.ConsoleDemo
 ```
+
+İlk açılışta veritabanı yoksa oluşturulur (migration'lar + 15 varlık) ve başlangıç bakiyesi sorulur. API anahtarı
+gerekmez: anahtarlar tanımlı değilse ABD hisseleri simülasyondan gelir, asistan **Çevrimdışı yedek** ile çalışır.
+
+### Ortam değişkenleri (hepsi isteğe bağlı)
+
+| Değişken | Ne işe yarar | Tanımlı değilse |
+|---|---|---|
+| `GEMINI_API_KEY` | Asistanın Google Gemini'yi kullanması (bkz. [Gemini anahtarını tanımlama](#gemini-anahtarını-tanımlama)) | Asistan **Çevrimdışı yedek** ile şablon cevap verir |
+| `FINNHUB_API_KEY` | ABD hisselerinin gerçek fiyatı, şirket haberleri ve analist verisi (bkz. [Finnhub anahtarını tanımlama](#finnhub-anahtarını-tanımlama)) | ABD hisseleri simülasyondan gelir, şirket verisi gösterilmez |
+| `PORTFOYSIM_AYKIRI_ESIK` | Aykırı fiyat eşiği, oran olarak (ör. `0.15` = %15). Bir önceki geçerli fiyattan bundan fazla sapan tek fiyat reddedilir | `0.10` (%10); geçersiz değer de %10 sayılır |
+| `GEMINI_MODEL`, `GEMINI_ENDPOINT` | `yapayzeka.json`'daki model adını / uç noktayı ezer | Dosyadaki değer kullanılır |
+
+Windows'ta kalıcı tanımlamak için `setx AD "değer"` yazıp Visual Studio'yu / terminali yeniden açın.
+
+### Dosyalar ve sorun giderme
+
+- `portfoysim.db` (SQLite veritabanı) ve `portfoysim.log` (yedeğe düşme, aykırı fiyat, otomatik iptal edilen emirler)
+  **exe'nin yanında** oluşur (`PortfolioSim.UI/bin/Debug/net10.0-windows/`). İkisi de repoya girmez.
+- Veritabanı dosyası bozuksa uygulama çökmez: dosyanın yerini ve ne yapılabileceğini Türkçe anlatır, **"Yeni
+  veritabanı oluşturulsun mu?"** diye sorar. Evet denirse eski dosya `portfoysim.bozuk-<tarih>.db` adıyla kenara alınır
+  (silinmez) ve uygulama boş bir veritabanıyla açılır.
+
+### Konsol demosu
 
 Demo veritabanıyla çalışır: ilk çalıştırmada hesap açar, 100.000 TRY yatırır, THYAO piyasa ve AAPL
 limit alış emri verir; simüle fiyat limite inince emir gerçekleşir (USD tutar TRY'ye çevrilir). Sonra
@@ -420,8 +481,16 @@ dosyaları `.gitignore` ile hariç tutulur. Finnhub anahtarı yalnızca `FINNHUB
 [Gemini anahtarını tanımlama](#gemini-anahtarını-tanımlama)); TCMB ve Frankfurter anahtar istemez.
 `yapayzeka.json` yalnızca model adı ve uç noktayı içerir, anahtar içermez.
 
-## Yapay zeka kullanımı
+## Yapay zeka kullanım beyanı
 
-Bu projenin geliştirilmesinde yapay zeka kod yardımcısı (Claude Code) kullanılmıştır; sınıf tasarımı,
-kod yazımı ve testlerde destek alınmıştır. Uygulamadaki yapay zeka özelliği (Asistan, Google Gemini) alım-satım
-tavsiyesi vermez, yalnızca finans kavramlarını açıklar (bkz. [Yapay zeka](#yapay-zeka)).
+Dönem projesi yönergesi gereği, projede yapay zekanın iki ayrı şekilde kullanıldığını beyan ederim:
+
+1. **Geliştirme aracı olarak (kod yardımı):** Projenin geliştirilmesinde yapay zeka kod yardımcısı
+   **Claude Code** (Anthropic) kullanılmıştır. Sınıf tasarımı, kod yazımı, hata ayıklama, testlerin yazılması,
+   kalite/güvenlik taramaları ve bu README'nin hazırlanmasında destek alınmıştır. Yapay zekanın katkısı olan
+   commit'lerin mesajında `Co-Authored-By: Claude` satırı bulunur. Her değişiklikten sonra çözüm derlenmiş ve
+   testler çalıştırılmıştır.
+2. **Uygulamanın bir özelliği olarak:** Asistan sekmesi **Google Gemini API**'sini kullanır (anahtar yoksa internete
+   çıkmayan çevrimdışı yedek). Asistan **alım-satım tavsiyesi vermez**; finans kavramlarını açıklar, aktif simülasyonun
+   verilerini özetler (bkz. [Yapay zeka](#yapay-zeka)). Görünüm kartındaki sayılar yapay zekayla değil, C# koduyla
+   hesaplanır.
