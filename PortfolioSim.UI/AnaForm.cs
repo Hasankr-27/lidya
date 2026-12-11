@@ -228,6 +228,7 @@ namespace PortfolioSim.UI
         {
             KontrolleriEtkinlestir(false);
             BilgiYaz("Veritabanı hazırlanıyor...");
+            bool yenidenDene = false;
 
             await _kilit.WaitAsync();
             try
@@ -296,14 +297,63 @@ namespace PortfolioSim.UI
                 // Eksik günlük geçmişi arka planda tamamla; beklenmez, arayüz hemen kullanılabilir.
                 _ = GecmisiDoldurAsync();
             }
+            catch (Exception ex) when (VeritabaniKurtarici.VeritabaniHatasiMi(ex))
+            {
+                // Veritabanı açılamazsa uygulama çökmesin; kullanıcı ne olduğunu ve ne yapabileceğini görsün.
+                yenidenDene = VeritabaniHatasiniGoster(ex);
+            }
             catch (Exception ex)
             {
-                // Veritabanı açılamazsa uygulama çökmesin; kullanıcı nedenini görsün.
                 HataYaz($"Uygulama başlatılamadı: {ex.Message}");
             }
             finally
             {
                 _kilit.Release();
+            }
+
+            // Bozuk dosya kenara alındıysa açılış yeni, boş veritabanıyla baştan yapılır.
+            if (yenidenDene)
+                await AcilistaYukleAsync();
+        }
+
+        /// <summary>
+        /// Veritabanı açılamadığında Türkçe, yol gösteren mesajı gösterir. Dosya bozuksa "Yeni veritabanı oluştur"
+        /// seçeneği sunar: eski dosya yedek adıyla kenara alınır (silinmez). Açılış yeniden denenecekse true döner.
+        /// </summary>
+        private bool VeritabaniHatasiniGoster(Exception ex)
+        {
+            string mesaj = VeritabaniKurtarici.KullaniciMesaji(ex, VeritabaniYolu);
+            HataYaz("Veritabanı açılamadı. Dosya: " + VeritabaniYolu);
+
+            if (!VeritabaniKurtarici.BozukMu(ex))
+            {
+                XtraMessageBox.Show(this, mesaj, "Veritabanı açılamadı", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                return false;
+            }
+
+            var cevap = XtraMessageBox.Show(this,
+                mesaj + "\n\nYeni veritabanı oluşturulsun mu?\n" +
+                "• Evet: eski dosya yedek adıyla aynı klasörde kenara alınır,\n" +
+                "  uygulama boş bir veritabanıyla açılır.\n" +
+                "• Hayır: hiçbir şey değişmez.",
+                "Veritabanı açılamadı", MessageBoxButtons.YesNo, MessageBoxIcon.Error, MessageBoxDefaultButton.Button2);
+            if (cevap != DialogResult.Yes)
+                return false;
+
+            try
+            {
+                string yedek = VeritabaniKurtarici.KenaraAl(VeritabaniYolu);
+                _uygulamaGunlugu.Yaz("Veritabanı", $"Bozuk dosya kenara alındı: {Path.GetFileName(yedek)}");
+                BilgiYaz($"Eski dosya {Path.GetFileName(yedek)} adıyla kenara alındı; yeni veritabanı oluşturuluyor...");
+                return true;
+            }
+            catch (Exception tasimaHatasi) when (tasimaHatasi is IOException or UnauthorizedAccessException)
+            {
+                XtraMessageBox.Show(this,
+                    $"Eski dosya kenara alınamadı: {tasimaHatasi.Message}\n\nUygulamayı kapatıp dosyayı kendiniz " +
+                    $"yeniden adlandırın, sonra uygulamayı yeniden başlatın.\n\nDosya: {VeritabaniYolu}",
+                    "Veritabanı açılamadı", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                return false;
             }
         }
 

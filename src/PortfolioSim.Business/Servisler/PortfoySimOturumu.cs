@@ -27,7 +27,16 @@ public sealed class PortfoySimOturumu : IDisposable
         Gunluk.IUygulamaGunlugu? gunluk = null, Fiyat.AykiriFiyatAyarlari? aykiriAyarlar = null)
     {
         _baglam = new PortfolioSimContext(ayarlar);
-        VeriTabaniBaslatici.Hazirla(_baglam);
+        try
+        {
+            VeriTabaniBaslatici.Hazirla(_baglam);
+        }
+        catch
+        {
+            // Dosya bozuksa (veya açılamazsa) bağlam bırakılır; aksi halde dosya açık kalır ve kenara alınamaz.
+            _baglam.Dispose();
+            throw;
+        }
 
         var kayitBirimi = new KayitBirimi(_baglam);
         var emirDeposu = new EmirDeposu(_baglam);
