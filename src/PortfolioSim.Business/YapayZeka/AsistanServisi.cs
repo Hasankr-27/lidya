@@ -13,6 +13,8 @@ namespace PortfolioSim.Business.YapayZeka;
 ///     birden fazla varlık geçiyorsa en fazla <see cref="NiyetSiniflandirici.EnFazlaVarlik"/> tanesini.
 ///   - Soru sembol belirtmeden tavsiye ya da piyasa hareketi istiyorsa ("Ne alayım?", "Bugün öne çıkanlar")
 ///     tüm kataloğun piyasa görünümünü (PiyasaGorunumuUreticisi) ekler.
+///   - Emir cümlesi ("AAPL'yi 340 dolardan 5 adet al") DogalDilEmirServisi'ne gider: cevap onaylanacak bir emir
+///     taslağı ya da netleştirme sorusudur. Emir asistan tarafından ASLA kaydedilmez.
 ///   - Genel bilgi sorusunda hiçbir veri eklenmez (gereksiz veri ve token yok).
 ///   - Sohbet geçmişini BELLEKTE tutar; veritabanına yazmaz. Uygulama kapanınca sohbet silinir.
 /// Hangi yapay zeka servisiyle konuştuğunu bilmez: IYapayZekaServisi (Gemini ya da çevrimdışı yedek) dışarıdan verilir.
@@ -28,6 +30,7 @@ public sealed class AsistanServisi
     /// <summary>Durum bildirimleri (arayüzdeki "veriler getiriliyor..." göstergesi için).</summary>
     public const string DurumVerilerGetiriliyor = "Veriler getiriliyor";
     public const string DurumYaziyor = "Asistan yazıyor";
+    public const string DurumTaslakHazirlaniyor = "Emir taslağı hazırlanıyor";
 
     /// <summary>Özet alınamadığında talimata eklenen not: model sayı uydurmasın.</summary>
     public const string OzetYokNotu =
@@ -50,6 +53,7 @@ public sealed class AsistanServisi
     private readonly Func<CancellationToken, Task<string?>>? _portfoyOzetiKaynagi;
     private readonly Func<VarlikOzetiIstegi, CancellationToken, Task<VarlikDegerlendirmesi?>>? _varlikOzetiKaynagi;
     private readonly Func<CancellationToken, Task<string?>>? _piyasaGorunumuKaynagi;
+    private readonly DogalDilEmirServisi? _emirTaslaklari;
     private readonly List<SohbetMesaji> _gecmis = new();
 
     /// <param name="portfoyOzetiKaynagi">
@@ -64,16 +68,22 @@ public sealed class AsistanServisi
     /// Tüm kataloğun piyasa görünümünü veren fonksiyon (bkz. PiyasaGorunumuUreticisi). Yalnızca sembolsüz tavsiye ve
     /// piyasa hareketi sorularında çağrılır; null dönerse ya da verilmezse "veriye ulaşılamadı" notu eklenir.
     /// </param>
+    /// <param name="emirTaslaklari">
+    /// Doğal dille emir ("AAPL'yi 340 dolardan 5 adet al"): verilirse emir cümleleri sohbete değil, bu servise gider ve
+    /// cevap onaylanacak bir taslak (ya da soru) olur. Verilmezse emir cümleleri sıradan soru gibi cevaplanır.
+    /// </param>
     public AsistanServisi(IYapayZekaServisi servis, string sistemTalimati,
         Func<CancellationToken, Task<string?>>? portfoyOzetiKaynagi = null,
         Func<VarlikOzetiIstegi, CancellationToken, Task<VarlikDegerlendirmesi?>>? varlikOzetiKaynagi = null,
-        Func<CancellationToken, Task<string?>>? piyasaGorunumuKaynagi = null)
+        Func<CancellationToken, Task<string?>>? piyasaGorunumuKaynagi = null,
+        DogalDilEmirServisi? emirTaslaklari = null)
     {
         _servis = servis;
         _sistemTalimati = sistemTalimati;
         _portfoyOzetiKaynagi = portfoyOzetiKaynagi;
         _varlikOzetiKaynagi = varlikOzetiKaynagi;
         _piyasaGorunumuKaynagi = piyasaGorunumuKaynagi;
+        _emirTaslaklari = emirTaslaklari;
     }
 
     /// <summary>Tüm sohbet (en eskiden yeniye). Dışarıdan değiştirilemez.</summary>
@@ -116,6 +126,17 @@ public sealed class AsistanServisi
 
         SonNiyet = NiyetSiniflandirici.Siniflandir(soru);
         SonOzetHatasi = null;
+
+        // Emir cümlesi: taslak hazırlanır, KAYDEDİLMEZ. Cevap ya onay bekleyen taslak ya da netleştirme sorusudur.
+        if (SonNiyet == SoruNiyeti.Emir && _emirTaslaklari is not null)
+        {
+            durum?.Report(DurumTaslakHazirlaniyor);
+            var sonuc = await _emirTaslaklari.TaslakOlusturAsync(soru, iptal);
+            var taslakMesaji = SohbetMesaji.Asistandan(sonuc.Metin, _emirTaslaklari.AktifKaynak) with { EmirTaslagi = sonuc };
+            _gecmis.Add(SohbetMesaji.Kullanicidan(soru));
+            _gecmis.Add(taslakMesaji);
+            return taslakMesaji;
+        }
         bool portfoyIstendi = NiyetSiniflandirici.PortfoyIfadesiVarMi(soru) && _portfoyOzetiKaynagi is not null;
         var semboller = SonNiyet == SoruNiyeti.Varlik
             ? NiyetSiniflandirici.SembolleriBul(soru).Take(NiyetSiniflandirici.EnFazlaVarlik).ToList()
@@ -275,18 +296,21 @@ public sealed class AsistanServisi
     /// <param name="varlikOzetiKaynagi">Bir varlığın özeti (tavsiye/değerlendirme soruları için); bkz. kurucu.</param>
     /// <param name="gunluk">Yedeğe düşme nedenlerinin yazılacağı uygulama günlüğü (isteğe bağlı).</param>
     /// <param name="piyasaGorunumuKaynagi">Tüm kataloğun piyasa görünümü (sembolsüz tavsiye soruları için); bkz. kurucu.</param>
+    /// <param name="emirOrtamiKaynagi">Doğal dille emir için aktif simülasyonun ortamı (taslak + tahmin, kayıt yok).</param>
     public static AsistanServisi Kur(HttpClient http, decimal komisyonOrani,
         Func<CancellationToken, Task<string?>>? portfoyOzetiKaynagi = null,
         Func<VarlikOzetiIstegi, CancellationToken, Task<VarlikDegerlendirmesi?>>? varlikOzetiKaynagi = null,
         Gunluk.IUygulamaGunlugu? gunluk = null,
-        Func<CancellationToken, Task<string?>>? piyasaGorunumuKaynagi = null)
+        Func<CancellationToken, Task<string?>>? piyasaGorunumuKaynagi = null,
+        Func<CancellationToken, Task<EmirOrtami?>>? emirOrtamiKaynagi = null)
     {
         var yedek = new SahteYapayZekaServisi(komisyonOrani);
         var ayarlar = GeminiAyarlari.Oku(out string? ayarHatasi);
         var gemini = new GeminiServisi(http, GeminiServisi.AnahtariOku(), ayarlar, yedek, ayarHatasi,
             gunluk: gunluk, anahtarKaynagi: GeminiServisi.AnahtariOku);
+        var emirTaslaklari = emirOrtamiKaynagi is null ? null : new DogalDilEmirServisi(gemini, emirOrtamiKaynagi);
         return new AsistanServisi(gemini, SistemTalimati.Olustur(komisyonOrani), portfoyOzetiKaynagi, varlikOzetiKaynagi,
-            piyasaGorunumuKaynagi);
+            piyasaGorunumuKaynagi, emirTaslaklari);
     }
 
     /// <summary>Modele gönderilecek bağlam: geçmişin son 10 mesajı (kopyası).</summary>

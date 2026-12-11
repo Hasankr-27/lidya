@@ -59,6 +59,11 @@ public class EmirServisi
 
     // ---- Oku ----
 
+    /// <summary>
+    /// Emir verilmeden önce tahmini tutar (asistanın emir taslağı). Emri KAYDETMEZ ve motora eklemez; yalnızca hesaplar.
+    /// </summary>
+    public Task<EmirTahmini> TahminEtAsync(Emir emir) => _motor.TahminEtAsync(emir);
+
     public IReadOnlyList<Emir> BekleyenleriListele() => _emirler.BekleyenleriGetir();
 
     public IReadOnlyList<Emir> HesabinEmirleri(int hesapId) => _emirler.HesabinEmirleri(hesapId);

@@ -190,6 +190,43 @@ public class EmirMotoru
         }
     }
 
+    /// <summary>
+    /// Emir verilmeden önce tahmini tutar ve komisyon (asistanın emir taslağı için). Emri DEĞİŞTİRMEZ, hesaba ve
+    /// veritabanına dokunmaz. Kurallar ön kontroldekiyle aynıdır: kural ihlali ya da kuruşa yuvarlanınca sıfıra düşen
+    /// tutar GecersizEmirException ile reddedilir. Fiyat ya da kur o an alınamazsa tahminin ilgili alanları boş kalır.
+    /// </summary>
+    public async Task<EmirTahmini> TahminEtAsync(Emir emir)
+    {
+        if (emir.KuralIhlali() is { } ihlal)
+            throw new GecersizEmirException(ihlal);
+
+        decimal? guncel;
+        try
+        {
+            guncel = await FiyatAlAsync(emir.Varlik, fiyatOnbellegi: null);
+        }
+        catch (PortfoySimException)
+        {
+            guncel = null;
+        }
+
+        // Limit/stop emri belirlenen fiyattan, piyasa emri güncel fiyattan (çok biçimlilik: BelirlenenFiyat).
+        decimal? birim = emir.BelirlenenFiyat ?? guncel;
+        var tahmin = new EmirTahmini(emir.Yon, guncel, birim, emir.Varlik.ParaBirimi, null, null, emir.Hesap.ParaBirimi);
+        if (birim is not { } fiyat)
+            return tahmin;
+
+        try
+        {
+            var (tutar, komisyon) = TutarHesapla(emir, fiyat);   // tutar çok küçükse GecersizEmirException
+            return tahmin with { Tutar = tutar, Komisyon = komisyon };
+        }
+        catch (KurBulunamadiException)
+        {
+            return tahmin;
+        }
+    }
+
     /// <summary>Emri uygular: tutarı hesap para birimine çevirir, hesabı günceller, emri gerçekleşti işaretler.</summary>
     private Islem EmriGerceklestir(Emir emir, decimal fiyat)
     {

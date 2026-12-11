@@ -27,6 +27,8 @@ public class LimitEmri : Emir
     public override string? KuralIhlali() =>
         base.KuralIhlali() ?? (LimitFiyati <= 0 ? "Limit fiyatı sıfırdan büyük olmalı." : null);
 
+    public override decimal? BelirlenenFiyat => LimitFiyati;
+
     public override bool KosulSaglandiMi(decimal guncelFiyat) =>
         Yon == EmirYonu.Al
             ? guncelFiyat <= LimitFiyati

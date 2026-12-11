@@ -78,6 +78,12 @@ public abstract class Emir
     /// <summary>Güncel fiyata (varlığın para biriminde) göre emrin gerçekleşme koşulu sağlandı mı?</summary>
     public abstract bool KosulSaglandiMi(decimal guncelFiyat);
 
+    /// <summary>
+    /// Kullanıcının belirlediği fiyat (limit/stop fiyatı); piyasa emrinde null, çünkü güncel fiyattan gerçekleşir.
+    /// Tahmini tutar hesaplanırken kullanılır. Yalnızca okunur, veritabanına ayrı kolon olarak yazılmaz.
+    /// </summary>
+    public virtual decimal? BelirlenenFiyat => null;
+
     /// <summary>Emri gerçekleşti olarak işaretler. Sadece bekleyen emirde çalışır.</summary>
     public void Gerceklestir()
     {

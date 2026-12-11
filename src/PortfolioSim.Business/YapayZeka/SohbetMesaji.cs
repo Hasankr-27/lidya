@@ -24,9 +24,13 @@ public enum SohbetRolu
 /// Asistan mesajında: haberi listelenemeyen varlıklar için "AAPL: Bu dönemde haber bulunamadı" ya da
 /// "AAPL: Haberlere ulaşılamadı: neden". Arayüz bunu modelden bağımsız olarak gösterir.
 /// </param>
+/// <param name="EmirTaslagi">
+/// Asistan mesajında: doğal dille verilen emrin sonucu. Taslak doluysa arayüz onay kartı gösterir; emir kaydedilmemiştir.
+/// </param>
 public sealed record SohbetMesaji(SohbetRolu Rol, string Metin, DateTime Zaman, string? Kaynak = null, bool PortfoyVerisiKullanildi = false,
     IReadOnlyList<string>? Varliklar = null, IReadOnlyList<HaberBasligi>? Haberler = null,
-    IReadOnlyList<GorunumKarti>? Kartlar = null, bool PiyasaVerisiKullanildi = false, IReadOnlyList<string>? HaberNotlari = null)
+    IReadOnlyList<GorunumKarti>? Kartlar = null, bool PiyasaVerisiKullanildi = false, IReadOnlyList<string>? HaberNotlari = null,
+    EmirTaslagiSonucu? EmirTaslagi = null)
 {
     public static SohbetMesaji Kullanicidan(string metin) => new(SohbetRolu.Kullanici, metin, DateTime.Now);
 
