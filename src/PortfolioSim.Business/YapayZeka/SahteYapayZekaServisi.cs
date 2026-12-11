@@ -11,7 +11,7 @@ namespace PortfolioSim.Business.YapayZeka;
 /// verileri (varsa) gösterir; gerçek model de sistem talimatıyla aynı kurala uyar. Portföy sorusunda talimatta portföy özeti varsa, yorum yapmadan
 /// özetin kendisini gösterir (sayılar zaten C# tarafında hesaplanmıştır).
 /// </summary>
-public class SahteYapayZekaServisi : IYapayZekaServisi
+public class SahteYapayZekaServisi : IYapayZekaServisi, IYapilandirilmisYanitServisi
 {
     public const string Ad = "Çevrimdışı yedek";
 
@@ -35,14 +35,27 @@ public class SahteYapayZekaServisi : IYapayZekaServisi
     public const string IncelemeSorusu = "Hangi varlığı ayrıntılı incelemek istersin?";
 
     private readonly string _komisyonMetni;
+    private readonly Func<string, string>? _emirJsonu;
 
     /// <param name="komisyonOrani">Komisyon şablonunda gösterilecek oran (0.001 = binde 1).</param>
-    public SahteYapayZekaServisi(decimal komisyonOrani = 0.001m)
+    /// <param name="emirJsonu">
+    /// Testler için: emir cümlesine verilecek JSON'u dışarıdan belirler (ör. eksik ya da tutarsız alanlı bir "model yanıtı").
+    /// Verilmezse cümle kurallarla ayıklanır (KuralTabanliEmirAyiklayici).
+    /// </param>
+    public SahteYapayZekaServisi(decimal komisyonOrani = 0.001m, Func<string, string>? emirJsonu = null)
     {
         _komisyonMetni = SistemTalimati.KomisyonMetni(komisyonOrani);
+        _emirJsonu = emirJsonu;
     }
 
     public string AktifKaynak => Ad;
+
+    /// <summary>Emir cümlesinden şemaya uygun JSON: internete çıkmadan, kurallarla (ya da testte verilen yanıtla).</summary>
+    public Task<string> JsonUretAsync(string sistemTalimati, string kullaniciMesaji, string sema, CancellationToken iptal)
+    {
+        iptal.ThrowIfCancellationRequested();
+        return Task.FromResult(_emirJsonu?.Invoke(kullaniciMesaji) ?? KuralTabanliEmirAyiklayici.JsonUret(kullaniciMesaji));
+    }
 
     public Task<string> CevapUretAsync(string sistemTalimati, List<SohbetMesaji> gecmis, string kullaniciMesaji, CancellationToken iptal)
     {

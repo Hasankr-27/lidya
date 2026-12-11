@@ -24,6 +24,12 @@ public enum SoruNiyeti
     /// "Bugün öne çıkanlar"): tüm kataloğun piyasa görünümü (PiyasaGorunumuUreticisi) sistem bağlamına eklenir.
     /// </summary>
     Piyasa,
+
+    /// <summary>
+    /// Emir verme isteği (ör. "AAPL'yi 340 dolardan 5 adet al"): cümle modelden yapılandırılmış JSON'a çevrilir,
+    /// C# ile doğrulanır ve kullanıcıya onaylatılacak bir emir taslağı olur. Emir ASLA otomatik kaydedilmez.
+    /// </summary>
+    Emir,
 }
 
 /// <summary>
@@ -82,6 +88,8 @@ public static partial class NiyetSiniflandirici
     {
         if (string.IsNullOrWhiteSpace(mesaj))
             return SoruNiyeti.GenelBilgi;
+        if (EmirNiyetiMi(mesaj))
+            return SoruNiyeti.Emir;   // önce: "AAPL'yi 5 adet al" bir değerlendirme sorusu değil, emir isteğidir
         bool sembolVar = SembolleriBul(mesaj).Count > 0;
         if (DegerlendirmeIstiyorMu(mesaj) && sembolVar)
             return SoruNiyeti.Varlik;
@@ -102,6 +110,20 @@ public static partial class NiyetSiniflandirici
             return false;
         string kucuk = mesaj.ToLower(Tr);
         return PiyasaIfadesi().IsMatch(kucuk) && !KavramIfadesi().IsMatch(kucuk);
+    }
+
+    /// <summary>
+    /// Mesaj bir emir verme isteği mi? Emir kipinde bir alım-satım fiili ("al", "sat", "satın al", "almak istiyorum")
+    /// ya da "emir ver / alış emri gir" gibi bir ifade gerekir. Soru biçimleri emir sayılmaz: "AAPL alayım mı?",
+    /// "5 adet alsam mı?" değerlendirme sorusu, "Limit emri nasıl verilir?" genel bilgidir.
+    /// "düşerse", "çıkarsa", "şu fiyattan" gibi koşullar fiil ile birlikte geçtiğinde emrin türünü belirler.
+    /// </summary>
+    public static bool EmirNiyetiMi(string? mesaj)
+    {
+        if (string.IsNullOrWhiteSpace(mesaj))
+            return false;
+        string kucuk = mesaj.ToLower(Tr);
+        return EmirIfadesi().IsMatch(kucuk) && !SoruIfadesi().IsMatch(kucuk);
     }
 
     /// <summary>Mesajda kullanıcının kendi portföyünü anlatan bir ifade var mı? (Varlık sorusunda da olabilir.)</summary>
@@ -171,6 +193,19 @@ public static partial class NiyetSiniflandirici
     /// <summary>Uygulama kavramları: bunlar geçen tavsiye sorusu genel bilgidir ("Hangi emir türünü önerirsin?").</summary>
     [GeneratedRegex(@"\bemir|\bemri|\bemr|komisyon|\blimit|\bstop\b|piyasa\s+emr", RegexOptions.CultureInvariant)]
     private static partial Regex KavramIfadesi();
+
+    /// <summary>Emir kipi: "al", "sat", "alın", "satın al", "almak/satmak istiyorum", "(alış/satış/limit/stop) emri ver".</summary>
+    [GeneratedRegex(
+        @"(?<!\w)(al|sat|al[ıi]n|sat[ıi]n)(?!\w)|(?<!\w)(al|sat)mak\s+isti(yorum|yoruz)" +
+        @"|\bemi?r[iı]?\s+(ver|gir|olu[şs]tur)|\b(al[ıi][şs]|sat[ıi][şs]|limit|stop|piyasa)\s+emri\s+(ver|gir|a[çc])",
+        RegexOptions.CultureInvariant)]
+    private static partial Regex EmirIfadesi();
+
+    /// <summary>Soru biçimleri: soru işareti, "mı/mi/mu/mü" eki ve "nasıl, nedir, ne demek, neden".</summary>
+    [GeneratedRegex(
+        @"\?|(?<!\w)m[ıiuü](y[ıiuü]m|s[ıiuü]n|y[ıiuü]z|s[ıiuü]n[ıiuü]z|d[ıiuü]r)?(?!\w)|\bnas[ıi]l\b|\bnedir\b|\bne\s+demek|\bneden\b",
+        RegexOptions.CultureInvariant)]
+    private static partial Regex SoruIfadesi();
 
     [GeneratedRegex(@"(\d+(?:[.,]\d+)?)\s*(?:adet|tane|lot|hisse)", RegexOptions.CultureInvariant)]
     private static partial Regex AdetIfadesi();

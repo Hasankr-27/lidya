@@ -277,4 +277,56 @@ public class GeminiServisiTestleri
         Assert.True(File.Exists(dosya));
         Assert.DoesNotContain("key", File.ReadAllText(dosya), StringComparison.OrdinalIgnoreCase);
     }
+
+    // ================= Doğal dille emir: yapılandırılmış JSON =================
+
+    [Fact]
+    public async Task JsonUret_SemaVeJsonTuruIstegeKonur_GecmisGonderilmez()
+    {
+        string? govde = null;
+        const string ModelJsonu = """{"sembol":"AAPL","yon":"Al","emirTuru":"Limit","adet":5,"fiyat":340}""";
+        var isleyici = new SahteHttpIsleyici(async (istek, iptal) =>
+        {
+            govde = await istek.Content!.ReadAsStringAsync(iptal);
+            return await BasariliGemini(ModelJsonu).GonderAsync(istek, iptal);
+        });
+        var servis = Servis(isleyici);
+
+        string json = await servis.JsonUretAsync("TALIMAT", "AAPL'yi 340 dolardan 5 adet al", EmirTaslagiAyiklayici.Sema, CancellationToken.None);
+
+        Assert.Equal(ModelJsonu, json);
+        Assert.Equal("Gemini", servis.AktifKaynak);
+        using var belge = JsonDocument.Parse(govde!);
+        var ayar = belge.RootElement.GetProperty("generationConfig");
+        Assert.Equal("application/json", ayar.GetProperty("responseMimeType").GetString());
+        Assert.Equal(0, ayar.GetProperty("temperature").GetDouble());
+        var sema = ayar.GetProperty("responseSchema");
+        Assert.Equal("OBJECT", sema.GetProperty("type").GetString());
+        Assert.Equal(["Al", "Sat"], sema.GetProperty("properties").GetProperty("yon").GetProperty("enum").EnumerateArray().Select(e => e.GetString()));
+        Assert.Single(belge.RootElement.GetProperty("contents").EnumerateArray());   // yalnızca emir cümlesi
+    }
+
+    [Fact]
+    public async Task JsonUret_AnahtarYoksa_CevrimdisiYedekKurallarlaAyiklar()
+    {
+        var isleyici = BasariliGemini();
+        var servis = Servis(isleyici, anahtar: null);
+
+        string json = await servis.JsonUretAsync("TALIMAT", "AAPL'yi 340 dolardan 5 adet al", EmirTaslagiAyiklayici.Sema, CancellationToken.None);
+
+        Assert.Empty(isleyici.Istekler);
+        Assert.Equal(SahteYapayZekaServisi.Ad, servis.AktifKaynak);
+        Assert.Equal(new HamEmirTaslagi("AAPL", "Al", "Limit", 5m, 340m), EmirTaslagiAyiklayici.JsonuCoz(json));
+    }
+
+    [Fact]
+    public async Task JsonUret_Sunucu500_YedegeDuser()
+    {
+        var servis = Servis(new SahteHttpIsleyici((_, _) => Task.FromResult(SahteHttpIsleyici.Json("{}", HttpStatusCode.InternalServerError))));
+
+        string json = await servis.JsonUretAsync("TALIMAT", "THYAO'dan 10 adet al", EmirTaslagiAyiklayici.Sema, CancellationToken.None);
+
+        Assert.Equal(SahteYapayZekaServisi.Ad, servis.AktifKaynak);
+        Assert.Equal("Piyasa", EmirTaslagiAyiklayici.JsonuCoz(json)!.EmirTuru);
+    }
 }

@@ -41,7 +41,7 @@ public static class SistemTalimati
                "Alışta tutara eklenir, satışta tutardan düşülür.";
     }
 
-    private static string KaynakOku(string dosya)
+    internal static string KaynakOku(string dosya)
     {
         using var akis = Assembly.GetExecutingAssembly().GetManifestResourceStream(KaynakOneki + dosya)
             ?? throw new InvalidOperationException($"Talimat dosyası bulunamadı: {dosya}");

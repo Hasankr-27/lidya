@@ -21,7 +21,7 @@ namespace PortfolioSim.Business.YapayZeka;
 /// Her yedeğe düşüş ve Gemini'nin yeniden cevap vermesi uygulama günlüğüne (IUygulamaGunlugu) zaman damgasıyla yazılır.
 /// Yalnızca kullanıcı isteği kendisi iptal ederse (pencere kapandı) OperationCanceledException yukarı iletilir.
 /// </summary>
-public class GeminiServisi : IYapayZekaServisi
+public class GeminiServisi : IYapayZekaServisi, IYapilandirilmisYanitServisi
 {
     public const string Ad = "Gemini";
     public const string AnahtarOrtamDegiskeni = "GEMINI_API_KEY";
@@ -160,6 +160,32 @@ public class GeminiServisi : IYapayZekaServisi
         }
     }
 
+    /// <summary>
+    /// Doğal dille emir için yapılandırılmış yanıt: şema API'ye "responseSchema" olarak verilir, model serbest metin
+    /// yazamaz, yalnızca şemaya uyan JSON döndürür (sıcaklık 0: aynı cümleye aynı cevap). Geçmiş gönderilmez; her
+    /// emir cümlesi tek başına değerlendirilir. Gemini kullanılamazsa, sohbetteki gibi, çevrimdışı yedeğe düşülür.
+    /// Dönen JSON'a yine de güvenilmez; doğrulama EmirTaslagiAyiklayici'dadır.
+    /// </summary>
+    public async Task<string> JsonUretAsync(string sistemTalimati, string kullaniciMesaji, string sema, CancellationToken iptal)
+    {
+        try
+        {
+            if (KullanilamamaNedeni() is { } neden)
+                throw neden;
+            if (_kotaBitis is { } bitis && _zaman.GetUtcNow() < bitis)
+                throw new YapayZekaYanitiAlinamadiException(YapayZekaHataTuru.Kota, "Gemini kotası doldu (HTTP 429); bir dakika yedek kullanılıyor");
+
+            string json = await GeminiyeSorAsync(sistemTalimati, [], kullaniciMesaji, iptal, sema);
+            GeminiyeDon();
+            return json;
+        }
+        catch (YapayZekaYanitiAlinamadiException ex) when (_yedek is IYapilandirilmisYanitServisi)
+        {
+            YedegeDus(ex, "Çevrimdışı yedeğe düşüldü");
+            return await ((IYapilandirilmisYanitServisi)_yedek).JsonUretAsync(sistemTalimati, kullaniciMesaji, sema, iptal);
+        }
+    }
+
     /// <summary>Gemini cevap verdi: gösterge yeşile döner; önceden yedekteysek bu da günlüğe yazılır.</summary>
     private void GeminiyeDon()
     {
@@ -182,13 +208,14 @@ public class GeminiServisi : IYapayZekaServisi
         : _ayarlar is null ? new(YapayZekaHataTuru.AyarHatasi, _ayarHatasi ?? "Gemini ayarları okunamadı")
         : null;
 
-    private async Task<string> GeminiyeSorAsync(string sistemTalimati, List<SohbetMesaji> gecmis, string kullaniciMesaji, CancellationToken iptal)
+    private async Task<string> GeminiyeSorAsync(string sistemTalimati, List<SohbetMesaji> gecmis, string kullaniciMesaji, CancellationToken iptal,
+        string? sema = null)
     {
         var ayarlar = _ayarlar!;
         var adres = new Uri(ayarlar.UcNokta, $"models/{Uri.EscapeDataString(ayarlar.Model)}:generateContent");
         using var istek = new HttpRequestMessage(HttpMethod.Post, adres)
         {
-            Content = new StringContent(IstekGovdesi(sistemTalimati, gecmis, kullaniciMesaji), Encoding.UTF8, "application/json"),
+            Content = new StringContent(IstekGovdesi(sistemTalimati, gecmis, kullaniciMesaji, sema), Encoding.UTF8, "application/json"),
         };
         istek.Headers.Add("x-goog-api-key", _anahtar);
 
@@ -261,7 +288,7 @@ public class GeminiServisi : IYapayZekaServisi
     /// generateContent gövdesi. Sistem talimatı ayrı alanda gider; geçmiş "user"/"model" rolleriyle sırayla eklenir,
     /// en sona yeni soru konur.
     /// </summary>
-    private static string IstekGovdesi(string sistemTalimati, List<SohbetMesaji> gecmis, string kullaniciMesaji)
+    private static string IstekGovdesi(string sistemTalimati, List<SohbetMesaji> gecmis, string kullaniciMesaji, string? sema)
     {
         var icerikler = gecmis
             .Select(m => new Icerik(m.Rol == SohbetRolu.Kullanici ? "user" : "model", [new Parca(m.Metin)]))
@@ -271,7 +298,9 @@ public class GeminiServisi : IYapayZekaServisi
         var govde = new IstekGovdesiJson(
             SystemInstruction: new Icerik(null, [new Parca(sistemTalimati)]),
             Contents: icerikler,
-            GenerationConfig: new UretimAyari(Sicaklik));
+            GenerationConfig: sema is null
+                ? new UretimAyari(Sicaklik)
+                : new UretimAyari(0, "application/json", JsonDocument.Parse(sema).RootElement.Clone()));   // yalnızca şemaya uyan JSON
         return JsonSerializer.Serialize(govde, JsonAyarlari);
     }
 
@@ -305,7 +334,7 @@ public class GeminiServisi : IYapayZekaServisi
     // ---- JSON şekilleri (yalnızca bu sınıf kullanır) ----
     private sealed record Parca(string? Text, bool? Thought = null);   // Thought: modelin "düşünme" parçası, kullanıcıya gösterilmez
     private sealed record Icerik(string? Role, List<Parca>? Parts);
-    private sealed record UretimAyari(double Temperature);
+    private sealed record UretimAyari(double Temperature, string? ResponseMimeType = null, JsonElement? ResponseSchema = null);
     private sealed record IstekGovdesiJson(Icerik SystemInstruction, List<Icerik> Contents, UretimAyari GenerationConfig);
     private sealed record Aday(Icerik? Content, string? FinishReason);
     private sealed record GeriBildirim(string? BlockReason);
