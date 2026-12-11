@@ -590,6 +590,7 @@ namespace PortfolioSim.UI
             KolonEkle(gvEmirler, "Durum", "Durum", 90);
             KolonEkle(gvEmirler, "GerceklesenFiyat", "Gerçekleşen fiyat", 120, siralamaAlani: "GerceklesenFiyatSayi");
             KolonEkle(gvEmirler, "NetTutar", "Net tutar", 120, siralamaAlani: "NetTutarSayi");
+            KolonEkle(gvEmirler, "Aciklama", "Açıklama", 220);   // iptal edilen emrin nedeni
 
             // Varlıklar
             (gridVarliklar, gvVarliklar) = GridOlustur(tabVarliklar, "Varlıklar yükleniyor…");

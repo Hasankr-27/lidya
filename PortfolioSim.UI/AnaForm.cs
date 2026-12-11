@@ -252,6 +252,11 @@ namespace PortfolioSim.UI
                         uyari = $"Gerçek kur alınamadı, döviz fiyatları simülasyondan gelecek. ({ex.Message})";
                     }
 
+                    // Açılış onarımı: eski sürümde kaydedilmiş, her turda hata veren ("zehirli") emirler iptal edilir.
+                    var onarilanlar = await _oturum.Emirler.BozukEmirleriOnarAsync();
+                    if (onarilanlar.Count > 0)
+                        uyari = $"{onarilanlar.Count} bozuk bekleyen emir iptal edildi (ayrıntı: Emirler sekmesi ve portfoysim.log).";
+
                     // En son kullanılan simülasyon açılır (diğerleri veritabanında kalır, üstteki seçiciden geçilir).
                     var son = _oturum.Hesaplar.SonKullanilaniGetir();
                     return (son is null ? null : _oturum.Hesaplar.Ac(son.Id), uyari, gecmis);
@@ -817,7 +822,7 @@ namespace PortfolioSim.UI
                         EmirTuruStop => new StopEmri(hesap, varlik, girdi.Yon, girdi.Adet, girdi.Fiyat!.Value),
                         _ => new PiyasaEmri(hesap, varlik, girdi.Yon, girdi.Adet),
                     };
-                    oturum.Emirler.EmirVer(yeni);
+                    await oturum.Emirler.EmirVerAsync(yeni);   // ön kontrol (tutar ≥ 1 kuruş) kayıttan ÖNCE
 
                     return (yeni, await oturum.Emirler.BekleyenleriIsleAsync());
                 });
@@ -980,6 +985,13 @@ namespace PortfolioSim.UI
             else if (!GirdiOkuyucu.SayiOku(txtAdet.Text, "Adet", out adet, out hata) || adet <= 0)
             {
                 OnizlemeYaz(hata ?? "Adet sıfırdan büyük olmalı.", uyari: true);
+                return;
+            }
+
+            // Çok büyük adette "adet × fiyat" decimal sınırını aşabilir; hesaplamadan önce durdur.
+            if (adet > Emir.EnBuyukAdet)
+            {
+                OnizlemeYaz($"Adet çok büyük; tek emirde en fazla {Emir.EnBuyukAdet.ToString("N0", Tr)} girilebilir.", uyari: true);
                 return;
             }
 

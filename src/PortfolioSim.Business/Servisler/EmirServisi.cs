@@ -1,3 +1,4 @@
+using PortfolioSim.Business.Gunluk;
 using PortfolioSim.Business.Motor;
 using PortfolioSim.Data.Baglam;
 using PortfolioSim.Data.Depolar;
@@ -14,13 +15,19 @@ public class EmirServisi
     private readonly IslemDeposu _islemler;
     private readonly KayitBirimi _kayitBirimi;
     private readonly EmirMotoru _motor;
+    private readonly IUygulamaGunlugu? _gunluk;
 
-    public EmirServisi(EmirDeposu emirler, IslemDeposu islemler, KayitBirimi kayitBirimi, EmirMotoru motor)
+    private const string GunlukKaynagi = "Emir";
+
+    /// <param name="gunluk">Otomatik iptal edilen emirlerin nedenlerinin yazılacağı günlük (yoksa yazılmaz).</param>
+    public EmirServisi(EmirDeposu emirler, IslemDeposu islemler, KayitBirimi kayitBirimi, EmirMotoru motor,
+        IUygulamaGunlugu? gunluk = null)
     {
         _emirler = emirler;
         _islemler = islemler;
         _kayitBirimi = kayitBirimi;
         _motor = motor;
+        _gunluk = gunluk;
     }
 
     // ---- Oluştur ----
@@ -28,6 +35,7 @@ public class EmirServisi
     /// <summary>
     /// Yeni emri kaydeder. Emrin hesabı ve varlığı, aynı oturumdaki servislerden alınmış nesneler olmalıdır
     /// (HesapServisi.Getir, VarlikServisi.SembolIleGetir); emir doğrulaması emrin kendi constructor'ında yapılır.
+    /// Güncel fiyatla tutar kontrolü de istenirse <see cref="EmirVerAsync"/> kullanılır.
     /// </summary>
     public Emir EmirVer(Emir emir)
     {
@@ -36,6 +44,17 @@ public class EmirServisi
 
         _kayitBirimi.TekSeferdeKaydet(() => _emirler.Ekle(emir));
         return emir;
+    }
+
+    /// <summary>
+    /// Emri, veritabanına YAZMADAN önce motorun ön kontrolünden geçirir (kurallar + güncel fiyatla tutar en az
+    /// 1 kuruş mu?), sonra kaydeder. Uymayan emir GecersizEmirException ile reddedilir ve hiç kaydedilmez.
+    /// Arayüz bu metodu kullanır.
+    /// </summary>
+    public async Task<Emir> EmirVerAsync(Emir emir)
+    {
+        await _motor.OnKontrolAsync(emir);
+        return EmirVer(emir);
     }
 
     // ---- Oku ----
@@ -58,7 +77,7 @@ public class EmirServisi
         var emir = Getir(emirId);
         _kayitBirimi.TekSeferdeKaydet(() =>
         {
-            emir.IptalEt();   // sadece Bekliyor durumunda çalışır
+            emir.IptalEt(EmirMotoru.KullaniciIptalNedeni);   // sadece Bekliyor durumunda çalışır
             _emirler.Guncelle(emir);
         });
     }
@@ -80,16 +99,21 @@ public class EmirServisi
     /// <summary>
     /// Veritabanındaki bekleyen emirleri güncel fiyatla işler ve sonucu kaydeder.
     /// Her emir AYRI bir kaydetme biriminde yazılır: emrin durumu, hesap bakiyesi, pozisyon ve
-    /// işlem kaydı ya birlikte kaydedilir ya hiçbiri. Bir emirdeki hata diğerlerini durdurmaz.
+    /// işlem kaydı ya birlikte kaydedilir ya hiçbiri. Bir emirdeki hata diğerlerini (başka simülasyonlardakiler
+    /// dahil) asla durdurmaz: motor hiçbir hatayı dışarı taşımaz, kayıt hatasında da döngü kalan emirlerle sürer.
     /// </summary>
     public async Task<IReadOnlyList<IsleyisSonucu>> BekleyenleriIsleAsync()
     {
         var fiyatOnbellegi = new Dictionary<string, decimal>();   // aynı varlığın fiyatı bu turda bir kez alınır
         var sonuclar = new List<IsleyisSonucu>();
+        var denenenler = new HashSet<int>();                       // bu turda işlenmeye çalışılan emirler
+        var sira = new Queue<Emir>(_emirler.BekleyenleriGetir());
 
-        foreach (var emir in _emirler.BekleyenleriGetir())
+        while (sira.TryDequeue(out var emir))
         {
-            // Motor emri bellekte işler (bakiye, pozisyon, emir durumu değişir) ve sonucu döner.
+            denenenler.Add(emir.Id);
+
+            // Motor emri bellekte işler (bakiye, pozisyon, emir durumu değişir) ve sonucu döner. Hata fırlatmaz.
             var sonuc = await _motor.EmirIsleAsync(emir, fiyatOnbellegi);
 
             // Sadece gerçekleşen veya iptal edilen emirde veritabanına yazılacak bir şey var.
@@ -106,16 +130,73 @@ public class EmirServisi
                 }
                 catch (VeriKaydedilemediException ex)
                 {
-                    // Veritabanı değişmedi (geri alındı). Bellekteki nesneler artık veritabanıyla uyuşmuyor ve
-                    // KayitBirimi takibi temizledi; kalan emirler sonraki turda veritabanından yeniden okunur.
+                    // Veritabanı değişmedi (geri alındı) ve KayitBirimi EF takibini temizledi; elimizdeki nesneler
+                    // artık geçersiz. Kalan emirler veritabanından TAZE okunur, bu turda denenenler atlanır.
                     sonuclar.Add(sonuc with { Durum = IsleyisDurumu.Islenemedi, Islem = null, HataMesaji = ex.Message });
-                    break;
+                    _gunluk?.Yaz(GunlukKaynagi, $"#{emir.Id} {emir.Varlik.Sembol} kaydedilemedi: {ex.Message}");
+                    sira = new Queue<Emir>(_emirler.BekleyenleriGetir().Where(e => !denenenler.Contains(e.Id)));
+                    continue;
                 }
+
+                if (sonuc.Durum == IsleyisDurumu.IptalEdildi)
+                    _gunluk?.Yaz(GunlukKaynagi, $"#{emir.Id} {emir.Varlik.Sembol} {emir.Yon} {emir.Adet} iptal edildi: {sonuc.HataMesaji}");
             }
 
             sonuclar.Add(sonuc);
         }
 
         return sonuclar;
+    }
+
+    // ---- Açılış onarımı ----
+
+    /// <summary>
+    /// Açılışta bekleyen emirleri tarar: bugünkü kurallara uymayan ya da tutarı kuruşa yuvarlanınca sıfıra düşen
+    /// ("zehirli") emirler iptal edilir, nedeni emre ve günlüğe yazılır. Eski sürümde kaydedilmiş, her turda hata
+    /// veren emirleri temizlemek içindir. İptal edilen emirlerin açıklamalarını döner (boşsa onarım gerekmedi).
+    /// </summary>
+    public async Task<IReadOnlyList<string>> BozukEmirleriOnarAsync()
+    {
+        var onarilanlar = new List<string>();
+
+        foreach (var emir in _emirler.BekleyenleriGetir())
+        {
+            string? neden = null;
+            try
+            {
+                await _motor.OnKontrolAsync(emir);
+            }
+            catch (GecersizEmirException ex)
+            {
+                neden = ex.Message;
+            }
+            catch (Exception ex)
+            {
+                neden = $"{ex.GetType().Name}: {ex.Message}";
+            }
+
+            if (neden is null)
+                continue;
+
+            try
+            {
+                _kayitBirimi.TekSeferdeKaydet(() =>
+                {
+                    emir.IptalEt($"Açılış onarımı: {neden}");
+                    _emirler.Guncelle(emir);
+                });
+            }
+            catch (VeriKaydedilemediException ex)
+            {
+                _gunluk?.Yaz(GunlukKaynagi, $"#{emir.Id} onarılamadı: {ex.Message}");
+                break;   // EF takibi temizlendi; kalanlar bir sonraki açılışta (ya da motorda) ele alınır
+            }
+
+            string metin = $"#{emir.Id} {emir.Varlik.Sembol} {emir.Yon} {emir.Adet} iptal edildi: {neden}";
+            _gunluk?.Yaz(GunlukKaynagi, "Açılış onarımı — " + metin);
+            onarilanlar.Add(metin);
+        }
+
+        return onarilanlar;
     }
 }

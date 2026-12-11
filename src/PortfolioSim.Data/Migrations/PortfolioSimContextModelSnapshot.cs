@@ -39,6 +39,10 @@ namespace PortfolioSim.Data.Migrations
                     b.Property<int>("HesapId")
                         .HasColumnType("INTEGER");
 
+                    b.Property<string>("IptalNedeni")
+                        .HasMaxLength(300)
+                        .HasColumnType("TEXT");
+
                     b.Property<DateTime>("OlusturmaZamani")
                         .HasColumnType("TEXT");
 

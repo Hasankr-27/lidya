@@ -71,6 +71,7 @@ public class PortfolioSimContext : DbContext
                 .HasValue<PiyasaEmri>("Piyasa")
                 .HasValue<LimitEmri>("Limit")
                 .HasValue<StopEmri>("Stop");
+            e.Property(x => x.IptalNedeni).HasMaxLength(Emir.IptalNedeniEnUzun);
             e.HasOne(x => x.Hesap).WithMany().HasForeignKey(x => x.HesapId).OnDelete(DeleteBehavior.Restrict);
             e.HasOne(x => x.Varlik).WithMany().HasForeignKey(x => x.VarlikId).OnDelete(DeleteBehavior.Restrict);
         });

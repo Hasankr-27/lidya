@@ -24,6 +24,9 @@ public class StopEmri : Emir
         StopFiyati = stopFiyati;
     }
 
+    public override string? KuralIhlali() =>
+        base.KuralIhlali() ?? (StopFiyati <= 0 ? "Stop fiyatı sıfırdan büyük olmalı." : null);
+
     public override bool KosulSaglandiMi(decimal guncelFiyat) =>
         Yon == EmirYonu.Sat
             ? guncelFiyat <= StopFiyati

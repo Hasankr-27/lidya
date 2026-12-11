@@ -28,6 +28,9 @@ public class EmirSatiri : IRozetliSatir
     /// <summary>Emir gerçekleştiyse hesaba etkisi (hesap para biriminde, komisyon dahil), yoksa boş.</summary>
     public string NetTutar { get; set; } = string.Empty;
 
+    /// <summary>Emir iptal edildiyse nedeni (örn. "Yetersiz bakiye", "Kullanıcı iptal etti"); yoksa boş.</summary>
+    public string Aciklama { get; set; } = string.Empty;
+
     // Sıralama için ham değerler
     public DateTime Zaman { get; set; }
     public decimal AdetSayi { get; set; }

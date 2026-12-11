@@ -116,6 +116,7 @@ public static class SatirDonusturucu
             Durum = DurumAdi(emir.Durum),
             GerceklesenFiyat = islem is null ? "" : Fiyat(islem.Fiyat, emir.Varlik),
             NetTutar = islem is null ? "" : Sayi(islem.NetTutar),   // birim kolon başlığında
+            Aciklama = emir.IptalNedeni ?? "",
 
             Zaman = emir.OlusturmaZamani,
             AdetSayi = emir.Adet,

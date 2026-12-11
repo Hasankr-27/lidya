@@ -92,8 +92,8 @@ try
             decimal aaplFiyat = await fiyatlar.GuncelFiyatAlAsync(aapl);
             decimal limit = Math.Round(aaplFiyat * 0.97m, 2);   // mevcut fiyatın %3 altı
 
-            oturum.Emirler.EmirVer(new PiyasaEmri(hesap, thyao, EmirYonu.Al, adet: 50));
-            oturum.Emirler.EmirVer(new LimitEmri(hesap, aapl, EmirYonu.Al, adet: 5, limitFiyati: limit));
+            await oturum.Emirler.EmirVerAsync(new PiyasaEmri(hesap, thyao, EmirYonu.Al, adet: 50));
+            await oturum.Emirler.EmirVerAsync(new LimitEmri(hesap, aapl, EmirYonu.Al, adet: 5, limitFiyati: limit));
             Console.WriteLine($"Emirler verildi: 50 THYAO piyasa alışı, 5 AAPL limit alışı @ {limit:N2} USD (şu an {aaplFiyat:N2}).\n");
         }
         else
