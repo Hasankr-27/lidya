@@ -1,8 +1,8 @@
 # Lidya — Portföy ve Emir Simülatörü
 
-> **Not:** Ürün adı **Lidya**dır. Koddaki proje adları (`PortfolioSim.*`) ve GitHub depo adı (`portfolio_sim`) geliştirmenin başından beri bu şekilde kullanıldığı için değiştirilmemiştir.
+> **Not:** Proje önceden `PortfolioSim` adıyla geliştirildi; kod, klasör ve dosya adları **Lidya** olarak güncellendi. Yalnızca GitHub depo adı (`portfolio_sim`) değişmedi.
 
-**PortfolioSim, sanal bir hesapla hisse ve döviz emirleri vermeyi deneyen bir masaüstü portföy simülatörüdür; gerçek alım-satım yapmaz ve gerçek para kullanmaz.**
+**Lidya, sanal bir hesapla hisse ve döviz emirleri vermeyi deneyen bir masaüstü portföy simülatörüdür; gerçek alım-satım yapmaz ve gerçek para kullanmaz.**
 
 - **Emir türleri:** piyasa, limit ve stop emirleri; koşul sağlanınca emir otomatik gerçekleşir.
 - **Çoklu simülasyon:** birden fazla sanal hesap açılır, aralarında geçilir, yeniden adlandırılır ve silinir.
@@ -16,7 +16,7 @@ Nesne Tabanlı Programlama dersi dönem projesi (bireysel).
 
 > ⚠️ Bu uygulama bir **simülasyondur**. Gerçek alım-satım yapmaz ve **yatırım tavsiyesi değildir**.
 
-![PortfolioSim ana ekranı: portföy, özet kartları ve emir formu](docs/ekran-goruntusu.png)
+![Lidya ana ekranı: portföy, özet kartları ve emir formu](docs/ekran-goruntusu.png)
 
 ## İçindekiler
 
@@ -34,7 +34,7 @@ Nesne Tabanlı Programlama dersi dönem projesi (bireysel).
 
 ## Tanım ve özellikler
 
-PortfolioSim, **gerçek para kullanmayan** bir borsa simülatörüdür. Kullanıcı sanal bir hesapla
+Lidya, **gerçek para kullanmayan** bir borsa simülatörüdür. Kullanıcı sanal bir hesapla
 piyasa, limit ve stop emirleri verir; fiyat emrin koşuluna ulaşınca emir otomatik gerçekleşir,
 bakiye ve portföy güncellenir.
 
@@ -127,39 +127,39 @@ ve konsol demosu yalnızca Business'ı, Business Data'yı,
 Data Domain'i görür. Domain hiçbir katmana bağlı değildir; arayüzde iş mantığı yoktur.
 
 ```
-PortfolioSim.UI ──────────┐
-PortfolioSim.ConsoleDemo ─┴─▶ PortfolioSim.Business ──▶ PortfolioSim.Data ──▶ PortfolioSim.Domain
-PortfolioSim.Tests ────────▶ Business, Data, Domain
+Lidya.UI ──────────┐
+Lidya.ConsoleDemo ─┴─▶ Lidya.Business ──▶ Lidya.Data ──▶ Lidya.Domain
+Lidya.Tests ────────▶ Business, Data, Domain
 ```
 
 | Katman | Görevi |
 |---|---|
-| `PortfolioSim.UI` | DevExpress WinForms arayüzü. İş mantığı içermez: veriyi Business'tan alır, `Sunum/` altındaki dönüştürücülerle satırlara çevirip grid'lere bağlar; uzun işler `Task.Run` ile arka planda, kontroller yalnızca UI thread'inde güncellenir. |
-| `PortfolioSim.Domain` | Sınıflar, enum'lar, özel exception'lar. Başka katmana bağımlı değil. |
-| `PortfolioSim.Data` | EF Core `PortfolioSimContext`, migration'lar, generic depo (repository) sınıfları. |
-| `PortfolioSim.Business` | İş mantığı: fiyat sağlayıcılar (simüle, döviz, Finnhub, bileşik), kur servisleri (TCMB, Frankfurter, yedekli, simüle), kaynak kurulumu (`VeriKaynaklari`), `EmirMotoru`, `PortfoyHesaplayici`, CRUD servisleri. |
-| `PortfolioSim.Tests` | xUnit testleri (emir koşulları, bakiye, veritabanı eşlemesi). |
-| `PortfolioSim.ConsoleDemo` | Konsolda kısa demo akışı. |
+| `Lidya.UI` | DevExpress WinForms arayüzü. İş mantığı içermez: veriyi Business'tan alır, `Sunum/` altındaki dönüştürücülerle satırlara çevirip grid'lere bağlar; uzun işler `Task.Run` ile arka planda, kontroller yalnızca UI thread'inde güncellenir. |
+| `Lidya.Domain` | Sınıflar, enum'lar, özel exception'lar. Başka katmana bağımlı değil. |
+| `Lidya.Data` | EF Core `LidyaContext`, migration'lar, generic depo (repository) sınıfları. |
+| `Lidya.Business` | İş mantığı: fiyat sağlayıcılar (simüle, döviz, Finnhub, bileşik), kur servisleri (TCMB, Frankfurter, yedekli, simüle), kaynak kurulumu (`VeriKaynaklari`), `EmirMotoru`, `PortfoyHesaplayici`, CRUD servisleri. |
+| `Lidya.Tests` | xUnit testleri (emir koşulları, bakiye, veritabanı eşlemesi). |
+| `Lidya.ConsoleDemo` | Konsolda kısa demo akışı. |
 
 ### Kullanılan OOP kavramları
 
 
 | Kavram | Nerede |
 |---|---|
-| Soyut sınıf | `Emir`, `SohbetOgesi` (mesaj balonu ve görünüm kartı), `KapaliUcKaydi` (bellek / veritabanı), `KurServisiTemel` (şablon metod), `GunlukKurServisiTemel` (önbellek + son başarılı kur), `ReferansliFiyatSaglayiciTemel` (gerçek referans + simüle hareket), `PortfoySimException` |
+| Soyut sınıf | `Emir`, `SohbetOgesi` (mesaj balonu ve görünüm kartı), `KapaliUcKaydi` (bellek / veritabanı), `KurServisiTemel` (şablon metod), `GunlukKurServisiTemel` (önbellek + son başarılı kur), `ReferansliFiyatSaglayiciTemel` (gerçek referans + simüle hareket), `LidyaException` |
 | Kalıtım ve çok biçimlilik | `PiyasaEmri`, `LimitEmri`, `StopEmri`; her biri `KosulSaglandiMi` metodunu kendi kuralıyla yazar. `TcmbKurServisi` (XML) ve `FrankfurterKurServisi` (JSON) aynı soyut atadan türer, birbirinin yerine takılabilir. `DovizFiyatSaglayici` ve `FinnhubFiyatSaglayici` referans fiyatı farklı yerden alır |
 | Arayüz (interface) | `IYapayZekaServisi` (`GeminiServisi`, `SahteYapayZekaServisi`), `ISirketVerisiKaynagi` (`FinnhubSirketVerisiKaynagi`), `IFiyatSaglayici` (`SimuleFiyatSaglayici`, `DovizFiyatSaglayici`, `FinnhubFiyatSaglayici`, `BilesikFiyatSaglayici`), `IKurServisi`, `IKurOnbellegi`, `IVeriDeposu<T>` |
 | Generic yapılar | `IVeriDeposu<T>`, `VeriDeposu<T>`, `UcSonucu<T>` (Finnhub uç sonucu: veri ya da neden; görünüm kartında da kullanılır), generic `UcGetirAsync<T>`, `List<T>`, `Dictionary<K,V>`, `Task<T>` |
 | Kapsülleme | `private set` property'ler; `Hesap.Bakiye` yalnızca `ParaYatir`/`ParaCek` ile değişir; pozisyon listesi `IReadOnlyList` olarak açılır |
-| Özel exception | Ortak atası `PortfoySimException` olan `YetersizBakiyeException`, `YetersizPozisyonException`, `GecersizEmirException`, `KurBulunamadiException`, `FiyatAlinamadiException` ve ondan türeyen `HizSiniriAsildiException`, `YapayZekaYanitiAlinamadiException`, `GecersizSoruException` |
+| Özel exception | Ortak atası `LidyaException` olan `YetersizBakiyeException`, `YetersizPozisyonException`, `GecersizEmirException`, `KurBulunamadiException`, `FiyatAlinamadiException` ve ondan türeyen `HizSiniriAsildiException`, `YapayZekaYanitiAlinamadiException`, `GecersizSoruException` |
 | İstisna yönetimi | `EmirMotoru` her emri kendi `try/catch`'inde işler: beklenmeyen hata dahil hiçbir hata dışarı taşmaz, hatalı emir nedeniyle birlikte iptal edilir, diğer emirler (başka simülasyonlardakiler dahil) işlenmeye devam eder. Açılışta eski bozuk bekleyen emirler onarılır (`BozukEmirleriOnarAsync`). Bozuk veritabanında `VeritabaniKurtarici` Türkçe, yol gösteren mesaj verir |
 | Katmanlı mimari | Domain / Data / Business ayrımı |
 
 ## Veritabanı
 
-SQLite + Entity Framework Core. Uygulama açılışında (`PortfoySimOturumu`) `VeriTabaniBaslatici`
+SQLite + Entity Framework Core. Uygulama açılışında (`LidyaOturumu`) `VeriTabaniBaslatici`
 çalışır: bekleyen migration'ları uygular ve `VarlikKatalogu`'ndaki 15 varlıktan eksik olanları ekler
-(tekrar çalıştırınca çoğaltmaz). Veritabanı dosyası `portfoysim.db`'dir ve repoya girmez.
+(tekrar çalıştırınca çoğaltmaz). Veritabanı dosyası `lidya.db`'dir ve repoya girmez.
 
 ### Tablolar
 
@@ -290,7 +290,7 @@ var kaynaklar = VeriKaynaklari.Kur(http, piyasa, onbellek, finnhubAnahtari,
 
    ```powershell
    $env:FINNHUB_API_KEY = "<anahtarınız>"
-   dotnet run --project PortfolioSim.UI
+   dotnet run --project Lidya.UI
    ```
 
 3. Uygulamayı açın; Varlıklar sekmesinde ABD hisselerinin kaynağı `Finnhub + simüle gün içi hareket` olmalıdır.
@@ -368,7 +368,7 @@ düzenli biçimde aktarır.
   değişkenleri dosyayı ezer). Varsayılan model `gemini-3.5-flash-lite`.
 - Modele tüm sohbet değil, yalnızca **son 10 mesaj** bağlam olarak gönderilir. Sohbet **yalnızca bellekte** tutulur,
   veritabanına yazılmaz; uygulama kapanınca silinir.
-- Sistem talimatı kodda değil, ayrı dosyadadır: `src/PortfolioSim.Business/YapayZeka/Talimatlar/SistemTalimati.txt`.
+- Sistem talimatı kodda değil, ayrı dosyadadır: `src/Lidya.Business/YapayZeka/Talimatlar/SistemTalimati.txt`.
   Yanına emir türleri ve komisyon gibi uygulamanın sabit kuralları (`UygulamaBilgileri.txt`) eklenir; komisyon oranı
   emir motorunun kullandığı orandan gelir.
 - Testler gerçek API'ye istek atmaz: Gemini'nin başarılı yanıtı, 429, zaman aşımı, ağ hatası ve anahtar yokken yedeğe
@@ -525,7 +525,7 @@ düşerse 10 adet sat"**); "Emir ver" şeridinde hazır örnekler de vardır.
 ### Gereksinimler
 
 - Windows 10/11, **.NET 10 SDK** (Visual Studio 2022/2026 ile birlikte gelir)
-- Arayüz (`PortfolioSim.UI`) için **DevExpress WinForms 26.1** ve bir **DevExpress lisans anahtarı** (30 günlük deneme
+- Arayüz (`Lidya.UI`) için **DevExpress WinForms 26.1** ve bir **DevExpress lisans anahtarı** (30 günlük deneme
   yeterli).
   - **NuGet paketleri** (`DevExpress.Win.Grid`, `DevExpress.Win.Charts` 26.1.6) **nuget.org'dan** indirilir; yerel DevExpress
     paket kaynağı kullanılmadan, yalnızca nuget.org ve boş paket önbelleğiyle `dotnet restore`'un çalıştığı denendi
@@ -547,16 +547,16 @@ git clone https://github.com/Hasankr-27/portfolio_sim.git
 cd portfolio_sim
 dotnet build                                   # tüm çözüm (arayüz dahil; DevExpress lisansı gerekir)
 dotnet test                                    # xUnit testleri; gerçek API'ye istek atmaz
-dotnet run --project PortfolioSim.UI           # DevExpress arayüzü
+dotnet run --project Lidya.UI           # DevExpress arayüzü
 ```
 
-Visual Studio'da `PortfolioSim.sln`'i açıp **PortfolioSim.UI**'yi başlangıç projesi yapın ve F5'e basın.
+Visual Studio'da `Lidya.sln`'i açıp **Lidya.UI**'yi başlangıç projesi yapın ve F5'e basın.
 
 DevExpress olmadan (yalnızca iş katmanı, testler ve konsol demosu):
 
 ```bash
-dotnet test tests/PortfolioSim.Tests
-dotnet run --project src/PortfolioSim.ConsoleDemo
+dotnet test tests/Lidya.Tests
+dotnet run --project src/Lidya.ConsoleDemo
 ```
 
 İlk açılışta veritabanı yoksa oluşturulur (migration'lar + 15 varlık) ve başlangıç bakiyesi sorulur. API anahtarı
@@ -568,18 +568,18 @@ gerekmez: anahtarlar tanımlı değilse ABD hisseleri simülasyondan gelir, asis
 |---|---|---|
 | `GEMINI_API_KEY` | Asistanın Google Gemini'yi kullanması (bkz. [Gemini anahtarını tanımlama](#gemini-anahtarını-tanımlama)) | Asistan **Çevrimdışı yedek** ile şablon cevap verir |
 | `FINNHUB_API_KEY` | ABD hisselerinin gerçek fiyatı, şirket haberleri ve analist verisi (bkz. [Finnhub anahtarını tanımlama](#finnhub-anahtarını-tanımlama)) | ABD hisseleri simülasyondan gelir, şirket verisi gösterilmez |
-| `PORTFOYSIM_AYKIRI_ESIK` | Aykırı fiyat eşiği, oran olarak (ör. `0.15` = %15). Bir önceki geçerli fiyattan bundan fazla sapan tek fiyat reddedilir | `0.10` (%10); geçersiz değer de %10 sayılır |
+| `LIDYA_AYKIRI_ESIK` | Aykırı fiyat eşiği, oran olarak (ör. `0.15` = %15). Bir önceki geçerli fiyattan bundan fazla sapan tek fiyat reddedilir | `0.10` (%10); geçersiz değer de %10 sayılır |
 | `GEMINI_MODEL`, `GEMINI_ENDPOINT` | `yapayzeka.json`'daki model adını / uç noktayı ezer | Dosyadaki değer kullanılır |
 
 Windows'ta kalıcı tanımlamak için `setx AD "değer"` yazıp Visual Studio'yu / terminali yeniden açın.
 
 ### Dosyalar ve sorun giderme
 
-- `portfoysim.db` (SQLite veritabanı) ve `portfoysim.log` (yedeğe düşme, aykırı fiyat, otomatik iptal edilen emirler)
-  **exe'nin yanında** oluşur (`PortfolioSim.UI/bin/Debug/net10.0-windows/`). İkisi de repoya girmez. Günlük dosyası
-  1 MB'ı geçince `portfoysim.log.1` adıyla yedeklenip yeniden başlar (en fazla bir eski dosya tutulur).
+- `lidya.db` (SQLite veritabanı) ve `lidya.log` (yedeğe düşme, aykırı fiyat, otomatik iptal edilen emirler)
+  **exe'nin yanında** oluşur (`Lidya.UI/bin/Debug/net10.0-windows/`). İkisi de repoya girmez. Günlük dosyası
+  1 MB'ı geçince `lidya.log.1` adıyla yedeklenip yeniden başlar (en fazla bir eski dosya tutulur).
 - Veritabanı dosyası bozuksa uygulama çökmez: dosyanın yerini ve ne yapılabileceğini Türkçe anlatır, **"Yeni
-  veritabanı oluşturulsun mu?"** diye sorar. Evet denirse eski dosya `portfoysim.bozuk-<tarih>.db` adıyla kenara alınır
+  veritabanı oluşturulsun mu?"** diye sorar. Evet denirse eski dosya `lidya.bozuk-<tarih>.db` adıyla kenara alınır
   (silinmez) ve uygulama boş bir veritabanıyla açılır.
 
 ### Konsol demosu
@@ -587,12 +587,12 @@ Windows'ta kalıcı tanımlamak için `setx AD "değer"` yazıp Visual Studio'yu
 Demo veritabanıyla çalışır: ilk çalıştırmada hesap açar, 100.000 TRY yatırır, THYAO piyasa ve AAPL
 limit alış emri verir; simüle fiyat limite inince emir gerçekleşir (USD tutar TRY'ye çevrilir). Sonra
 oturumu kapatıp yeniden açar ve portföyün veritabanından aynen okunduğunu gösterir. Sonraki
-çalıştırmalarda mevcut hesap gösterilir; baştan başlamak için `portfoysim.db` dosyasını silin.
+çalıştırmalarda mevcut hesap gösterilir; baştan başlamak için `lidya.db` dosyasını silin.
 
-Veritabanı şeması `src/PortfolioSim.Data/Migrations` altındadır. Modelde değişiklik yapınca:
+Veritabanı şeması `src/Lidya.Data/Migrations` altındadır. Modelde değişiklik yapınca:
 
 ```bash
-dotnet ef migrations add MigrationAdi --project src/PortfolioSim.Data
+dotnet ef migrations add MigrationAdi --project src/Lidya.Data
 ```
 
 ### Gizli bilgiler
@@ -605,13 +605,13 @@ dosyaları `.gitignore` ile hariç tutulur. Finnhub anahtarı yalnızca `FINNHUB
 
 ## Test
 
-`tests/PortfolioSim.Tests` altında **433 xUnit testi** vardır (12.12.2026 itibarıyla hepsi başarılı).
+`tests/Lidya.Tests` altında **433 xUnit testi** vardır (12.12.2026 itibarıyla hepsi başarılı).
 Testler DevExpress'e bağlı değildir ve **gerçek API'ye istek atmaz**: HTTP yanıtları `SahteHttpIsleyici` ile taklit
 edilir, veritabanı testleri bellekte açılan SQLite ile çalışır.
 
 ```bash
 dotnet test                              # tüm çözüm (arayüzü de derler; DevExpress lisansı gerekir)
-dotnet test tests/PortfolioSim.Tests     # yalnızca test projesi; DevExpress gerekmez
+dotnet test tests/Lidya.Tests     # yalnızca test projesi; DevExpress gerekmez
 ```
 
 Kapsanan başlıca konular:
@@ -630,17 +630,17 @@ Kapsanan başlıca konular:
 
 ```
 portfolio_sim/
-├── PortfolioSim.sln
-├── PortfolioSim.UI/              # DevExpress WinForms arayüzü (AnaForm, Asistan paneli, diyaloglar)
-│   └── Sunum/                    # Domain nesnelerini grid satırlarına çeviren yardımcılar
+├── Lidya.sln
+├── Lidya.UI/              # DevExpress WinForms arayüzü (AnaForm, Asistan paneli, diyaloglar)
+│   └── Sunum/             # Domain nesnelerini grid satırlarına çeviren yardımcılar
 ├── src/
-│   ├── PortfolioSim.Domain/      # Modeller, Emirler (Piyasa/Limit/Stop), Enums, Exceptions
-│   ├── PortfolioSim.Data/        # Baglam (DbContext), Depolar (generic depo), Migrations
-│   ├── PortfolioSim.Business/    # Fiyat, Kur, Motor, Portfoy, Servisler, Gecmis, Gorunum, Sirket, YapayZeka
-│   └── PortfolioSim.ConsoleDemo/ # Konsol demosu
+│   ├── Lidya.Domain/      # Modeller, Emirler (Piyasa/Limit/Stop), Enums, Exceptions
+│   ├── Lidya.Data/        # Baglam (DbContext), Depolar (generic depo), Migrations
+│   ├── Lidya.Business/    # Fiyat, Kur, Motor, Portfoy, Servisler, Gecmis, Gorunum, Sirket, YapayZeka
+│   └── Lidya.ConsoleDemo/ # Konsol demosu
 ├── tests/
-│   └── PortfolioSim.Tests/       # xUnit testleri
-└── docs/                         # Ekran görüntüleri
+│   └── Lidya.Tests/       # xUnit testleri
+└── docs/                  # Ekran görüntüleri
 ```
 
 ## Yapay zeka kullanım beyanı

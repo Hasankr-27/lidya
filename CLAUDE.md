@@ -1,4 +1,4 @@
-# PortfolioSim — CLAUDE.md
+# Lidya — CLAUDE.md
 
 Nesne Tabanlı Programlama (2. sınıf) bireysel dönem projesi. Portföy ve emir **simülatörü**
 (C#, .NET 10, EF Core + SQLite, katmanlı mimari). Uygulama **gerçek alım-satım yapmaz**, tamamen simülasyondur.
@@ -15,19 +15,19 @@ Nesne Tabanlı Programlama (2. sınıf) bireysel dönem projesi. Portföy ve emi
 - Rubrik: işlevsellik 25, OOP ve kod kalitesi 20, veritabanı 15, DevExpress arayüz 10, GitHub 10, rapor 10, sunum 10 (+10 yapay zeka).
 
 ## Kapsam ve dış kaynaklar
-- **Arayüz kapsamda:** `PortfolioSim.UI` DevExpress WinForms 26.1 (deneme lisansı) ile yapıldı. Paketler nuget.org'dan gelir; derlemek için DevExpress lisans anahtarı gerekir.
+- **Arayüz kapsamda:** `Lidya.UI` DevExpress WinForms 26.1 (deneme lisansı) ile yapıldı. Paketler nuget.org'dan gelir; derlemek için DevExpress lisans anahtarı gerekir.
 - Döviz: **TCMB** günlük kuru (`TcmbKurServisi`, `today.xml`) bağlı; `DovizFiyatSaglayici`, `YedekliKurServisi` (TCMB yoksa simülasyon). Frankfurter (`FrankfurterKurServisi`) alternatif olarak duruyor. Günde bir istek, sonrası önbellek (bellek + `Kurlar` tablosu).
 - ABD hisseleri: `FINNHUB_API_KEY` varsa Finnhub, yoksa simülasyon. BIST gerçek fiyatları kapsam dışı; simülasyonda kalır.
 - Yapay zeka: Asistan sekmesi, `GEMINI_API_KEY` varsa Google Gemini, yoksa çevrimdışı yedek.
 - Testler gerçek API'ye istek atmaz; HTTP için `SahteHttpIsleyici` kullanılır.
 
 ## Katmanlar
-- `PortfolioSim.Domain` — sınıflar, enum'lar, özel exception'lar (başka katmana bağımlı değil)
-- `PortfolioSim.Data` — EF Core + SQLite, DbContext, depolar, migration'lar (Domain'e bağlı)
-- `PortfolioSim.Business` — fiyat sağlayıcılar, kur servisi, emir motoru, portföy hesaplayıcı (Domain, Data'ya bağlı)
-- `PortfolioSim.Tests` — xUnit testleri
-- `PortfolioSim.ConsoleDemo` — konsol demosu (Business'a bağlı)
-- `PortfolioSim.UI` — DevExpress WinForms arayüzü (Business'a bağlı; iş mantığı içermez)
+- `Lidya.Domain` — sınıflar, enum'lar, özel exception'lar (başka katmana bağımlı değil)
+- `Lidya.Data` — EF Core + SQLite, DbContext, depolar, migration'lar (Domain'e bağlı)
+- `Lidya.Business` — fiyat sağlayıcılar, kur servisi, emir motoru, portföy hesaplayıcı (Domain, Data'ya bağlı)
+- `Lidya.Tests` — xUnit testleri
+- `Lidya.ConsoleDemo` — konsol demosu (Business'a bağlı)
+- `Lidya.UI` — DevExpress WinForms arayüzü (Business'a bağlı; iş mantığı içermez)
 
 ## Varlık kapsamı
 Kripto **yok**.
