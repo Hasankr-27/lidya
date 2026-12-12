@@ -82,7 +82,7 @@ public sealed class AsistanPaneli : XtraUserControl
     private readonly SimpleButton _btnDegerlendir;
     private readonly SimpleButton _btnYenidenDene;
     private readonly Func<string?> _seciliSembol;
-    private readonly Action<EmirTaslagi>? _taslagiFormaAktar;
+    private readonly Action<EmirTaslagiKarti>? _taslagiFormaAktar;
     private readonly List<SimpleButton> _hazirDugmeler = new();
     private readonly GroupControl _grpHazirSorular;
     private readonly GroupBoxButton _btnHazirAcKapa;
@@ -108,7 +108,7 @@ public sealed class AsistanPaneli : XtraUserControl
     /// Emir taslağı kartında "Onayla"ya basılınca çağrılır: taslağı sağdaki emir formuna yazar. Emir KAYDETMEZ;
     /// emri kullanıcı "Emir ver" ile kendisi verir. Verilmezse taslak yalnızca metin olarak gösterilir.
     /// </param>
-    public AsistanPaneli(AsistanServisi asistan, Func<string?> seciliSembol, Action<EmirTaslagi>? taslagiFormaAktar = null)
+    public AsistanPaneli(AsistanServisi asistan, Func<string?> seciliSembol, Action<EmirTaslagiKarti>? taslagiFormaAktar = null)
     {
         _asistan = asistan;
         _seciliSembol = seciliSembol;

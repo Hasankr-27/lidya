@@ -14,6 +14,8 @@ namespace Lidya.UI;
 ///   ┃ [Onayla, formu doldur]  [Vazgeç]
 ///
 /// "Onayla" emri KAYDETMEZ: yalnızca formu doldurur; emri kullanıcı "Emir ver" düğmesiyle kendisi verir.
+/// Onaydan sonra durum satırı kullanıcıyı yönlendirir ("Emir ver"e bas). AnaForm emir verilince
+/// <see cref="EmirVerildi"/>, yerine yeni bir taslak onaylanınca <see cref="YenisiOnaylandi"/> çağırır.
 /// </summary>
 public sealed class EmirTaslagiKarti : SohbetOgesi
 {
@@ -29,15 +31,21 @@ public sealed class EmirTaslagiKarti : SohbetOgesi
     private static readonly Font DurumYazisi = new("Segoe UI", 9.5f, FontStyle.Italic);
 
     private readonly EmirTaslagiSonucu _sonuc;
-    private readonly Action<EmirTaslagi> _formaAktar;
+    private readonly Action<EmirTaslagiKarti> _formaAktar;
     private readonly Color _zemin;
     private readonly SimpleButton _btnOnayla;
     private readonly SimpleButton _btnVazgec;
     private string _durum = "Emir henüz verilmedi. Onaylarsan yalnızca sağdaki emir formu doldurulur.";
     private Color _durumRengi = Tema.IkincilMetin;
 
-    /// <param name="formaAktar">Onaylanınca çağrılır: taslağı emir formuna yazar (AnaForm). Emir kaydetmez.</param>
-    public EmirTaslagiKarti(EmirTaslagiSonucu sonuc, Action<EmirTaslagi> formaAktar, Color zemin) : base(kullanicininMi: false)
+    /// <summary>Onaydan sonra kartta ve durum çubuğunda görünen yönlendirme metni.</summary>
+    public const string FormDolduMetni = "Emir formu dolduruldu. Vermek için sağdaki 'Emir ver' düğmesine bas.";
+
+    /// <param name="formaAktar">
+    /// Onaylanınca çağrılır: taslağı emir formuna yazar (AnaForm). Emir kaydetmez. Kartın kendisi verilir ki
+    /// AnaForm emir verildiğinde ya da yeni taslak geldiğinde bu kartın durum satırını güncelleyebilsin.
+    /// </param>
+    public EmirTaslagiKarti(EmirTaslagiSonucu sonuc, Action<EmirTaslagiKarti> formaAktar, Color zemin) : base(kullanicininMi: false)
     {
         if (sonuc.Taslak is null)
             throw new ArgumentException("Kart yalnızca onay bekleyen bir taslakla oluşturulur.", nameof(sonuc));
@@ -63,9 +71,15 @@ public sealed class EmirTaslagiKarti : SohbetOgesi
 
     private void Onayla()
     {
-        _formaAktar(Taslak);
-        Kapat("✓ Form dolduruldu. Kontrol edip sağdaki \"Emir ver\" düğmesine basarak emri sen ver.", Tema.Kar);
+        Kapat(FormDolduMetni, Tema.Uyari);
+        _formaAktar(this);
     }
+
+    /// <summary>Formdaki bu taslakla emir verildi: kart sonucu gösterir.</summary>
+    public void EmirVerildi(int emirNo) => Kapat($"✓ Emir verildi (No {emirNo}). Emirler sekmesinden izleyebilirsin.", Tema.Kar);
+
+    /// <summary>Bu taslak verilmeden yeni bir taslak forma aktarıldı: eski kart artık geçerli değil.</summary>
+    public void YenisiOnaylandi() => Kapat("Bu taslağın yerine yeni taslak forma aktarıldı; bu emir verilmedi.", Tema.IkincilMetin);
 
     /// <summary>Kart bir kez kullanılır: düğmeler kapanır, durum satırı sonucu söyler (yükseklik değişmez).</summary>
     private void Kapat(string durum, Color renk)

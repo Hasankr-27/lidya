@@ -110,6 +110,7 @@ namespace Lidya.UI
 
         private System.Windows.Forms.Timer tmrAkis = null!;
         private System.Windows.Forms.Timer tmrVurgu = null!;
+        private System.Windows.Forms.Timer tmrDikkat = null!;
 
         private void InitializeComponent()
         {
@@ -129,6 +130,7 @@ namespace Lidya.UI
 
             tmrAkis = new System.Windows.Forms.Timer(components) { Interval = 3000 };
             tmrVurgu = new System.Windows.Forms.Timer(components) { Interval = 50 };   // satır vurgusunun sönmesi için yeniden çizim
+            tmrDikkat = new System.Windows.Forms.Timer(components) { Interval = 400 };   // "Emir ver" düğmesinin kısa yanıp sönmesi
 
             // Dock sırası: WinForms son eklenen kontrolü ÖNCE yerleştirir.
             // Üst ve alt panel tam genişlik alsın, sağ panel ortada kalan yüksekliği, sekmeler geri kalanı.

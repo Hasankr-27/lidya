@@ -77,6 +77,9 @@ namespace Lidya.UI
         private int _hesapId;
         private ParaBirimi _hesapParaBirimi = ParaBirimi.TRY;
 
+        /// <summary>Emir formunu son dolduran asistan taslak kartı; emir verilince ya da yeni taslak gelince güncellenir.</summary>
+        private EmirTaslagiKarti? _formdakiTaslak;
+
         // ---- Canlı hissiyat: değişim yönü ve satır vurgusu (yalnızca UI thread'inde kullanılır) ----
         private readonly SatirVurgusu _vurgu = new();
 
@@ -184,6 +187,7 @@ namespace Lidya.UI
             gvVarliklar.RowStyle += (_, e) => SatiriVurgula(gvVarliklar, e);
             gvPortfoy.RowStyle += (_, e) => SatiriVurgula(gvPortfoy, e);
             tmrVurgu.Tick += (_, _) => VurguyuCiz();
+            tmrDikkat.Tick += (_, _) => DikkatAdimi();
 
             // Grafik sekmesi: sekmeye geçince veya varlık değişince yeniden çiz.
             tabAna.SelectedPageChanged += (_, _) => GrafikleriCiz();
@@ -219,7 +223,7 @@ namespace Lidya.UI
             };
             tmrAkis.Tick += async (_, _) => await AkisTuruAsync();
             rgGrafikAraligi.SelectedIndexChanged += (_, _) => GrafikleriCiz();
-            FormClosing += (_, _) => { tmrAkis.Stop(); tmrVurgu.Stop(); _kapanis.Cancel(); _asistanPaneli.IptalEt(); };
+            FormClosing += (_, _) => { tmrAkis.Stop(); tmrVurgu.Stop(); tmrDikkat.Stop(); _kapanis.Cancel(); _asistanPaneli.IptalEt(); };
 
             Shown += async (_, _) => await AcilistaYukleAsync();
         }
@@ -574,9 +578,12 @@ namespace Lidya.UI
         /// Asistanın emir taslağı kartında "Onayla"ya basıldı: taslağı sağdaki emir formuna yazar. Emir VERİLMEZ;
         /// kullanıcı formu kontrol edip "Emir ver"e kendisi basar. Sıra önemli: miktar türü ve emir türü değişince
         /// adet/fiyat kutuları temizlendiği için önce onlar, sonra değerler yazılır.
+        /// Akış iki adımlı kalır: kart ve durum çubuğu kullanıcıyı "Emir ver"e yönlendirir, düğme birkaç saniye yanıp söner.
+        /// Önceki taslak verilmeden yenisi onaylanırsa eski kart "yerine yenisi geldi" der, mesaj yenilenir.
         /// </summary>
-        private void TaslagiFormaAktar(EmirTaslagi taslak)
+        private void TaslagiFormaAktar(EmirTaslagiKarti kart)
         {
+            var taslak = kart.Taslak;
             var tr = CultureInfo.GetCultureInfo("tr-TR");
             rgMiktarTuru.EditValue = MiktarAdet;
             lueVarlik.EditValue = taslak.Sembol;
@@ -589,8 +596,50 @@ namespace Lidya.UI
             };
             txtAdet.Text = taslak.Adet.ToString("0.########", tr);   // form virgüllü ondalık bekler, binlik ayırıcı yok
             txtFiyat.Text = taslak.Fiyat is { } f ? f.ToString("0.########", tr) : "";
-            BasariYaz($"Asistanın taslağı forma aktarıldı ({taslak.Sembol}). Kontrol edip \"Emir ver\"e basın; emir henüz verilmedi.");
+
+            if (_formdakiTaslak is { } onceki && !ReferenceEquals(onceki, kart))
+                onceki.YenisiOnaylandi();
+            _formdakiTaslak = kart;
+
+            BilgiYaz(EmirTaslagiKarti.FormDolduMetni);
             btnEmirVer.Focus();
+            DikkatCek();
+        }
+
+        // ================= "Emir ver" düğmesine dikkat çekme =================
+
+        /// <summary>Yanıp sönme adımı: 8 adım × 400 ms ≈ 3 sn; çift adımlarda vurgu rengi, tek adımlarda normal renk.</summary>
+        private const int DikkatAdimSayisi = 8;
+        private int _dikkatAdimi;
+
+        /// <summary>"Emir ver" düğmesi birkaç saniye vurgu rengiyle yanıp söner, sonra normale döner.</summary>
+        private void DikkatCek()
+        {
+            _dikkatAdimi = 0;
+            DikkatAdimi();
+            tmrDikkat.Start();
+        }
+
+        private void DikkatAdimi()
+        {
+            if (_dikkatAdimi >= DikkatAdimSayisi)
+            {
+                DikkatiBitir();
+                return;
+            }
+            btnEmirVer.Appearance.BackColor = _dikkatAdimi % 2 == 0 ? Tema.Uyari : DevExpress.LookAndFeel.DXSkinColors.FillColors.Primary;
+            btnEmirVer.Appearance.ForeColor = _dikkatAdimi % 2 == 0 ? Color.Black : Color.Empty;
+            btnEmirVer.Appearance.Options.UseForeColor = _dikkatAdimi % 2 == 0;
+            _dikkatAdimi++;
+        }
+
+        /// <summary>Yanıp sönmeyi durdurur, düğmeyi Designer'daki görünümüne döndürür.</summary>
+        private void DikkatiBitir()
+        {
+            tmrDikkat.Stop();
+            btnEmirVer.Appearance.BackColor = DevExpress.LookAndFeel.DXSkinColors.FillColors.Primary;
+            btnEmirVer.Appearance.ForeColor = Color.Empty;
+            btnEmirVer.Appearance.Options.UseForeColor = false;
         }
 
         /// <summary>Ekranı verilen hesaba bağlar (başlık, para birimi, emir formu).</summary>
@@ -926,6 +975,7 @@ namespace Lidya.UI
 
             // 1) Biçim doğrulaması (arayüz seviyesi): alanlar dolu mu, sayı mı?
             //    İş kuralları (adet > 0, hissede tam adet, bakiye yeterli mi...) Domain/Business'ta kontrol edilir.
+            DikkatiBitir();
             if (!GirdileriOku(out var girdi, out string? hata))
             {
                 HataYaz(hata!);
@@ -955,6 +1005,11 @@ namespace Lidya.UI
                 });
 
                 SonuclariBildir(sonuclar, verilenEmir: emir);
+
+                // Form asistanın taslağıyla doldurulmuştu: kart da "emir verildi" der. Bir sonraki emir artık taslaksız.
+                _formdakiTaslak?.EmirVerildi(emir.Id);
+                _formdakiTaslak = null;
+
                 await TumunuYenileAsync();
             }
             catch (Exception ex)
@@ -1231,12 +1286,14 @@ namespace Lidya.UI
             if (sonuc is null)
             {
                 if (verilenEmir is not null)
-                    BilgiYaz($"Emir kaydedildi (No {verilenEmir.Id}).");
+                    BilgiYaz($"Emir verildi (No {verilenEmir.Id}).");
                 return;
             }
 
             var emir = sonuc.Emir;
             string ozet = $"{emir.Varlik.Sembol} {(emir.Yon == EmirYonu.Al ? "alış" : "satış")} ({SatirDonusturucu.TurAdi(emir)}, No {emir.Id})";
+            if (ReferenceEquals(emir, verilenEmir))
+                ozet = $"Emir verildi: {ozet}";
 
             switch (sonuc.Durum)
             {
@@ -1251,7 +1308,7 @@ namespace Lidya.UI
                     HataYaz($"{ozet} şu an işlenemedi, sonraki turda tekrar denenecek. {sonuc.HataMesaji}");
                     break;
                 case IsleyisDurumu.Bekliyor:
-                    BilgiYaz($"{ozet} kaydedildi; koşul sağlanınca gerçekleşecek. Fiyat akışını başlatmayı unutmayın.");
+                    BilgiYaz($"{ozet}. Koşul sağlanınca gerçekleşecek; fiyat akışını başlatmayı unutmayın.");
                     break;
             }
         }
