@@ -130,6 +130,9 @@ namespace PortfolioSim.UI
 
         public AnaForm()
         {
+
+            Icon = System.Drawing.Icon.ExtractAssociatedIcon(Environment.ProcessPath!);
+
             InitializeComponent();
 
             var kaynaklar = VeriKaynaklari.Kur(_http, _piyasa, VeritabaniKurOnbellegi.DosyaIle(VeritabaniYolu),
