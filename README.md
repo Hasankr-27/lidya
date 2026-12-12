@@ -14,7 +14,7 @@ Nesne Tabanlı Programlama dersi dönem projesi (bireysel).
 
 > ⚠️ Bu uygulama bir **simülasyondur**. Gerçek alım-satım yapmaz ve **yatırım tavsiyesi değildir**.
 
-![Lidya ana ekranı: portföy, özet kartları ve emir formu](docs/ekran-goruntusu.png)
+![Lidya ana ekranı: portföy, özet kartları ve emir formu](docs/portfoy.png)
 
 ## İçindekiler
 
