@@ -11,7 +11,7 @@ namespace Lidya.UI;
 /// "Asistan" sekmesi: finans kavramlarını açıklayan yapay zeka sohbeti.
 /// İş mantığı içermez; soruyu AsistanServisi'ne iletir, cevabı balon olarak gösterir.
 ///
-///   ┌ Başlık ... ● Gemini (yedekte: ● Çevrimdışı yedek · 429 kota [Yeniden dene])  [Seçili varlığı değerlendir]  [Sohbeti temizle] ┐
+///   ┌ Başlık ... ● Finans Asistanı (yedekte: ● Çevrimdışı yedek · 429 kota [Yeniden dene])  [Seçili varlığı değerlendir]  [Sohbeti temizle] ┐
 ///   │ (asistan balonu, solda)                                                     │
 ///   │                                              (kullanıcı balonu, sağda)      │
 ///   │ Veriler getiriliyor... → Asistan yazıyor...                                 │
@@ -24,7 +24,8 @@ namespace Lidya.UI;
 ///   ├ Emir ver   [AAPL'yi 340 dolardan 5 adet al] [THYAO 280'in altına düşerse 10 adet sat] ┤
 ///   │   → asistan "Emir taslağı" kartı gösterir: [Onayla, formu doldur] [Vazgeç]; emri kullanıcı "Emir ver" ile verir
 ///   ├ [ mesaj kutusu (Enter gönderir, Shift+Enter yeni satır) ]         [Gönder]   ┤
-///   └ Yapay zeka yatırım tavsiyesi vermez. Eğitim amaçlıdır.                       ┘
+///   ├ Yapay zeka yatırım tavsiyesi vermez. Eğitim amaçlıdır.                       ┤
+///   └ Google Gemini ile çalışır (küçük punto)                                      ┘
 ///
 /// Donmama: cevap "await" ile beklenir; istek arka planda sürerken arayüz çalışmaya devam eder.
 /// Sohbet yalnızca bellektedir (AsistanServisi), veritabanına yazılmaz.
@@ -47,6 +48,12 @@ public sealed class AsistanPaneli : XtraUserControl
     /// onaylanırsa yalnızca emir formu doldurulur.
     /// </summary>
     public static readonly string[] EmirOrnekleri = { EmirTaslagiAyiklayici.OrnekCumle, "THYAO 280'in altına düşerse 10 adet sat" };
+
+    /// <summary>Arayüzde asistanın adı. Modelin adı yalnızca panelin altındaki küçük notta geçer.</summary>
+    public const string GorunenAd = "Finans Asistanı";
+
+    /// <summary>Panelin altındaki küçük not: hangi modelle çalıştığı gizlenmez, yalnızca öne çıkarılmaz.</summary>
+    public const string ModelNotu = "Google Gemini ile çalışır";
 
     private const int Kenar = AnaForm.KenarBoslugu;   // diğer sekmelerle aynı kenar boşluğu
     private const int BalonArasi = 10;
@@ -105,7 +112,7 @@ public sealed class AsistanPaneli : XtraUserControl
 
         // ---- Üst şerit: başlık, aktif servis göstergesi, temizle ----
         var ust = new PanelControl { Dock = DockStyle.Top, Height = 44, BorderStyle = DevExpress.XtraEditors.Controls.BorderStyles.NoBorder, Padding = new Padding(Kenar, 6, Kenar, 6) };
-        var baslik = new LabelControl { Text = "Finans asistanı", Dock = DockStyle.Left, AutoSizeMode = LabelAutoSizeMode.Horizontal };
+        var baslik = new LabelControl { Text = GorunenAd, Dock = DockStyle.Left, AutoSizeMode = LabelAutoSizeMode.Horizontal };
         baslik.Appearance.Font = BaslikYazisi;
         baslik.Appearance.TextOptions.VAlignment = VertAlignment.Center;
 
@@ -129,14 +136,14 @@ public sealed class AsistanPaneli : XtraUserControl
         _btnDegerlendir.Appearance.Font = Yazilar.Govde;
         _btnDegerlendir.Click += async (_, _) => await SeciliVarligiDegerlendirAsync();
 
-        // Yalnızca çevrimdışı yedekteyken görünür: Gemini'ye yeniden bağlanmayı dener (anahtar yeniden okunur).
+        // Yalnızca çevrimdışı yedekteyken görünür: çevrim içi asistana yeniden bağlanmayı dener (anahtar yeniden okunur).
         _btnYenidenDene = new SimpleButton
         {
             Text = "Yeniden dene",
             Dock = DockStyle.Right,
             Width = 110,
             Visible = false,
-            ToolTip = "GEMINI_API_KEY'i yeniden okur ve Gemini'ye kısa bir deneme isteği atar.",
+            ToolTip = $"API anahtarını (GEMINI_API_KEY) yeniden okur ve {GorunenAd}'na kısa bir deneme isteği atar.",
         };
         _btnYenidenDene.Appearance.Font = DugmeYazisi;
         _btnYenidenDene.Click += async (_, _) => await YenidenDeneAsync();
@@ -203,7 +210,20 @@ public sealed class AsistanPaneli : XtraUserControl
         not.Appearance.ForeColor = Tema.Uyari;
         not.Appearance.TextOptions.VAlignment = VertAlignment.Center;
 
-        // Dock sırası: son eklenen önce yerleşir → üst şerit en üstte, not en altta, sohbet kalan alanda.
+        // ---- Model notu: panelin en altında, küçük puntoyla ----
+        var modelNotu = new LabelControl
+        {
+            Text = ModelNotu,
+            Dock = DockStyle.Bottom,
+            AutoSizeMode = LabelAutoSizeMode.None,
+            Height = 18,
+            Padding = new Padding(Kenar, 0, Kenar, 4),
+        };
+        modelNotu.Appearance.Font = new Font("Segoe UI", 8f);
+        modelNotu.Appearance.ForeColor = Tema.IkincilMetin;
+        modelNotu.Appearance.TextOptions.VAlignment = VertAlignment.Center;
+
+        // Dock sırası: son eklenen önce yerleşir → üst şerit en üstte, model notu en altta, sohbet kalan alanda.
         Controls.Add(_mesajAlani);
         Controls.Add(kavramSerit);
         Controls.Add(portfoySerit);
@@ -211,6 +231,7 @@ public sealed class AsistanPaneli : XtraUserControl
         Controls.Add(emirSerit);     // en altta, mesaj kutusunun hemen üstünde
         Controls.Add(girdiSatiri);
         Controls.Add(not);
+        Controls.Add(modelNotu);
         Controls.Add(ust);
 
         _tmrYaziyor.Tick += (_, _) => YaziyorAnimasyonu();
@@ -297,7 +318,7 @@ public sealed class AsistanPaneli : XtraUserControl
             if (cevap.EmirTaslagi is { OnayBekliyor: true } taslak && _taslagiFormaAktar is not null)
             {
                 // Emir taslağı: onay düğmeli ayrı kart (sohbet balonunda kaybolmaz). Emir kaydedilmemiştir.
-                OgeEkle($"Asistan · {cevap.Kaynak} · {cevap.Zaman:HH:mm}", new EmirTaslagiKarti(taslak, _taslagiFormaAktar, _kartZemini));
+                OgeEkle($"Asistan · {KaynakAdi(cevap.Kaynak)} · {cevap.Zaman:HH:mm}", new EmirTaslagiKarti(taslak, _taslagiFormaAktar, _kartZemini));
                 return;
             }
             KartlariEkle(cevap);   // önce koddan hesaplanan kart, sonra asistanın açıklaması
@@ -374,7 +395,7 @@ public sealed class AsistanPaneli : XtraUserControl
     // ================= Gösterge =================
 
     /// <summary>
-    /// "● Gemini" (yeşil) veya "● Çevrimdışı yedek · 429 kota" (sarı): yedekteyken kısa sebep göstergenin yanında,
+    /// "● Finans Asistanı" (yeşil) veya "● Çevrimdışı yedek · 429 kota" (sarı): yedekteyken kısa sebep göstergenin yanında,
     /// ayrıntısı ve saati ipucunda görünür.
     /// </summary>
     private void GostergeyiGuncelle()
@@ -383,16 +404,19 @@ public sealed class AsistanPaneli : XtraUserControl
         var servis = _asistan.Servis as GeminiServisi;
         var neden = gemini ? null : _asistan.YedekNedeni;
 
-        _lblGosterge.Text = "● " + _asistan.AktifKaynak + (neden is null ? "" : " · " + neden.KisaMetin);
+        _lblGosterge.Text = "● " + KaynakAdi(_asistan.AktifKaynak) + (neden is null ? "" : " · " + neden.KisaMetin);
         _lblGosterge.Appearance.ForeColor = gemini ? Tema.Kar : Tema.Uyari;
         _lblGosterge.ToolTip = gemini
-            ? $"Cevaplar Google Gemini'den geliyor (model: {servis?.Model})."
+            ? $"Cevaplar çevrim içi {GorunenAd}'ndan geliyor (model: {servis?.Model})."
             : "Cevaplar internete çıkmadan, hazır şablonlardan geliyor."
               + (neden is null ? "" : $"\nNeden ({neden.Zaman.ToLocalTime():HH:mm:ss}): {neden.Ayrinti}");
         _btnYenidenDene.Visible = !gemini && servis is not null;
     }
 
-    /// <summary>"Yeniden dene": Gemini'ye bağlanmayı dener; sonucu gösterge ve kısa bir balonla bildirir.</summary>
+    /// <summary>Servisin iç adını ("Gemini") arayüzdeki ada çevirir; "Çevrimdışı yedek" olduğu gibi kalır.</summary>
+    private static string KaynakAdi(string? kaynak) => kaynak == GeminiServisi.Ad ? GorunenAd : kaynak ?? "";
+
+    /// <summary>"Yeniden dene": çevrim içi asistana bağlanmayı dener; sonucu gösterge ve kısa bir balonla bildirir.</summary>
     private async Task YenidenDeneAsync()
     {
         if (_bekleniyor)
@@ -405,7 +429,7 @@ public sealed class AsistanPaneli : XtraUserControl
             if (IsDisposed)
                 return;
             if (basarili)
-                BalonEkle("Gemini'ye yeniden bağlanıldı; cevaplar artık Gemini'den gelecek.", kullanicininMi: false,
+                BalonEkle($"{GorunenAd}'na yeniden bağlanıldı; cevaplar artık çevrim içi gelecek.", kullanicininMi: false,
                     ustYazi: "Bağlantı", yaziRengi: Tema.Kar);
             else if (_asistan.YedekNedeni is { } neden)
                 BalonEkle($"Gemini'ye bağlanılamadı ({neden.KisaMetin}): {neden.Ayrinti}", kullanicininMi: false,
@@ -448,7 +472,7 @@ public sealed class AsistanPaneli : XtraUserControl
         });
         string ustYazi = kullanici
             ? $"Siz · {mesaj.Zaman:HH:mm}"
-            : $"Asistan · {mesaj.Kaynak}{veri} · {mesaj.Zaman:HH:mm}";
+            : $"Asistan · {KaynakAdi(mesaj.Kaynak)}{veri} · {mesaj.Zaman:HH:mm}";
         string metin = kullanici ? mesaj.Metin : SohbetMetni.Temizle(mesaj.Metin);
         BalonEkle(metin, kullanici, ustYazi, Tema.Metin);
     }
