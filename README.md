@@ -1,7 +1,5 @@
 # Lidya — Portföy ve Emir Simülatörü
 
-> **Not:** Proje önceden `PortfolioSim` adıyla geliştirildi; kod, klasör ve dosya adları **Lidya** olarak güncellendi. Yalnızca GitHub depo adı (`portfolio_sim`) değişmedi.
-
 **Lidya, sanal bir hesapla hisse ve döviz emirleri vermeyi deneyen bir masaüstü portföy simülatörüdür; gerçek alım-satım yapmaz ve gerçek para kullanmaz.**
 
 - **Emir türleri:** piyasa, limit ve stop emirleri; koşul sağlanınca emir otomatik gerçekleşir.
@@ -543,8 +541,8 @@ düşerse 10 adet sat"**); "Emir ver" şeridinde hazır örnekler de vardır.
 ### Derleme, test ve çalıştırma
 
 ```bash
-git clone https://github.com/Hasankr-27/portfolio_sim.git
-cd portfolio_sim
+git clone https://github.com/Hasankr-27/lidya.git
+cd lidya
 dotnet build                                   # tüm çözüm (arayüz dahil; DevExpress lisansı gerekir)
 dotnet test                                    # xUnit testleri; gerçek API'ye istek atmaz
 dotnet run --project Lidya.UI           # DevExpress arayüzü
@@ -629,7 +627,7 @@ Kapsanan başlıca konular:
 ## Proje yapısı
 
 ```
-portfolio_sim/
+lidya/
 ├── Lidya.sln
 ├── Lidya.UI/              # DevExpress WinForms arayüzü (AnaForm, Asistan paneli, diyaloglar)
 │   └── Sunum/             # Domain nesnelerini grid satırlarına çeviren yardımcılar
