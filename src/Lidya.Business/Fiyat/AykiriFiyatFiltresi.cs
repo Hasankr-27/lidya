@@ -14,7 +14,7 @@ public sealed record AykiriFiyatAyarlari(decimal EsikOrani = 0.10m, int OnaySayi
     public static AykiriFiyatAyarlari Varsayilan { get; } = new();
 
     /// <summary>Eşiği dışarıdan değiştirmek için ortam değişkeni: oran olarak, ör. 0.15 (= %15).</summary>
-    public const string EsikOrtamDegiskeni = "LIDYA_AYKIRI_ESIK";
+    public const string EsikOrtamDegiskeni = "PORTFOYSIM_AYKIRI_ESIK";
 
     /// <summary>
     /// Ayarları ortam değişkeninden okur (<see cref="EsikOrtamDegiskeni"/>). Tanımlı değilse ya da geçersizse

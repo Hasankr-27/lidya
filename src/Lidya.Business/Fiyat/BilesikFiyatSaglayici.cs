@@ -41,7 +41,7 @@ public class BilesikFiyatSaglayici : IFiyatSaglayici
 
     /// <param name="yedekSaglayici">Kayıtsız piyasalar ve gerçek kaynak hataları için simülasyon.</param>
     /// <param name="aykiriFiltre">Verilirse aykırı fiyatlar ayıklanır (bkz. AykiriFiyatFiltresi).</param>
-    /// <param name="gunluk">Verilirse yedeğe düşme ve aykırı fiyat olayları kalıcı günlüğe (lidya.log) de yazılır.</param>
+    /// <param name="gunluk">Verilirse yedeğe düşme ve aykırı fiyat olayları kalıcı günlüğe (portfoysim.log) de yazılır.</param>
     public BilesikFiyatSaglayici(IFiyatSaglayici yedekSaglayici, AykiriFiyatFiltresi? aykiriFiltre = null,
         IUygulamaGunlugu? gunluk = null)
     {

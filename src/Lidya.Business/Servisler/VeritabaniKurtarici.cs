@@ -35,7 +35,7 @@ public static class VeritabaniKurtarici
         };
         // Satırlar kısa tutulur: mesaj kutusu uzun satırı kaydırmadan kesebiliyor.
         string neYapilir = BozukMu(ex)
-            ? "Dosyayı yeniden adlandırıp (örn. lidya.eski.db) uygulamayı yeniden\n" +
+            ? "Dosyayı yeniden adlandırıp (örn. portfoysim.eski.db) uygulamayı yeniden\n" +
               "başlatırsanız temiz bir veritabanıyla devam edilir; eski dosya silinmez."
             : "Uygulamanın başka bir kopyası açıksa kapatıp yeniden deneyin.\n" +
               "Sorun sürerse dosyayı yeniden adlandırıp uygulamayı yeniden başlatın.";
@@ -44,7 +44,7 @@ public static class VeritabaniKurtarici
     }
 
     /// <summary>
-    /// Bozuk dosyayı (ve varsa -wal / -shm eklerini) aynı klasörde "lidya.bozuk-YYYYMMDD-HHMMSS.db" adıyla
+    /// Bozuk dosyayı (ve varsa -wal / -shm eklerini) aynı klasörde "portfoysim.bozuk-YYYYMMDD-HHMMSS.db" adıyla
     /// kenara alır. Böylece aynı yolda yeni, boş bir veritabanı oluşturulabilir. Yedeğin tam yolunu döner.
     /// Taşınamazsa (izin, dosya kilitli) IOException / UnauthorizedAccessException iletilir.
     /// </summary>

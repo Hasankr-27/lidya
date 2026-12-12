@@ -13,8 +13,8 @@ Console.OutputEncoding = Encoding.UTF8;
 
 // Tek seferlik bakım: fiyat geçmişindeki bozuk (tek tick'lik aykırı) dakikalık kayıtları siler, sonra çıkar.
 //   dotnet run --project src/Lidya.ConsoleDemo -- --aykiri-temizle [veritabanı yolu]
-// Yol verilmezse çalışma klasöründeki lidya.db. Arayüzün veritabanı exe'nin yanındadır
-// (Lidya.UI/bin/Debug/net10.0-windows/lidya.db); çalıştırmadan önce arayüzü kapatın.
+// Yol verilmezse çalışma klasöründeki portfoysim.db. Arayüzün veritabanı exe'nin yanındadır
+// (Lidya.UI/bin/Debug/net10.0-windows/portfoysim.db); çalıştırmadan önce arayüzü kapatın.
 if (args.Length > 0 && args[0] == "--aykiri-temizle")
 {
     string yol = args.Length > 1 ? args[1] : Lidya.Data.Baglam.BaglamAyarlari.VarsayilanDosya;
@@ -99,7 +99,7 @@ try
         else
         {
             Console.WriteLine($"'{demoHesapAdi}' veritabanında bulundu (önceki çalıştırmadan). Bakiye: {hesap.Bakiye:N2} {hesap.ParaBirimi}");
-            Console.WriteLine("Baştan başlamak için lidya.db dosyasını silebilirsiniz.\n");
+            Console.WriteLine("Baştan başlamak için portfoysim.db dosyasını silebilirsiniz.\n");
         }
 
         hesapId = hesap.Id;

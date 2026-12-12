@@ -238,7 +238,7 @@ public class GeminiServisiTestleri
     [Fact]
     public void Ayarlar_DosyadanOkunur_EksikseNedenVerir()
     {
-        string klasor = Path.Combine(Path.GetTempPath(), "lidya-test-" + Guid.NewGuid());
+        string klasor = Path.Combine(Path.GetTempPath(), "portfoysim-test-" + Guid.NewGuid());
         Directory.CreateDirectory(klasor);
         try
         {

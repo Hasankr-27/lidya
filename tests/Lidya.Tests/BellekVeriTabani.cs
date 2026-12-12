@@ -10,7 +10,7 @@ using Lidya.Data.Depolar;
 namespace Lidya.Tests;
 
 /// <summary>
-/// Testler için bellekte yaşayan SQLite veritabanı. Gerçek lidya.db dosyasına dokunmaz.
+/// Testler için bellekte yaşayan SQLite veritabanı. Gerçek portfoysim.db dosyasına dokunmaz.
 /// Bağlantı açık kaldıkça veri durur; böylece "uygulamayı kapatıp açma" yeni DbContext ile taklit edilir.
 /// </summary>
 public sealed class BellekVeriTabani : IDisposable

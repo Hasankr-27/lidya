@@ -219,7 +219,7 @@ public class YedekNedeniTestleri
     [Fact]
     public void DosyaGunlugu_ZamanDamgasiylaSatirEkler()
     {
-        string dosya = Path.Combine(Path.GetTempPath(), $"lidya-gunluk-{Guid.NewGuid()}.log");
+        string dosya = Path.Combine(Path.GetTempPath(), $"portfoysim-gunluk-{Guid.NewGuid()}.log");
         try
         {
             var gunluk = new DosyaGunlugu(dosya);
@@ -248,7 +248,7 @@ public class YedekNedeniTestleri
     [Fact]
     public void DosyaGunlugu_SiniriGecinceDondurulur_EnFazlaBirEskiDosyaKalir()
     {
-        string dosya = Path.Combine(Path.GetTempPath(), $"lidya-gunluk-{Guid.NewGuid()}.log");
+        string dosya = Path.Combine(Path.GetTempPath(), $"portfoysim-gunluk-{Guid.NewGuid()}.log");
         var gunluk = new DosyaGunlugu(dosya, enBuyukBoyut: 200);
         try
         {

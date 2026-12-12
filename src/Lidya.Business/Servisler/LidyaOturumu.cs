@@ -48,7 +48,7 @@ public sealed class LidyaOturumu : IDisposable
         FiyatGecmisi = new FiyatGecmisiServisi(new FiyatGecmisiDeposu(_baglam), aykiriAyarlar: aykiriAyarlar, gunluk: gunluk);
     }
 
-    /// <summary>Yerel SQLite dosyasıyla oturum açar (varsayılan: lidya.db).</summary>
+    /// <summary>Yerel SQLite dosyasıyla oturum açar (varsayılan: portfoysim.db).</summary>
     public static LidyaOturumu DosyaIleAc(EmirMotoru motor, string dosyaYolu = BaglamAyarlari.VarsayilanDosya,
         Gunluk.IUygulamaGunlugu? gunluk = null, Fiyat.AykiriFiyatAyarlari? aykiriAyarlar = null) =>
         new(BaglamAyarlari.SqliteDosyasi(dosyaYolu), motor, gunluk, aykiriAyarlar);

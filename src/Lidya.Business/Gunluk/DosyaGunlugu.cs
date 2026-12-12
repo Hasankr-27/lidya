@@ -11,9 +11,9 @@ namespace Lidya.Business.Gunluk;
 /// </summary>
 public sealed class DosyaGunlugu : IUygulamaGunlugu
 {
-    public const string VarsayilanDosyaAdi = "lidya.log";
+    public const string VarsayilanDosyaAdi = "portfoysim.log";
 
-    /// <summary>Dosya bu boyutu (1 MB) geçince "lidya.log.1" adıyla yedeklenir ve yeni dosya başlar.</summary>
+    /// <summary>Dosya bu boyutu (1 MB) geçince "portfoysim.log.1" adıyla yedeklenir ve yeni dosya başlar.</summary>
     public const long VarsayilanEnBuyukBoyut = 1024 * 1024;
 
     private readonly string _yol;
@@ -21,7 +21,7 @@ public sealed class DosyaGunlugu : IUygulamaGunlugu
     private readonly long _enBuyukBoyut;
     private readonly object _kilit = new();   // iki iş parçacığı aynı anda yazarsa satırlar karışmasın
 
-    /// <param name="yol">Günlük dosyası; verilmezse exe'nin yanındaki lidya.log.</param>
+    /// <param name="yol">Günlük dosyası; verilmezse exe'nin yanındaki portfoysim.log.</param>
     /// <param name="enBuyukBoyut">Döndürme sınırı (bayt); testler küçük değer verir.</param>
     public DosyaGunlugu(string? yol = null, TimeProvider? zaman = null, long enBuyukBoyut = VarsayilanEnBuyukBoyut)
     {
@@ -30,7 +30,7 @@ public sealed class DosyaGunlugu : IUygulamaGunlugu
         _enBuyukBoyut = enBuyukBoyut;
     }
 
-    /// <summary>Döndürülen eski günlüğün yolu (lidya.log.1). En fazla bir eski dosya tutulur.</summary>
+    /// <summary>Döndürülen eski günlüğün yolu (portfoysim.log.1). En fazla bir eski dosya tutulur.</summary>
     public string EskiYol => _yol + ".1";
 
     /// <summary>Günlük dosyasının tam yolu (arayüz ipucunda gösterir).</summary>

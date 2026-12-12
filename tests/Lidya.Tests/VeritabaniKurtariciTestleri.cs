@@ -6,8 +6,8 @@ namespace Lidya.Tests;
 /// <summary>Bozuk veritabanı dosyası: anlaşılır Türkçe mesaj ve "kenara alıp yeniden başla" akışı.</summary>
 public sealed class VeritabaniKurtariciTestleri : IDisposable
 {
-    private readonly string _klasor = Path.Combine(Path.GetTempPath(), "lidya-test-" + Guid.NewGuid().ToString("N"));
-    private string DosyaYolu => Path.Combine(_klasor, "lidya.db");
+    private readonly string _klasor = Path.Combine(Path.GetTempPath(), "portfoysim-test-" + Guid.NewGuid().ToString("N"));
+    private string DosyaYolu => Path.Combine(_klasor, "portfoysim.db");
 
     public VeritabaniKurtariciTestleri() => Directory.CreateDirectory(_klasor);
 
@@ -47,7 +47,7 @@ public sealed class VeritabaniKurtariciTestleri : IDisposable
 
         string yedek = VeritabaniKurtarici.KenaraAl(DosyaYolu, new DateTime(2026, 12, 11, 20, 30, 0));
 
-        Assert.Equal(Path.Combine(_klasor, "lidya.bozuk-20261211-203000.db"), yedek);
+        Assert.Equal(Path.Combine(_klasor, "portfoysim.bozuk-20261211-203000.db"), yedek);
         Assert.Equal("bu bir veritabanı değil, bozuk dosya", File.ReadAllText(yedek));   // eski içerik korunur
         Assert.False(File.Exists(DosyaYolu));
 

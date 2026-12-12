@@ -106,14 +106,14 @@ namespace Lidya.UI
         private readonly Dictionary<string, decimal> _sonFiyatlar = new();
         private readonly Dictionary<string, decimal> _oncekiFiyatlar = new();
 
-        /// <summary>Exe'nin yanındaki lidya.log: asistanın ve fiyat kaynaklarının yedeğe düşmesi, aykırı fiyatlar.</summary>
+        /// <summary>Exe'nin yanındaki portfoysim.log: asistanın ve fiyat kaynaklarının yedeğe düşmesi, aykırı fiyatlar.</summary>
         private readonly DosyaGunlugu _uygulamaGunlugu = new();
 
-        /// <summary>Aykırı fiyat eşiği (varsayılan %10; LIDYA_AYKIRI_ESIK ortam değişkeniyle değiştirilebilir).</summary>
+        /// <summary>Aykırı fiyat eşiği (varsayılan %10; PORTFOYSIM_AYKIRI_ESIK ortam değişkeniyle değiştirilebilir).</summary>
         private readonly AykiriFiyatAyarlari _aykiriAyarlar = AykiriFiyatAyarlari.OrtamdanOku();
 
         /// <summary>Veritabanı dosyası exe'nin yanında durur; uygulama nereden başlatılırsa başlatılsın aynı dosya kullanılır.</summary>
-        private static string VeritabaniYolu => Path.Combine(AppContext.BaseDirectory, "lidya.db");
+        private static string VeritabaniYolu => Path.Combine(AppContext.BaseDirectory, "portfoysim.db");
 
         /// <summary>Arka planda hazırlanıp UI thread'inde ekrana basılan veri paketi.</summary>
         private sealed record EkranVerisi(
@@ -138,7 +138,7 @@ namespace Lidya.UI
             var kaynaklar = VeriKaynaklari.Kur(_http, _piyasa, VeritabaniKurOnbellegi.DosyaIle(VeritabaniYolu),
                 FinnhubFiyatSaglayici.AnahtariOku(),   // anahtar yoksa ABD hisseleri sessizce simülasyondan gelir
                 kapaliUclar: VeritabaniKapaliUcKaydi.DosyaIle(VeritabaniYolu),   // planda kapalı uçlar her açılışta denenmez
-                aykiriAyarlar: _aykiriAyarlar, gunluk: _uygulamaGunlugu);   // aykırı fiyat koruması; olaylar lidya.log'a
+                aykiriAyarlar: _aykiriAyarlar, gunluk: _uygulamaGunlugu);   // aykırı fiyat koruması; olaylar portfoysim.log'a
             _gunlukKur = kaynaklar.GunlukKur;
             _kurServisi = kaynaklar.KurServisi;
             _fiyatlar = kaynaklar.Fiyatlar;
@@ -146,7 +146,7 @@ namespace Lidya.UI
             _hesaplayici = new PortfoyHesaplayici(_fiyatlar, _kurServisi);
 
             // Asistan: Gemini (GEMINI_API_KEY tanımlıysa), olmazsa çevrimdışı yedek. Komisyon oranı emir motoruyla aynı.
-            // Yedeğe düşme nedenleri exe'nin yanındaki lidya.log dosyasına zaman damgasıyla yazılır.
+            // Yedeğe düşme nedenleri exe'nin yanındaki portfoysim.log dosyasına zaman damgasıyla yazılır.
             // Portföy sorularında yalnızca AKTİF simülasyonun özeti gönderilir (bkz. PortfoyOzetiAlAsync).
             // Tavsiye/değerlendirme sorularında ayrıca o varlığın özeti (ABD hisselerinde Finnhub haber/analist verisiyle).
             // Sembolsüz tavsiye sorularında ("Ne alayım?") tüm kataloğun piyasa görünümü (bkz. PiyasaGorunumuAlAsync).
@@ -273,7 +273,7 @@ namespace Lidya.UI
                     // Açılış onarımı: eski sürümde kaydedilmiş, her turda hata veren ("zehirli") emirler iptal edilir.
                     var onarilanlar = await _oturum.Emirler.BozukEmirleriOnarAsync();
                     if (onarilanlar.Count > 0)
-                        uyari = $"{onarilanlar.Count} bozuk bekleyen emir iptal edildi (ayrıntı: Emirler sekmesi ve lidya.log).";
+                        uyari = $"{onarilanlar.Count} bozuk bekleyen emir iptal edildi (ayrıntı: Emirler sekmesi ve portfoysim.log).";
 
                     // En son kullanılan simülasyon açılır (diğerleri veritabanında kalır, üstteki seçiciden geçilir).
                     var son = _oturum.Hesaplar.SonKullanilaniGetir();

@@ -19,7 +19,7 @@ public class VeritabaniKurOnbellegi : IKurOnbellegi
         _ayarlar = ayarlar;
     }
 
-    /// <summary>Yerel SQLite dosyasındaki önbellek (varsayılan: lidya.db). Arayüz Data katmanını bilmeden kullanabilsin diye.</summary>
+    /// <summary>Yerel SQLite dosyasındaki önbellek (varsayılan: portfoysim.db). Arayüz Data katmanını bilmeden kullanabilsin diye.</summary>
     public static VeritabaniKurOnbellegi DosyaIle(string dosyaYolu = BaglamAyarlari.VarsayilanDosya) =>
         new(BaglamAyarlari.SqliteDosyasi(dosyaYolu));
 

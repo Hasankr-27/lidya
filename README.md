@@ -159,7 +159,7 @@ Lidya.Tests ────────▶ Business, Data, Domain
 
 SQLite + Entity Framework Core. Uygulama açılışında (`LidyaOturumu`) `VeriTabaniBaslatici`
 çalışır: bekleyen migration'ları uygular ve `VarlikKatalogu`'ndaki 15 varlıktan eksik olanları ekler
-(tekrar çalıştırınca çoğaltmaz). Veritabanı dosyası `lidya.db`'dir ve repoya girmez.
+(tekrar çalıştırınca çoğaltmaz). Veritabanı dosyası `portfoysim.db`'dir ve repoya girmez.
 
 ### Tablolar
 
@@ -568,18 +568,18 @@ gerekmez: anahtarlar tanımlı değilse ABD hisseleri simülasyondan gelir, asis
 |---|---|---|
 | `GEMINI_API_KEY` | Asistanın Google Gemini'yi kullanması (bkz. [Gemini anahtarını tanımlama](#gemini-anahtarını-tanımlama)) | Asistan **Çevrimdışı yedek** ile şablon cevap verir |
 | `FINNHUB_API_KEY` | ABD hisselerinin gerçek fiyatı, şirket haberleri ve analist verisi (bkz. [Finnhub anahtarını tanımlama](#finnhub-anahtarını-tanımlama)) | ABD hisseleri simülasyondan gelir, şirket verisi gösterilmez |
-| `LIDYA_AYKIRI_ESIK` | Aykırı fiyat eşiği, oran olarak (ör. `0.15` = %15). Bir önceki geçerli fiyattan bundan fazla sapan tek fiyat reddedilir | `0.10` (%10); geçersiz değer de %10 sayılır |
+| `PORTFOYSIM_AYKIRI_ESIK` | Aykırı fiyat eşiği, oran olarak (ör. `0.15` = %15). Bir önceki geçerli fiyattan bundan fazla sapan tek fiyat reddedilir | `0.10` (%10); geçersiz değer de %10 sayılır |
 | `GEMINI_MODEL`, `GEMINI_ENDPOINT` | `yapayzeka.json`'daki model adını / uç noktayı ezer | Dosyadaki değer kullanılır |
 
 Windows'ta kalıcı tanımlamak için `setx AD "değer"` yazıp Visual Studio'yu / terminali yeniden açın.
 
 ### Dosyalar ve sorun giderme
 
-- `lidya.db` (SQLite veritabanı) ve `lidya.log` (yedeğe düşme, aykırı fiyat, otomatik iptal edilen emirler)
+- `portfoysim.db` (SQLite veritabanı) ve `portfoysim.log` (yedeğe düşme, aykırı fiyat, otomatik iptal edilen emirler)
   **exe'nin yanında** oluşur (`Lidya.UI/bin/Debug/net10.0-windows/`). İkisi de repoya girmez. Günlük dosyası
-  1 MB'ı geçince `lidya.log.1` adıyla yedeklenip yeniden başlar (en fazla bir eski dosya tutulur).
+  1 MB'ı geçince `portfoysim.log.1` adıyla yedeklenip yeniden başlar (en fazla bir eski dosya tutulur).
 - Veritabanı dosyası bozuksa uygulama çökmez: dosyanın yerini ve ne yapılabileceğini Türkçe anlatır, **"Yeni
-  veritabanı oluşturulsun mu?"** diye sorar. Evet denirse eski dosya `lidya.bozuk-<tarih>.db` adıyla kenara alınır
+  veritabanı oluşturulsun mu?"** diye sorar. Evet denirse eski dosya `portfoysim.bozuk-<tarih>.db` adıyla kenara alınır
   (silinmez) ve uygulama boş bir veritabanıyla açılır.
 
 ### Konsol demosu
@@ -587,7 +587,7 @@ Windows'ta kalıcı tanımlamak için `setx AD "değer"` yazıp Visual Studio'yu
 Demo veritabanıyla çalışır: ilk çalıştırmada hesap açar, 100.000 TRY yatırır, THYAO piyasa ve AAPL
 limit alış emri verir; simüle fiyat limite inince emir gerçekleşir (USD tutar TRY'ye çevrilir). Sonra
 oturumu kapatıp yeniden açar ve portföyün veritabanından aynen okunduğunu gösterir. Sonraki
-çalıştırmalarda mevcut hesap gösterilir; baştan başlamak için `lidya.db` dosyasını silin.
+çalıştırmalarda mevcut hesap gösterilir; baştan başlamak için `portfoysim.db` dosyasını silin.
 
 Veritabanı şeması `src/Lidya.Data/Migrations` altındadır. Modelde değişiklik yapınca:
 
