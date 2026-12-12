@@ -1,5 +1,7 @@
 using DevExpress.Utils;
+using DevExpress.XtraBars.Docking2010;
 using DevExpress.XtraEditors;
+using DevExpress.XtraEditors.ButtonsPanelControl;
 using Lidya.Business.Sirket;
 using Lidya.Business.YapayZeka;
 using Lidya.Domain.Exceptions;
@@ -18,6 +20,7 @@ namespace Lidya.UI;
 ///   │ [Görünüm kartı: analist, fiyat hedefi, teknik — koddan hesaplanır]           │
 ///   │ (asistanın açıklaması)                                                      │
 ///   │ (haber başlıkları balonu: kaynak ve tarihleriyle, varsa)                    │
+///   ├ Hazır sorular                                                         [▼/▲] ┤  ← GroupControl, açılır kapanır
 ///   ├ Kavramlar  [Limit emri nedir?] [Stop emri ne işe yarar?] [Komisyon nasıl hesaplanıyor?] ┤
 ///   ├ Portföyüm  [Portföyümde risk nerede yoğunlaşıyor?] [En çok nerede zarardayım?] ...  ┤
 ///   ├ Piyasa     [Bugün öne çıkanlar] [Son 30 günde en çok hareket edenler]                ┤
@@ -81,6 +84,10 @@ public sealed class AsistanPaneli : XtraUserControl
     private readonly Func<string?> _seciliSembol;
     private readonly Action<EmirTaslagi>? _taslagiFormaAktar;
     private readonly List<SimpleButton> _hazirDugmeler = new();
+    private readonly GroupControl _grpHazirSorular;
+    private readonly GroupBoxButton _btnHazirAcKapa;
+    private readonly List<FlowLayoutPanel> _hazirSeritler = new();
+    private readonly ArayuzTercihleri _tercihler = ArayuzTercihleri.Oku();
     private readonly System.Windows.Forms.Timer _tmrYaziyor = new() { Interval = 400 };
 
     /// <summary>Ekrandaki balonlar ve üstlerindeki "Siz · 14:05" etiketleri, sırayla.</summary>
@@ -165,10 +172,36 @@ public sealed class AsistanPaneli : XtraUserControl
         _mesajAlani.Resize += (_, _) => Yerlestir();
 
         // ---- Hazır sorular: kavramlar (genel bilgi), portföy (aktif simülasyonun özeti), piyasa (tüm kataloğun görünümü) ----
-        var kavramSerit = HazirSoruSeridi("Kavramlar", HazirSorular);
-        var portfoySerit = HazirSoruSeridi("Portföyüm", PortfoySorulari);
-        var piyasaSerit = HazirSoruSeridi("Piyasa", PiyasaSorulari);
-        var emirSerit = HazirSoruSeridi("Emir ver", EmirOrnekleri);
+        // DevExpress GroupControl: başlığı "Hazır sorular", sağındaki başlık düğmesi (ok) paneli açıp kapatır.
+        // GroupControl'ün kendi daraltma özelliği yok; kapalıyken şeritler gizlenir ve grup yalnızca başlık
+        // yüksekliğine iner, boşalan yeri Dock = Fill olan sohbet alanı alır.
+        _grpHazirSorular = new GroupControl
+        {
+            Text = "Hazır sorular",
+            Dock = DockStyle.Bottom,
+            CustomHeaderButtonsLocation = GroupElementLocation.AfterText,   // ok düğmesi başlığın sağında
+        };
+        _grpHazirSorular.AppearanceCaption.Font = KucukYazi;
+        _grpHazirSorular.AppearanceCaption.ForeColor = Tema.IkincilMetin;
+        _btnHazirAcKapa = new GroupBoxButton { Style = ButtonStyle.PushButton };
+        _btnHazirAcKapa.Appearance.Font = DugmeYazisi;
+        _grpHazirSorular.CustomHeaderButtons.Add(_btnHazirAcKapa);
+        _grpHazirSorular.CustomButtonClick += (_, _) => HazirSorulariAcKapa(!_tercihler.HazirSorularAcik);
+        _grpHazirSorular.Layout += (_, _) => HazirSorularYuksekliginiAyarla();   // ilk yerleşimde ve genişlik değişince
+
+        // Dock = Top: ilk eklenen en altta kalır, bu yüzden ters sırayla eklenir → Kavramlar en üstte.
+        foreach (var serit in new[]
+                 {
+                     HazirSoruSeridi("Emir ver", EmirOrnekleri),
+                     HazirSoruSeridi("Piyasa", PiyasaSorulari),
+                     HazirSoruSeridi("Portföyüm", PortfoySorulari),
+                     HazirSoruSeridi("Kavramlar", HazirSorular),
+                 })
+        {
+            serit.SizeChanged += (_, _) => HazirSorularYuksekliginiAyarla();   // dar pencerede satır kayınca
+            _hazirSeritler.Add(serit);
+            _grpHazirSorular.Controls.Add(serit);
+        }
 
         // ---- Mesaj kutusu + Gönder ----
         var girdiSatiri = new PanelControl { Dock = DockStyle.Bottom, Height = 74, BorderStyle = DevExpress.XtraEditors.Controls.BorderStyles.NoBorder, Padding = new Padding(Kenar, 6, Kenar, 6) };
@@ -225,19 +258,44 @@ public sealed class AsistanPaneli : XtraUserControl
 
         // Dock sırası: son eklenen önce yerleşir → üst şerit en üstte, model notu en altta, sohbet kalan alanda.
         Controls.Add(_mesajAlani);
-        Controls.Add(kavramSerit);
-        Controls.Add(portfoySerit);
-        Controls.Add(piyasaSerit);   // Portföyüm şeridinin hemen altında
-        Controls.Add(emirSerit);     // en altta, mesaj kutusunun hemen üstünde
+        Controls.Add(_grpHazirSorular);   // mesaj kutusunun hemen üstünde
         Controls.Add(girdiSatiri);
         Controls.Add(not);
         Controls.Add(modelNotu);
         Controls.Add(ust);
 
+        HazirSorulariAcKapa(_tercihler.HazirSorularAcik, kaydet: false);   // son oturumdaki durum
+
         _tmrYaziyor.Tick += (_, _) => YaziyorAnimasyonu();
 
         GostergeyiGuncelle();
         KarsilamaEkle();
+    }
+
+    /// <summary>Hazır sorular panelini açar ya da kapatır; durum tercih dosyasına yazılır.</summary>
+    private void HazirSorulariAcKapa(bool acik, bool kaydet = true)
+    {
+        foreach (var serit in _hazirSeritler)
+            serit.Visible = acik;
+        _btnHazirAcKapa.Caption = acik ? "▼" : "▲";   // ▼: aşağı indir (kapat), ▲: yukarı aç
+        _btnHazirAcKapa.ToolTip = acik ? "Hazır soruları gizle" : "Hazır soruları göster";
+        HazirSorularYuksekliginiAyarla();
+
+        if (kaydet && _tercihler.HazirSorularAcik != acik)
+        {
+            _tercihler.HazirSorularAcik = acik;
+            _tercihler.Kaydet();
+        }
+    }
+
+    /// <summary>Grup yüksekliği = başlık + (açıksa) şeritlerin toplam yüksekliği.</summary>
+    private void HazirSorularYuksekliginiAyarla()
+    {
+        int baslik = _grpHazirSorular.Height - _grpHazirSorular.DisplayRectangle.Height;
+        int icerik = _hazirSeritler.Where(s => s.Visible).Sum(s => s.Height);
+        int yeni = baslik + icerik;
+        if (_grpHazirSorular.Height != yeni)
+            _grpHazirSorular.Height = yeni;
     }
 
     /// <summary>Pencere kapanırken bekleyen isteği iptal eder.</summary>
@@ -251,7 +309,7 @@ public sealed class AsistanPaneli : XtraUserControl
     {
         var serit = new FlowLayoutPanel
         {
-            Dock = DockStyle.Bottom,
+            Dock = DockStyle.Top,
             AutoSize = true,
             AutoSizeMode = AutoSizeMode.GrowAndShrink,
             WrapContents = true,
