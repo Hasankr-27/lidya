@@ -1,4 +1,6 @@
-# PortfolioSim — Portföy ve Emir Simülatörü
+# Lidya — Portföy ve Emir Simülatörü
+
+> **Not:** Ürün adı **Lidya**dır. Koddaki proje adları (`PortfolioSim.*`) ve GitHub depo adı (`portfolio_sim`) geliştirmenin başından beri bu şekilde kullanıldığı için değiştirilmemiştir.
 
 **PortfolioSim, sanal bir hesapla hisse ve döviz emirleri vermeyi deneyen bir masaüstü portföy simülatörüdür; gerçek alım-satım yapmaz ve gerçek para kullanmaz.**
 

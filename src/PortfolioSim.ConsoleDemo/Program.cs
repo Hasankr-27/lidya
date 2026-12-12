@@ -34,7 +34,7 @@ if (args.Length > 0 && args[0] == "--aykiri-temizle")
     return;
 }
 
-Console.WriteLine("=== PortfolioSim demo (veritabanı ile) ===");
+Console.WriteLine("=== Lidya demo (veritabanı ile) ===");
 Console.WriteLine("Bu bir simülasyondur, gerçek alım-satım yapılmaz. Yatırım tavsiyesi değildir.\n");
 
 const string demoHesapAdi = "Demo Hesap";

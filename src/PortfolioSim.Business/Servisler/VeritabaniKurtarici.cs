@@ -29,7 +29,7 @@ public static class VeritabaniKurtarici
         var sqlite = SqliteHatasi(ex);
         string ne = sqlite?.SqliteErrorCode switch
         {
-            SqliteBozuk or SqliteVeritabaniDegil => "Veritabanı dosyası bozuk ya da bir PortfolioSim veritabanı değil.",
+            SqliteBozuk or SqliteVeritabaniDegil => "Veritabanı dosyası bozuk ya da bir Lidya veritabanı değil.",
             SqliteKilitli => "Veritabanı dosyası başka bir program tarafından kullanılıyor (kilitli).",
             _ => "Veritabanı dosyası açılamadı.",
         };

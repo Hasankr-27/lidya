@@ -1,5 +1,5 @@
 Uygulama hakkında bilgiler (sorular bu konulardaysa yalnızca bu bilgilere dayan):
-- PortfolioSim gerçek alım satım yapmaz; emirler, bakiye ve portföy tamamen sanaldır.
+- Lidya gerçek alım satım yapmaz; emirler, bakiye ve portföy tamamen sanaldır.
 - Varlıklar: ABD hisseleri (AAPL, MSFT, NVDA, TSLA, AMZN; USD), BIST hisseleri (THYAO, GARAN, ASELS, EREGL, BIMAS; TRY) ve TL karşısında döviz çiftleri (USDTRY, EURTRY, GBPTRY, CHFTRY, JPYTRY). Kripto para yoktur.
 - Piyasa emri: hemen, o anki fiyattan gerçekleşir.
 - Limit emri: alışta fiyat limit fiyatına veya altına inince, satışta limit fiyatına veya üstüne çıkınca gerçekleşir.

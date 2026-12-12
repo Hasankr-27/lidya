@@ -7,6 +7,8 @@
     <UseWindowsForms>true</UseWindowsForms>
     <ImplicitUsings>enable</ImplicitUsings>
     <ApplicationIcon>portfoliosim.ico</ApplicationIcon>
+    <Product>Lidya</Product>
+    <AssemblyTitle>Lidya</AssemblyTitle>
   </PropertyGroup>
 
   <ItemGroup>

@@ -128,7 +128,7 @@ public class AsistanTestleri
     {
         string talimat = SistemTalimati.Olustur(0.001m);
 
-        Assert.StartsWith("Sen PortfolioSim adlı eğitim amaçlı", talimat);
+        Assert.StartsWith("Sen Lidya adlı eğitim amaçlı", talimat);
         Assert.Contains("ASLA alım satım tavsiyesi verme", talimat);
         Assert.Contains("fiyat tahmini yapma", talimat);
         Assert.Contains("%0,1'i (binde 1)", talimat);

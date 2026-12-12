@@ -116,7 +116,7 @@ namespace PortfolioSim.UI
             components = new System.ComponentModel.Container();
             SuspendLayout();
 
-            Text = "PortfolioSim — Portföy ve Emir Simülatörü";
+            Text = "Lidya — Portföy ve Emir Simülatörü";
             ClientSize = new Size(1240, 800);
             MinimumSize = new Size(1050, 720);
             StartPosition = FormStartPosition.CenterScreen;
