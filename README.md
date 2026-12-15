@@ -580,6 +580,11 @@ Windows'ta kalıcı tanımlamak için `setx AD "değer"` yazıp Visual Studio'yu
 - Veritabanı dosyası bozuksa uygulama çökmez: dosyanın yerini ve ne yapılabileceğini Türkçe anlatır, **"Yeni
   veritabanı oluşturulsun mu?"** diye sorar. Evet denirse eski dosya `portfoysim.bozuk-<tarih>.db` adıyla kenara alınır
   (silinmez) ve uygulama boş bir veritabanıyla açılır.
+- `baslangic-fiyatlari.json` (BIST başlangıç fiyatları) hem `dotnet build` hem `dotnet publish` çıktısında exe'nin yanına
+  kopyalanır. Uygulama açılışta okuduğu dosyanın yolunu ve fiyatlarını `portfoysim.log`'a yazar. Bu satır yoksa ya da
+  "bulunamadı" yazıyorsa çalıştırılan exe eski bir derlemedir veya dosya yanında değildir. Başka bir klasöre kurmak için
+  `dotnet publish Lidya.UI -c Release -o <klasör>` yeterlidir; bu çıktıda veritabanı, günlük ve tercih dosyası olmadığı
+  için kopyalama bunların üzerine yazmaz.
 
 ### Konsol demosu
 

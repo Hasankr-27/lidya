@@ -10,7 +10,9 @@
     <EmbeddedResource Include="YapayZeka\Talimatlar\*.txt" LogicalName="Lidya.Business.YapayZeka.Talimatlar.%(Filename)%(Extension)" />
     <!-- Gemini model adı ve uç noktası (anahtar DEĞİL); exe'nin yanına kopyalanır, bkz. YapayZeka/GeminiAyarlari.cs. -->
     <None Include="YapayZeka\yapayzeka.json" Link="yapayzeka.json" CopyToOutputDirectory="PreserveNewest" />
-    <None Include="Fiyat\baslangic-fiyatlari.json" Link="baslangic-fiyatlari.json" CopyToOutputDirectory="PreserveNewest" />
+    <!-- BIST başlangıç fiyatları; hem build hem publish çıktısında exe'nin yanına konur (bkz. Fiyat/BaslangicFiyatlari.cs). -->
+    <None Include="Fiyat\baslangic-fiyatlari.json" Link="baslangic-fiyatlari.json"
+          CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 
 </Project>
