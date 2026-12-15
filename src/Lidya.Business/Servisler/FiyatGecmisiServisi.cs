@@ -62,12 +62,7 @@ public class FiyatGecmisiServisi
     public IReadOnlyList<FiyatKaydi> KaydetGerekirse(
         IEnumerable<(Varlik Varlik, decimal Fiyat, string Kaynak)> fiyatlar, DateTime simdiUtc)
     {
-        if (_sonKayitlar is null)
-        {
-            _sonKayitlar = _depo.SonDakikalikKayitZamanlari();
-            foreach (var (varlikId, _, fiyat) in _depo.SonDakikalikFiyatlar())
-                _filtre.SonGecerliAyarla(Anahtar(varlikId), fiyat);
-        }
+        _sonKayitlar ??= SonKayitlariOku();
 
         var yeniler = new List<FiyatKaydi>();
         foreach (var (varlik, fiyat, kaynak) in fiyatlar)
@@ -92,6 +87,74 @@ public class FiyatGecmisiServisi
         foreach (var kayit in yeniler)
             _sonKayitlar[kayit.VarlikId] = kayit.Zaman;
         return yeniler;
+    }
+
+    /// <summary>Son kayıt zamanlarını okur ve filtreyi son kayıtlı fiyatlarla besler (ilk kullanımda bir kez).</summary>
+    private Dictionary<int, DateTime> SonKayitlariOku()
+    {
+        foreach (var (varlikId, _, fiyat) in _depo.SonDakikalikFiyatlar())
+            _filtre.SonGecerliAyarla(Anahtar(varlikId), fiyat);
+        return _depo.SonDakikalikKayitZamanlari();
+    }
+
+    /// <summary>
+    /// Başlangıç fiyatı dosyasından (bkz. BaslangicFiyatlariDosyasi) gelen fiyatları bir REFERANS SIFIRLAMASI olarak uygular.
+    /// Açılışta, grafik geçmişi okunmadan önce çağrılır.
+    ///   1) Son kayıtlı fiyatı yeni başlangıç fiyatından <paramref name="esik"/>'ten fazla farklı olan sembollerin TÜM
+    ///      fiyat geçmişi (dakikalık + günlük) silinir; yoksa grafikte eski seviyeden yeniye dikey bir uçurum görünür.
+    ///      Silmeden önce veritabanı <paramref name="yedekYolu"/>'na yedeklenir; yedek alınamazsa hiçbir şey silinmez.
+    ///      Silinen günlük geçmişi GecmisDoldurucu yeni fiyattan geriye doğru yeniden üretir.
+    ///   2) Aykırı fiyat filtreleri (hem bu servisin hem fiyat sağlayıcınınki) yeni fiyatı "son geçerli" fiyat olarak öğrenir.
+    ///      Böylece ör. ASELS 62 → 349 sıçraması aykırı bir tik sanılıp reddedilmez: bu yolda filtre devre dışıdır.
+    /// Yalnızca FiyatGecmisi tablosuna dokunur; işlemler, pozisyonlar ve emirler olduğu gibi kalır.
+    /// İkinci çalıştırmada son kayıtlar zaten yeni fiyatın yakınında olduğu için silinecek bir şey kalmaz.
+    /// </summary>
+    /// <param name="baslangicFiyatlari">Sembol → dosyadan gelen başlangıç fiyatı (yalnızca dosyadan gelenler verilmeli).</param>
+    /// <param name="esik">"Belirgin fark" sınırı, oran olarak (0,05 = %5). Uygulamada BIST bandı: simülasyon bandın dışına
+    /// kendiliğinden çıkamayacağı için bundan büyük bir fark ancak referans değişikliğinden gelir.</param>
+    /// <param name="yedekYolu">Silme gerekirse veritabanının yedekleneceği dosya.</param>
+    /// <param name="fiyatFiltresi">Fiyat sağlayıcının aykırı fiyat filtresi (BilesikFiyatSaglayici.AykiriFiltre); varsa sıfırlanır.</param>
+    public ReferansSifirlamaSonucu BaslangicFiyatlariniUygula(IReadOnlyDictionary<string, decimal> baslangicFiyatlari,
+        decimal esik, string yedekYolu, AykiriFiyatFiltresi? fiyatFiltresi = null)
+    {
+        if (esik <= 0)
+            throw new ArgumentOutOfRangeException(nameof(esik), "Eşik sıfırdan büyük olmalı.");
+
+        _sonKayitlar ??= SonKayitlariOku();
+        var sonFiyatlar = _depo.SonFiyatlar();
+        var temizlenecekler = sonFiyatlar
+            .Where(s => baslangicFiyatlari.TryGetValue(s.Sembol, out var yeni) && AykiriFiyatFiltresi.Sapma(s.Fiyat, yeni) > esik)
+            .ToList();
+
+        var temizlenenler = new List<string>();
+        int silinen = 0;
+        string? yedek = null;
+        if (temizlenecekler.Count > 0)
+        {
+            _depo.VeritabaniniYedekle(yedekYolu);   // hata verirse istisna yukarı çıkar; henüz hiçbir şey silinmedi
+            yedek = yedekYolu;
+            _gunluk?.Yaz(GunlukKaynagi, $"Referans sıfırlaması öncesi veritabanı yedeklendi: {yedekYolu}");
+
+            foreach (var (varlikId, sembol, eskiFiyat) in temizlenecekler)
+            {
+                int adet = _depo.VarlikKayitlariniSil(varlikId);
+                silinen += adet;
+                temizlenenler.Add(sembol);
+                _sonKayitlar.Remove(varlikId);
+                _gunluk?.Yaz(GunlukKaynagi, $"{sembol}: başlangıç fiyatı {baslangicFiyatlari[sembol]} son kayıtlı fiyattan ({eskiFiyat}) " +
+                                            $"%{esik * 100:0.#}'ten fazla farklı; {adet} fiyat geçmişi kaydı silindi.");
+            }
+        }
+
+        // Referans sıfırlaması: filtreler yeni fiyatı son geçerli fiyat kabul eder (aykırı sayılmaz).
+        foreach (var (varlikId, sembol, _) in sonFiyatlar)
+            if (baslangicFiyatlari.TryGetValue(sembol, out var yeni))
+                _filtre.SonGecerliAyarla(Anahtar(varlikId), yeni);
+        if (fiyatFiltresi is not null)
+            foreach (var (sembol, yeni) in baslangicFiyatlari)
+                fiyatFiltresi.SonGecerliAyarla(sembol, yeni);
+
+        return new ReferansSifirlamaSonucu(temizlenenler, silinen, yedek);
     }
 
     /// <summary>
@@ -166,3 +229,6 @@ public class FiyatGecmisiServisi
     private DateTime GunlukBaslangic(DateTime simdiUtc) =>
         GunlukPencere.BaslangicZamani(DateOnly.FromDateTime(simdiUtc), GunlukGunSayisi);
 }
+
+/// <summary>BaslangicFiyatlariniUygula sonucu: geçmişi silinen semboller, silinen kayıt sayısı, alınan yedek (yoksa null).</summary>
+public sealed record ReferansSifirlamaSonucu(IReadOnlyList<string> Temizlenenler, int SilinenKayit, string? YedekYolu);

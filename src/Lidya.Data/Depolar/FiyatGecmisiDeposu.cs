@@ -58,6 +58,24 @@ public class FiyatGecmisiDeposu : VeriDeposu<FiyatKaydi>
             .Select(x => (x.VarlikId, x.Sembol, x.Fiyat))
             .ToList();
 
+    /// <summary>Her varlığın türüne bakmadan (dakikalık ya da günlük) en son kaydının fiyatı.</summary>
+    public List<(int VarlikId, string Sembol, decimal Fiyat)> SonFiyatlar() =>
+        Baglam.FiyatGecmisi
+            .AsNoTracking()
+            .Select(f => new { f.VarlikId, f.Varlik.Sembol, f.Zaman, f.Fiyat })
+            .ToList()   // "grubun en son kaydı" bellekte seçilir (SQLite sağlayıcısı MaxBy'ı çeviremez)
+            .GroupBy(x => x.VarlikId)
+            .Select(g => g.MaxBy(x => x.Zaman)!)
+            .Select(x => (x.VarlikId, x.Sembol, x.Fiyat))
+            .ToList();
+
+    /// <summary>Veritabanının tamamını verilen dosyaya yedekler (bkz. VeritabaniYedegi).</summary>
+    public void VeritabaniniYedekle(string hedefYol) => VeritabaniYedegi.Al(Baglam, hedefYol);
+
+    /// <summary>Bir varlığın TÜM fiyat geçmişini (dakikalık + günlük) tek SQL komutuyla siler; silinen kayıt sayısını döner.</summary>
+    public int VarlikKayitlariniSil(int varlikId) =>
+        Baglam.FiyatGecmisi.Where(f => f.VarlikId == varlikId).ExecuteDelete();
+
     /// <summary>Tüm DAKİKALIK kayıtlar, varlık ve zamana göre sıralı (bakım taraması için). Salt okunur.</summary>
     public IReadOnlyList<FiyatKaydi> DakikalikKayitlar() =>
         Baglam.FiyatGecmisi

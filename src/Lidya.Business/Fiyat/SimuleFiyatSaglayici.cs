@@ -18,6 +18,8 @@ public class SimuleFiyatSaglayici : IFiyatSaglayici
     /// <summary>
     /// ÖRNEK BAŞLANGIÇ DEĞERLERİ: gerçek piyasa fiyatı değildir, sadece simülasyonun makul bir yerden başlaması içindir.
     /// ABD hisseleri USD, BIST hisseleri ve döviz çiftleri TRY cinsindendir.
+    /// BIST hisselerinin asıl başlangıç fiyatları baslangic-fiyatlari.json dosyasından okunur
+    /// (bkz. BaslangicFiyatlariDosyasi); buradaki BIST değerleri yalnızca dosya yok ya da bozuksa kullanılan yedektir.
     /// </summary>
     public static readonly IReadOnlyDictionary<string, decimal> OrnekBaslangicFiyatlari = new Dictionary<string, decimal>
     {
