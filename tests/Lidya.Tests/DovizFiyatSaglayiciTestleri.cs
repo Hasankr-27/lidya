@@ -18,7 +18,7 @@ public class DovizFiyatSaglayiciTestleri
     [Fact]
     public async Task IlkFiyat_GunlukReferansKurudur_GunIciHareketBununEtrafindaOlur()
     {
-        var piyasa = new SimuleFiyatSaglayici(seed: 3, oynaklik: 0.01m);   // örnek başlangıç USDTRY = 41
+        var piyasa = new SimuleFiyatSaglayici(seed: 3);   // örnek başlangıç USDTRY = 41
         var doviz = new DovizFiyatSaglayici(Kurlar(SahteHttpIsleyici.BasariliFrankfurter()), piyasa);
         var usdTry = UsdTry();
 
@@ -29,7 +29,7 @@ public class DovizFiyatSaglayiciTestleri
         decimal gunIci = await doviz.GuncelFiyatAlAsync(usdTry);
 
         Assert.NotEqual(50.63215m, gunIci);                                // simülasyon hareket ettirdi
-        Assert.InRange(gunIci, 50.63215m * 0.85m, 50.63215m * 1.15m);      // ama günlük kurun etrafında (10 adım × en fazla %1)
+        Assert.InRange(gunIci, 50.63215m * 0.98m, 50.63215m * 1.02m);      // ama günlük kurun ±%2 bandında
     }
 
     [Fact]

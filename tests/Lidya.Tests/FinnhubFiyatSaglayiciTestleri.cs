@@ -52,7 +52,7 @@ public class FinnhubFiyatSaglayiciTestleri
     public async Task GunIciHareket_ReferansEtrafindaSimuleEdilir_BorsaKapaliykenYenidenSabitlenmez()
     {
         var zaman = new SabitZaman(Simdi);
-        var piyasa = new SimuleFiyatSaglayici(seed: 3, oynaklik: 0.01m);   // örnek başlangıç AAPL = 230
+        var piyasa = new SimuleFiyatSaglayici(seed: 3);   // örnek başlangıç AAPL = 230
         var isleyici = BasariliFinnhub();
         var finnhub = Saglayici(isleyici, piyasa, zaman: zaman);
 
@@ -66,7 +66,7 @@ public class FinnhubFiyatSaglayiciTestleri
 
         Assert.Equal(2, isleyici.Istekler.Count);
         Assert.NotEqual(261.74m, gunIci);
-        Assert.InRange(gunIci, 261.74m * 0.85m, 261.74m * 1.15m);
+        Assert.InRange(gunIci, 261.74m * 0.95m, 261.74m * 1.05m);   // hisse bandı ±%5
     }
 
     [Fact]

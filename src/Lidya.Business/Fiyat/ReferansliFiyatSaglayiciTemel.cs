@@ -9,7 +9,8 @@ namespace Lidya.Business.Fiyat;
 /// Nasıl çalışır:
 /// 1. Alt sınıf gerçek kaynaktan REFERANS fiyatı ve bir "damga" verir (kur tarihi, işlem zamanı gibi).
 /// 2. Damga değiştiyse (yeni bir gerçek değer geldiyse) simüle piyasa o sembolde bu fiyata sabitlenir.
-/// 3. Gün içi hareket, simülasyonun rastgele yürüyüşüyle (SimuleFiyatSaglayici.AdimIlerle) bu fiyatın etrafında üretilir.
+/// 3. Gün içi hareket, simülasyonun rastgele yürüyüşüyle (SimuleFiyatSaglayici.AdimIlerle) bu fiyatın etrafında üretilir:
+///    sabitlenen fiyat REFERANS olur; simüle fiyat her turda ona doğru çekilir ve ±bant (döviz %2, hisse %5) dışına çıkamaz.
 /// Gerçek kaynak sabit kalsa da (borsa kapalı, hafta sonu) fiyat ekranda canlı görünür; anlık piyasa fiyatı DEĞİLDİR.
 /// </summary>
 public abstract class ReferansliFiyatSaglayiciTemel : IFiyatSaglayici
