@@ -46,7 +46,8 @@ const string demoHesapAdi = "Demo Hesap";
 // - Kur çevirisi (örn. AAPL USD → TRY hesap): önce TCMB kuru, alınamazsa simülasyon.
 // Kurulum Business katmanındaki VeriKaynaklari sınıfında; arayüz de aynısını kullanır.
 using var http = HttpIstemcisi.Olustur();   // tek, paylaşılan istemci; yanıt boyutu sınırlı
-var piyasa = new SimuleFiyatSaglayici(seed: 7, oynaklik: 0.02m);
+// Konsol demosu hızlı aksın diye bir tur 30 dakikalık piyasa zamanı sayılır (arayüzde 5 dakika); sapma ona göre ölçeklenir.
+var piyasa = new SimuleFiyatSaglayici(seed: 7, ayarlar: OynaklikAyarlari.Varsayilan with { TurDakikasi = 30 });
 var kaynaklar = VeriKaynaklari.Kur(http, piyasa, VeritabaniKurOnbellegi.DosyaIle(), FinnhubFiyatSaglayici.AnahtariOku(),
     kapaliUclar: VeritabaniKapaliUcKaydi.DosyaIle());
 var gunlukKur = kaynaklar.GunlukKur;     // TCMB: açılışta bir istek, sonra saatte bir tazelenir
@@ -90,7 +91,7 @@ try
             var thyao = oturum.Varliklar.SembolIleGetir("THYAO");
             var aapl = oturum.Varliklar.SembolIleGetir("AAPL");
             decimal aaplFiyat = await fiyatlar.GuncelFiyatAlAsync(aapl);
-            decimal limit = Math.Round(aaplFiyat * 0.97m, 2);   // mevcut fiyatın %3 altı
+            decimal limit = Math.Round(aaplFiyat * 0.99m, 2);   // mevcut fiyatın %1 altı (günlük oynaklık ~%1,5)
 
             await oturum.Emirler.EmirVerAsync(new PiyasaEmri(hesap, thyao, EmirYonu.Al, adet: 50));
             await oturum.Emirler.EmirVerAsync(new LimitEmri(hesap, aapl, EmirYonu.Al, adet: 5, limitFiyati: limit));
