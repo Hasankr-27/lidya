@@ -61,7 +61,7 @@ namespace Lidya.UI
         // Kaynakların kurulumu Business katmanında (VeriKaynaklari): ABD → Finnhub, Döviz → TCMB, BIST → simülasyon.
         // Gerçek kaynaklarda gün içi hareket simüle edilir; hata olursa o varlık simülasyona düşer.
         private readonly HttpClient _http = HttpIstemcisi.Olustur();   // tek, paylaşılan istemci; yanıt boyutu sınırlı
-        private readonly SimuleFiyatSaglayici _piyasa = new(oynaklik: 0.005m);   // her adımda en fazla ±%0,5
+        private readonly SimuleFiyatSaglayici _piyasa;   // oynaklık ve tur süresi: OynaklikAyarlari (bkz. kurucu)
         private readonly GunlukKurServisiTemel _gunlukKur;
         private readonly YedekliKurServisi _kurServisi;
         private readonly BilesikFiyatSaglayici _fiyatlar;
@@ -137,6 +137,10 @@ namespace Lidya.UI
             Icon = System.Drawing.Icon.ExtractAssociatedIcon(Environment.ProcessPath!);
 
             InitializeComponent();
+
+            // Her akış turu (3 sn) varsayılan olarak 5 dakikalık piyasa zamanıdır; PORTFOYSIM_TUR_DAKIKASI ile değişir.
+            // Bant sınırına sabitlenen fiyatlar portfoysim.log'a yazılır.
+            _piyasa = new SimuleFiyatSaglayici(ayarlar: OynaklikAyarlari.OrtamdanOku(), gunluk: _uygulamaGunlugu);
 
             var kaynaklar = VeriKaynaklari.Kur(_http, _piyasa, VeritabaniKurOnbellegi.DosyaIle(VeritabaniYolu),
                 FinnhubFiyatSaglayici.AnahtariOku(),   // anahtar yoksa ABD hisseleri sessizce simülasyondan gelir
@@ -924,7 +928,7 @@ namespace Lidya.UI
         }
 
         /// <summary>
-        /// Her 3 saniyede bir: piyasayı bir adım ilerletir, bekleyen emirleri yeni fiyatlarla işler, ekranı tazeler.
+        /// Her 3 saniyede bir: piyasayı bir tur (OynaklikAyarlari.TurDakikasi kadar piyasa zamanı) ilerletir, bekleyen emirleri yeni fiyatlarla işler, ekranı tazeler.
         /// Önceki tur (veya bir emir işlemi) henüz bitmediyse bu tur atlanır; turlar üst üste binmez.
         /// </summary>
         private async Task AkisTuruAsync()
