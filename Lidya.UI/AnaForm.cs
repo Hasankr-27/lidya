@@ -61,6 +61,7 @@ namespace Lidya.UI
         // Kaynakların kurulumu Business katmanında (VeriKaynaklari): ABD → Finnhub, Döviz → TCMB, BIST → simülasyon.
         // Gerçek kaynaklarda gün içi hareket simüle edilir; hata olursa o varlık simülasyona düşer.
         private readonly HttpClient _http = HttpIstemcisi.Olustur();   // tek, paylaşılan istemci; yanıt boyutu sınırlı
+        private readonly BaslangicFiyatlari _baslangicFiyatlari;   // baslangic-fiyatlari.json (BIST)
         private readonly SimuleFiyatSaglayici _piyasa;   // oynaklık ve tur süresi: OynaklikAyarlari (bkz. kurucu)
         private readonly GunlukKurServisiTemel _gunlukKur;
         private readonly YedekliKurServisi _kurServisi;
@@ -140,7 +141,11 @@ namespace Lidya.UI
 
             // Her akış turu (3 sn) varsayılan olarak 5 dakikalık piyasa zamanıdır; PORTFOYSIM_TUR_DAKIKASI ile değişir.
             // Bant sınırına sabitlenen fiyatlar portfoysim.log'a yazılır.
-            _piyasa = new SimuleFiyatSaglayici(ayarlar: OynaklikAyarlari.OrtamdanOku(), gunluk: _uygulamaGunlugu);
+            // BIST başlangıç fiyatları exe'nin yanındaki baslangic-fiyatlari.json'dan gelir (yoksa/bozuksa gömülü değerler).
+            // Simülasyonun referansı ve ±bandı bu fiyatlara göre hesaplanır.
+            _baslangicFiyatlari = BaslangicFiyatlariDosyasi.Oku(gunluk: _uygulamaGunlugu);
+            _piyasa = new SimuleFiyatSaglayici(ayarlar: OynaklikAyarlari.OrtamdanOku(),
+                baslangicFiyatlari: _baslangicFiyatlari.Fiyatlar, gunluk: _uygulamaGunlugu);
 
             var kaynaklar = VeriKaynaklari.Kur(_http, _piyasa, VeritabaniKurOnbellegi.DosyaIle(VeritabaniYolu),
                 FinnhubFiyatSaglayici.AnahtariOku(),   // anahtar yoksa ABD hisseleri sessizce simülasyondan gelir
@@ -235,6 +240,32 @@ namespace Lidya.UI
         // ================= Açılış =================
 
         /// <summary>
+        /// Dosyadan gelen BIST başlangıç fiyatlarını referans sıfırlaması olarak uygular (Business: FiyatGecmisiServisi).
+        /// Son kayıtlı fiyattan BIST bandından (±%5) fazla farklıysa o sembolün fiyat geçmişi, veritabanı yedeklendikten
+        /// sonra silinir; aykırı fiyat filtresi yeni fiyatı reddetmesin diye sıfırlanır. İşlem/pozisyon/emirlere dokunulmaz.
+        /// Hata olursa uygulama yine açılır; olay portfoysim.log'a yazılır.
+        /// </summary>
+        private void BaslangicFiyatlariniUygula()
+        {
+            if (_baslangicFiyatlari.DosyadanGelenler.Count == 0)
+                return;   // dosya yok/bozuk: gömülü değerler zaten eskisiyle aynı, sıfırlanacak bir şey yok
+            try
+            {
+                string yedek = VeritabaniYolu + $".yedek-{DateTime.Now:yyyyMMdd-HHmmss}";
+                var sonuc = _oturum!.FiyatGecmisi.BaslangicFiyatlariniUygula(_baslangicFiyatlari.DosyadanGelenler,
+                    esik: _piyasa.Ayarlar.Bantlar[Piyasa.BIST], yedekYolu: yedek, fiyatFiltresi: _fiyatlar.AykiriFiltre);
+                if (sonuc.Temizlenenler.Count > 0)
+                    _uygulamaGunlugu.Yaz("Başlangıç fiyatları", $"{string.Join(", ", sonuc.Temizlenenler)}: yeni başlangıç fiyatı " +
+                        $"uygulandı, {sonuc.SilinenKayit} eski geçmiş kaydı silindi (yedek: {sonuc.YedekYolu}).");
+            }
+            catch (Exception ex) when (ex is LidyaException or Microsoft.Data.Sqlite.SqliteException or IOException
+                                           or UnauthorizedAccessException)
+            {
+                _uygulamaGunlugu.Yaz("Başlangıç fiyatları", $"Referans sıfırlaması yapılamadı, geçmiş korunuyor: {ex.Message}");
+            }
+        }
+
+        /// <summary>
         /// Veritabanını hazırlar (migration + varlık kataloğu), günlük kurları yükler, hesap yoksa demo hesap açar.
         /// Form önce görünür, veri arkadan gelir.
         /// </summary>
@@ -260,6 +291,7 @@ namespace Lidya.UI
                         // Aykırı fiyat filtresi son kayıtlı fiyatları bilsin: açılıştan sonraki ilk fiyat da denetlenir.
                         if (_fiyatlar.AykiriFiltre is { } filtre)
                             _oturum.FiyatGecmisi.FiltreyiBesle(filtre);
+                        BaslangicFiyatlariniUygula();   // geçmiş okunmadan önce: uçurumlu eski kayıtlar silinsin
                         gecmis = _oturum.FiyatGecmisi.GosterimKayitlari(DateTime.UtcNow);
                     }
                     catch (Exception ex) when (ex is LidyaException or Microsoft.Data.Sqlite.SqliteException)
