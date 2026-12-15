@@ -63,6 +63,22 @@ public class BaslangicFiyatlariTestleri : IDisposable
     }
 
     [Fact]
+    public void GecerliDosya_BasariliOkumaGunlugeYazilir_YolVeFiyatlarla()
+    {
+        var gunluk = new BellekGunlugu();
+        string yol = DosyaYaz(OrnekJson);
+
+        BaslangicFiyatlariDosyasi.Oku(yol, gunluk);
+
+        string satir = Assert.Single(gunluk.Satirlar, s => s.Contains("okundu"));
+        Assert.Contains(yol, satir);
+        Assert.Contains("kaynak: Midas", satir);
+        Assert.Contains("tarih: 2026-12-15", satir);
+        Assert.Contains("ASELS 349.00", satir);
+        Assert.Contains("THYAO 337.00", satir);
+    }
+
+    [Fact]
     public void DosyaYok_GomuluDegerlereDuser_VeGunlugeYazar()
     {
         var gunluk = new BellekGunlugu();

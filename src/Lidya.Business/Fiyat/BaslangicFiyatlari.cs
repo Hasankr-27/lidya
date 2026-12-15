@@ -62,7 +62,14 @@ public static class BaslangicFiyatlariDosyasi
         try
         {
             using var belge = JsonDocument.Parse(File.ReadAllText(yol));
-            return Coz(belge.RootElement, gunluk);
+            var sonuc = Coz(belge.RootElement, gunluk);
+
+            // Başarılı okuma da günlüğe yazılır: hangi dosyanın, hangi fiyatlarla kullanıldığı sonradan görülebilsin.
+            string fiyatlar = string.Join(", ", sonuc.DosyadanGelenler.OrderBy(f => f.Key)
+                .Select(f => $"{f.Key} {f.Value.ToString(System.Globalization.CultureInfo.InvariantCulture)}"));
+            gunluk?.Yaz(GunlukKaynagi, $"{DosyaAdi} okundu ({yol}); kaynak: {sonuc.Kaynak ?? "-"}, " +
+                                       $"tarih: {sonuc.GuncellemeTarihi?.ToString("yyyy-MM-dd") ?? "-"}; {fiyatlar}");
+            return sonuc;
         }
         catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException or InvalidOperationException
                                        or FormatException)
