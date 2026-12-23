@@ -590,6 +590,23 @@ Windows'ta kalıcı tanımlamak için `setx AD "değer"` yazıp Visual Studio'yu
   `dotnet publish Lidya.UI -c Release -o <klasör>` yeterlidir; bu çıktıda veritabanı, günlük ve tercih dosyası olmadığı
   için kopyalama bunların üzerine yazmaz.
 
+### Kurulum paketi (Lidya-Setup.exe)
+
+.NET kurulu olmayan bir bilgisayar için Inno Setup 6 ile kurulum paketi üretilir. Betik depodadır
+(`kurulum/Lidya.iss`); yayın klasörü ve üretilen `Lidya-Setup.exe` depoya girmez.
+
+```bash
+dotnet publish Lidya.UI -c Release -r win-x64 --self-contained true -p:Version=1.0.0 -o kurulum/yayin
+"%LOCALAPPDATA%\Programs\Inno Setup 6\ISCC.exe" kurulum\Lidya.iss   # → kurulum\cikti\Lidya-Setup.exe
+```
+
+- Kurulum yeri `%LOCALAPPDATA%\Programs\Lidya`, yönetici izni istemez. Uygulama veritabanını ve günlüğü exe'nin
+  yanına yazdığı için Program Files kullanılmaz.
+- Başlat menüsü ve (isteğe bağlı) masaüstü kısayolu, kaldırıcı, Türkçe kurulum ekranları, sürüm 1.0.0.
+- Pakette veritabanı, günlük, yedek ve API anahtarı yoktur; yeni kurulum boş veritabanıyla başlar. Anahtarlar
+  ortam değişkenlerinden okunur (bkz. [Ortam değişkenleri](#ortam-değişkenleri-hepsi-isteğe-bağlı)).
+- Kaldırıcı, uygulamanın sonradan oluşturduğu `portfoysim.db`, günlük ve tercih dosyasını silmez (veri kaybı olmasın).
+
 ### Konsol demosu
 
 Demo veritabanıyla çalışır: ilk çalıştırmada hesap açar, 100.000 TRY yatırır, THYAO piyasa ve AAPL

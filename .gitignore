@@ -433,3 +433,8 @@ appsettings.Development.json
 *.db
 *.db-shm
 *.db-wal
+
+# Kurulum paketi: yayın klasörü ve üretilen setup depoya girmez (betik kurulum/Lidya.iss girer)
+kurulum/yayin/
+kurulum/cikti/
+Lidya-Setup.exe
