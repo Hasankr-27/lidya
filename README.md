@@ -51,6 +51,10 @@ bakiye ve portföy güncellenir.
 - Her hesabın tek para birimi var (varsayılan TRY); emir maliyeti ve portföy değeri kur servisiyle hesap para birimine çevrilir.
 - Hesap bakiyesi ve pozisyon (adet, ortalama maliyet) takibi, isteğe bağlı komisyon; yetersiz bakiye veya pozisyonda emir iptal edilir.
 - Portföy özeti: pozisyonların güncel değeri ve kâr/zararı.
+- **PDF portföy raporu**: üst şeritteki "PDF raporu al" düğmesi; simülasyon adı, tarih, nakit, pozisyon tablosu
+  (sembol, adet, ortalama maliyet, güncel fiyat, değer, K/Z, K/Z %), toplamlar, veri kaynağı ve "yatırım tavsiyesi
+  değildir" notu. Veri Business katmanında hazırlanır (`PortfoyRaporuHazirlayici`, testli), arayüz DevExpress
+  XtraPrinting ile yalnızca çizer.
 - Birden fazla **simülasyon** (hesap): üstteki seçiciden aralarında geçiş, "Simülasyonlar" penceresinde liste
   (ad, oluşturma tarihi, para birimi, nakit, toplam portföy değeri, işlem sayısı), yeniden adlandırma ve silme.
   Uygulama açılınca en son kullanılan simülasyon açılır.

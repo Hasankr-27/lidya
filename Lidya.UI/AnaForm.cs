@@ -12,6 +12,7 @@ using Lidya.Business.Gunluk;
 using Lidya.Business.Kur;
 using Lidya.Business.Motor;
 using Lidya.Business.Portfoy;
+using Lidya.Business.Rapor;
 using Lidya.Business.Servisler;
 using Lidya.Business.YapayZeka;
 using Lidya.Domain.Emirler;
@@ -224,6 +225,7 @@ namespace Lidya.UI
             btnParaCek.Click += async (_, _) => await ParaIslemiAsync(yatir: false);
             btnYeniSimulasyon.Click += async (_, _) => await YeniSimulasyonAsync();
             btnSimulasyonlar.Click += async (_, _) => await SimulasyonlariGosterAsync();
+            btnPdfRaporu.Click += async (_, _) => await PdfRaporuAlAsync();
             lueSimulasyon.EditValueChanged += async (_, _) =>
             {
                 // Yalnızca kullanıcının seçimi geçiş başlatır; kodun listeyi doldururken yaptığı değişiklik değil.
@@ -814,6 +816,67 @@ namespace Lidya.UI
                 await YeniSimulasyonAsync();
             else if (diyalog.AcilacakHesapId is { } id && id != _hesapId)
                 await SimulasyonaGecAsync(id);
+        }
+
+        /// <summary>
+        /// "PDF raporu al": kullanıcı kayıt yerini seçer, rapor verisi Business katmanında hazırlanır
+        /// (PortfoyRaporuHazirlayici), PortfoyRaporuPdf yalnızca çizer ve dosyaya yazar.
+        /// </summary>
+        private async Task PdfRaporuAlAsync()
+        {
+            if (_oturum is null)
+                return;
+
+            string dosyaYolu;
+            using (var diyalog = new SaveFileDialog
+                   {
+                       Title = "Portföy raporunu kaydet",
+                       Filter = "PDF dosyası (*.pdf)|*.pdf",
+                       DefaultExt = "pdf",
+                       AddExtension = true,
+                       OverwritePrompt = true,
+                       FileName = $"Lidya-Portfoy-Raporu-{DateTime.Now:yyyy-MM-dd-HHmm}.pdf",
+                       InitialDirectory = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
+                   })
+            {
+                if (diyalog.ShowDialog(this) != DialogResult.OK)
+                    return;
+                dosyaYolu = diyalog.FileName;
+            }
+
+            KontrolleriEtkinlestir(false);
+            await _kilit.WaitAsync();
+            try
+            {
+                var oturum = _oturum;
+                string kaynak = _kaynakSecenekleri[0].StartsWith("Kaynak — ", StringComparison.Ordinal)
+                    ? _kaynakSecenekleri[0]["Kaynak — ".Length..]
+                    : _kaynakSecenekleri[0];
+                var hazirlayici = new PortfoyRaporuHazirlayici(_hesaplayici);
+                await Task.Run(async () =>
+                {
+                    var rapor = await hazirlayici.HazirlaAsync(oturum.Hesaplar.Getir(_hesapId), kaynak);
+                    PortfoyRaporuPdf.Kaydet(rapor, dosyaYolu);
+                });
+                BasariYaz($"PDF raporu kaydedildi: {Path.GetFileName(dosyaYolu)}");
+            }
+            catch (IOException ex)
+            {
+                HataYaz($"PDF kaydedilemedi. Dosya başka bir programda açık olabilir. ({ex.Message})");
+            }
+            catch (UnauthorizedAccessException)
+            {
+                HataYaz("PDF kaydedilemedi: seçilen klasöre yazma izni yok. Başka bir klasör seçin.");
+            }
+            catch (Exception ex)
+            {
+                HataYaz(KullaniciMesaji(ex));
+            }
+            finally
+            {
+                _kilit.Release();
+                KontrolleriEtkinlestir(true);
+            }
         }
 
         // ---- ISimulasyonIslemleri: Simülasyonlar penceresinin istekleri (her biri veritabanı kilidini alır) ----
@@ -2122,6 +2185,7 @@ namespace Lidya.UI
             btnYeniSimulasyon.Enabled = etkin;
             lueSimulasyon.Enabled = etkin;
             btnSimulasyonlar.Enabled = etkin;
+            btnPdfRaporu.Enabled = etkin;
         }
 
         private void HataYaz(string mesaj)

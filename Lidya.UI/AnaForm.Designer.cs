@@ -40,6 +40,7 @@ namespace Lidya.UI
         private SimpleButton btnParaCek = null!;
         private LookUpEdit lueSimulasyon = null!;          // kayıtlı simülasyonlar; seçilince ona geçilir
         private SimpleButton btnSimulasyonlar = null!;     // "Simülasyonlar" yönetim penceresi
+        private SimpleButton btnPdfRaporu = null!;         // portföy raporunu PDF olarak kaydeder
 
         // ---- Sağ panel: emir formu ----
         private XtraScrollableControl panelSag = null!;   // pencere kısaysa kayar, hiçbir şey kesilmez
@@ -183,7 +184,7 @@ namespace Lidya.UI
         /// <summary>Araç şeridindeki kontrollerin ortak yüksekliği (seçici ve düğmeler aynı boyda).</summary>
         private const int AracYuksekligi = 28;
 
-        /// <summary>Üst panelin en üstündeki şerit: solda "Simülasyon: [liste] [Simülasyonlar…]", sağda para düğmeleri.</summary>
+        /// <summary>Üst panelin en üstündeki şerit: solda "Simülasyon: [liste] [Simülasyonlar…]", sağda PDF raporu ve para düğmeleri.</summary>
         private Control AracSeridi()
         {
             var serit = new Panel { Dock = DockStyle.Top, Height = 46 };
@@ -209,10 +210,13 @@ namespace Lidya.UI
             btnSimulasyonlar = new SimpleButton { Text = "Simülasyonlar…", Size = new Size(140, AracYuksekligi) };
             btnSimulasyonlar.ToolTip = "Tüm simülasyonları listele: aç, yeniden adlandır, sil, yeni başlat.";
 
+            btnPdfRaporu = new SimpleButton { Text = "PDF raporu al", Size = new Size(124, AracYuksekligi) };
+            btnPdfRaporu.ToolTip = "Açık simülasyonun portföy raporunu PDF dosyası olarak kaydet.";
+
             btnParaYatir = new SimpleButton { Text = "Para yatır", Size = new Size(104, AracYuksekligi) };
             btnParaCek = new SimpleButton { Text = "Para çek", Size = new Size(104, AracYuksekligi) };
 
-            serit.Controls.AddRange(new Control[] { baslik, lueSimulasyon, btnSimulasyonlar, btnParaYatir, btnParaCek });
+            serit.Controls.AddRange(new Control[] { baslik, lueSimulasyon, btnSimulasyonlar, btnPdfRaporu, btnParaYatir, btnParaCek });
 
             // Konumlar elle verilir: hepsi şeridin dikey ortasına oturur, sol grup ve sağ grup kenar boşluğundan başlar.
             // (Üst panelin Padding'i yalnızca kartlar içindir; şerit tam genişlikte olduğundan kenar boşluğu burada eklenir.)
@@ -228,6 +232,7 @@ namespace Lidya.UI
                 int sag = serit.Width - KartAraligi / 2;
                 btnParaCek.Location = new Point(sag - btnParaCek.Width, Y(btnParaCek));
                 btnParaYatir.Location = new Point(btnParaCek.Left - 8 - btnParaYatir.Width, Y(btnParaYatir));
+                btnPdfRaporu.Location = new Point(btnParaYatir.Left - 16 - btnPdfRaporu.Width, Y(btnPdfRaporu));
             }
             serit.Resize += (_, _) => Yerlestir();
             baslik.SizeChanged += (_, _) => Yerlestir();
