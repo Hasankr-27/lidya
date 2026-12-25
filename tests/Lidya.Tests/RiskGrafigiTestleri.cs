@@ -123,7 +123,7 @@ public class RiskGrafigiTestleri
 
         string ozet = RiskDagilimiMetni.CevrimdisiOzet(d.Risk);
 
-        Assert.Contains("En büyük pozisyon: THYAO, portföyün %32,7'i", ozet);
+        Assert.Contains("En büyük pozisyon: THYAO, portföydeki payı %32,7.", ozet);
         Assert.Contains("TRY %82,2 · USD %17,8", ozet);
         Assert.True(RiskDagilimiMetni.YuzdelerUyumluMu(ozet, d.Metin));
         Assert.False(RiskDagilimiMetni.TavsiyeIceriyorMu(ozet));

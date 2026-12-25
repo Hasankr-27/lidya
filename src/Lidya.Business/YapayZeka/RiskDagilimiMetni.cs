@@ -56,7 +56,7 @@ public static partial class RiskDagilimiMetni
         var s = new StringBuilder();
         s.AppendLine(giris);
         s.AppendLine(r.EnBuyukPozisyon is { } en
-            ? $"• En büyük pozisyon: {en.Sembol}, portföyün {en.AgirlikMetni}'i."
+            ? $"• En büyük pozisyon: {en.Sembol}, portföydeki payı {en.AgirlikMetni}."
             : "• Pozisyon yok; portföyün tamamı nakit.");
         s.AppendLine("• Pozisyon ağırlıkları: " + AgirlikListesi(r, " · "));
         s.AppendLine($"• Para birimi dağılımı (nakit {pb} sayılır): " + BirimListesi(r, " · "));
