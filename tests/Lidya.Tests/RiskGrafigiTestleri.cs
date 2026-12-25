@@ -87,6 +87,95 @@ public class RiskGrafigiTestleri
         Assert.Equal(60m, r.ParaBirimleri.Single(b => b.ParaBirimi == ParaBirimi.USD).Agirlik);   // nakit 600 / 1.000
     }
 
+    // ================= Para birimi riski =================
+
+    /// <summary>Hesap para biriminde değeri verilen tek pozisyon (fiyat/maliyet alanları bu hesapta kullanılmaz).</summary>
+    private static PozisyonDegeri Poz(string sembol, ParaBirimi fiyatBirimi, decimal deger) =>
+        new(sembol, 1, deger, fiyatBirimi, deger, deger, deger, 0m, 0m);
+
+    private static PortfoyOzeti Ozet(ParaBirimi hesapBirimi, decimal nakit, params PozisyonDegeri[] pozisyonlar)
+    {
+        decimal pozDeger = pozisyonlar.Sum(p => p.GuncelDeger);
+        return new PortfoyOzeti(hesapBirimi, nakit, [.. pozisyonlar], pozDeger, pozDeger, 0m);
+    }
+
+    private static decimal Pay(RiskDagilimi r, ParaBirimi birim) => r.ParaBirimleri.Single(b => b.ParaBirimi == birim).Agirlik;
+
+    [Theory]
+    [InlineData("USDTRY", ParaBirimi.USD)]
+    [InlineData("EURTRY", ParaBirimi.EUR)]
+    [InlineData("GBPTRY", ParaBirimi.GBP)]
+    [InlineData("CHFTRY", ParaBirimi.CHF)]
+    [InlineData("JPYTRY", ParaBirimi.JPY)]
+    public void DovizCifti_IlkParaBirimineSayilir_TryyeDegil(string sembol, ParaBirimi beklenen)
+    {
+        var r = RiskDagilimiHesaplayici.Hesapla(Ozet(ParaBirimi.TRY, 0m, Poz(sembol, ParaBirimi.TRY, 1_000m)));
+
+        Assert.Equal(beklenen, r.Pozisyonlar.Single().ParaBirimi);
+        Assert.Equal(100m, Pay(r, beklenen));
+        Assert.Equal(0m, Pay(r, ParaBirimi.TRY));   // fiyatı TL olsa da TL riski değildir
+    }
+
+    [Theory]
+    [InlineData("AAPL")]
+    [InlineData("MSFT")]
+    [InlineData("NVDA")]
+    [InlineData("TSLA")]
+    [InlineData("AMZN")]
+    public void AbdHissesi_UsdSayilir(string sembol)
+    {
+        var r = RiskDagilimiHesaplayici.Hesapla(Ozet(ParaBirimi.TRY, 0m, Poz(sembol, ParaBirimi.USD, 1_000m)));
+
+        Assert.Equal(ParaBirimi.USD, r.Pozisyonlar.Single().ParaBirimi);
+        Assert.Equal(100m, Pay(r, ParaBirimi.USD));
+    }
+
+    [Theory]
+    [InlineData("THYAO")]
+    [InlineData("GARAN")]
+    [InlineData("ASELS")]
+    [InlineData("EREGL")]
+    [InlineData("BIMAS")]
+    public void BistHissesi_TrySayilir(string sembol)
+    {
+        var r = RiskDagilimiHesaplayici.Hesapla(Ozet(ParaBirimi.TRY, 0m, Poz(sembol, ParaBirimi.TRY, 1_000m)));
+
+        Assert.Equal(ParaBirimi.TRY, r.Pozisyonlar.Single().ParaBirimi);
+        Assert.Equal(100m, Pay(r, ParaBirimi.TRY));
+    }
+
+    [Fact]
+    public void UsdHesapta_UsdTryPozisyonu_VeNakit_UsdSayilir()
+    {
+        // USD hesabında USDTRY tutmak: nakit de pozisyon da USD riski.
+        var r = RiskDagilimiHesaplayici.Hesapla(Ozet(ParaBirimi.USD, 300m, Poz("USDTRY", ParaBirimi.TRY, 700m)));
+
+        Assert.Equal(100m, Pay(r, ParaBirimi.USD));
+        Assert.Equal(0m, Pay(r, ParaBirimi.TRY));
+    }
+
+    [Fact]
+    public void KarisikPortfoy_DovizlerAyriSayilir_BuyuktenKucugeSiralanir()
+    {
+        // Toplam 10.000 TRY: EURTRY 4.010, THYAO 1.994 + nakit 1.000 = TRY 2.994, AAPL 1.400 + USDTRY 1.120 = USD 2.520,
+        // CHFTRY 272, GBPTRY 204. Eski (hatalı) hesap döviz çiftlerini TRY'ye sayıp TRY'yi %86,0 gösterirdi.
+        var r = RiskDagilimiHesaplayici.Hesapla(Ozet(ParaBirimi.TRY, 1_000m,
+            Poz("EURTRY", ParaBirimi.TRY, 4_010m),
+            Poz("THYAO", ParaBirimi.TRY, 1_994m),
+            Poz("AAPL", ParaBirimi.USD, 1_400m),
+            Poz("USDTRY", ParaBirimi.TRY, 1_120m),
+            Poz("CHFTRY", ParaBirimi.TRY, 272m),
+            Poz("GBPTRY", ParaBirimi.TRY, 204m)));
+
+        Assert.Equal(
+            new[] { (ParaBirimi.EUR, 40.1m), (ParaBirimi.TRY, 29.9m), (ParaBirimi.USD, 25.2m), (ParaBirimi.CHF, 2.7m), (ParaBirimi.GBP, 2.0m) },
+            r.ParaBirimleri.Select(b => (b.ParaBirimi, b.Agirlik)));
+        Assert.Equal(10_000m, r.ParaBirimleri.Sum(b => b.Deger));   // hiçbir tutar kaybolmaz ya da iki kez sayılmaz
+
+        Assert.Contains("EUR %40,1 | TRY %29,9 | USD %25,2 | CHF %2,7 | GBP %2,0", RiskDagilimiMetni.MetneCevir(r));
+        Assert.Contains("EUR %40,1 · TRY %29,9 · USD %25,2 · CHF %2,7 · GBP %2,0", RiskDagilimiMetni.CevrimdisiOzet(r));
+    }
+
     [Fact]
     public async Task Agirliklar_PortfoyOzetiyleBirebirAyni()
     {

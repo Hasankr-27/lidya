@@ -34,7 +34,8 @@ public static partial class RiskDagilimiMetni
         s.AppendLine($"{Baslik} (kullanıcı cevabının yanında bu rakamlarla çizilmiş bir halka ve bir çubuk grafik görüyor)");
         s.AppendLine($"Yüzdeler toplam portföy değerine (nakit dahil, {Tutar(r.ToplamDeger, pb)}) göredir.");
         s.AppendLine("Pozisyon ağırlıkları: " + AgirlikListesi(r, " | "));
-        s.AppendLine($"Para birimine göre dağılım (nakit {pb} sayılır): " + BirimListesi(r, " | "));
+        s.AppendLine($"Para birimine göre dağılım (nakit {pb} sayılır; döviz pozisyonu çiftin ilk para birimine sayılır, " +
+                     "ör. EURTRY → EUR): " + BirimListesi(r, " | "));
         s.AppendLine(r.EnBuyukPozisyon is { } en
             ? $"En büyük pozisyon: {en.Sembol}, portföydeki payı {en.AgirlikMetni}."
             : "En büyük pozisyon: yok (portföyün tamamı nakit).");
