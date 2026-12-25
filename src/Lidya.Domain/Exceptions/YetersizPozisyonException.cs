@@ -8,7 +8,14 @@ public class YetersizPozisyonException : LidyaException
     public decimal IstenenAdet { get; }
 
     public YetersizPozisyonException(string sembol, decimal mevcutAdet, decimal istenenAdet)
-        : base($"{sembol} için yetersiz pozisyon. Eldeki: {mevcutAdet}, satılmak istenen: {istenenAdet}.")
+        : this(sembol, mevcutAdet, istenenAdet,
+            $"{sembol} için yetersiz pozisyon. Eldeki: {mevcutAdet}, satılmak istenen: {istenenAdet}.")
+    {
+    }
+
+    /// <summary>Alt sınıflar kendi (daha açıklayıcı) mesajını verir.</summary>
+    protected YetersizPozisyonException(string sembol, decimal mevcutAdet, decimal istenenAdet, string mesaj)
+        : base(mesaj)
     {
         Sembol = sembol;
         MevcutAdet = mevcutAdet;

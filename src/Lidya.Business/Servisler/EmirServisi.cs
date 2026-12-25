@@ -5,6 +5,7 @@ using Lidya.Data.Depolar;
 using Lidya.Domain.Emirler;
 using Lidya.Domain.Enums;
 using Lidya.Domain.Exceptions;
+using Lidya.Domain.Modeller;
 
 namespace Lidya.Business.Servisler;
 
@@ -36,11 +37,18 @@ public class EmirServisi
     /// Yeni emri kaydeder. Emrin hesabı ve varlığı, aynı oturumdaki servislerden alınmış nesneler olmalıdır
     /// (HesapServisi.Getir, VarlikServisi.SembolIleGetir); emir doğrulaması emrin kendi constructor'ında yapılır.
     /// Güncel fiyatla tutar kontrolü de istenirse <see cref="EmirVerAsync"/> kullanılır.
+    ///
+    /// Satış emrinde kayıttan ÖNCE satılabilir adet kontrol edilir (bkz. SatisKontrolu): pozisyon − aynı varlıktaki
+    /// bekleyen satışlar. İstenen adet fazlaysa SatilabilirAdetAsildiException ile reddedilir, emir kaydedilmez.
+    /// Arayüzden de asistanın taslağından da gelen her emir bu metottan geçer.
     /// </summary>
     public Emir EmirVer(Emir emir)
     {
         if (emir.Durum != EmirDurumu.Bekliyor)
             throw new GecersizEmirException("Sadece bekleyen bir emir verilebilir.");
+
+        if (emir.Yon == EmirYonu.Sat)
+            SatisKontrolu.Dogrula(emir, emir.Hesap.Id == 0 ? [] : _emirler.HesabinEmirleri(emir.Hesap.Id));
 
         _kayitBirimi.TekSeferdeKaydet(() => _emirler.Ekle(emir));
         return emir;
@@ -56,6 +64,20 @@ public class EmirServisi
         await _motor.OnKontrolAsync(emir);
         return EmirVer(emir);
     }
+
+    /// <summary>Emir formunun önizlemesi için hesabın her varlıktaki satılabilir adedi (bkz. SatisKontrolu).</summary>
+    public IReadOnlyDictionary<string, SatilabilirAdet> SatilabilirAdetler(Hesap hesap) =>
+        SatisKontrolu.HepsiniHesapla(hesap, _emirler.HesabinEmirleri(hesap.Id));
+
+    /// <summary>
+    /// Veritabanındaki, satılabilir adet kuralına UYMAYAN bekleyen satış emirleri (tüm simülasyonlar).
+    /// Yalnızca listeler; hiçbir emri iptal etmez. Ne yapılacağına kullanıcı karar verir.
+    /// </summary>
+    public IReadOnlyList<UymayanSatisEmri> KuralaUymayanSatislar() =>
+        _emirler.BekleyenleriGetir()
+            .GroupBy(e => e.HesapId)
+            .SelectMany(g => SatisKontrolu.UymayanBekleyenSatislar(g.First().Hesap, g))
+            .ToList();
 
     // ---- Oku ----
 
