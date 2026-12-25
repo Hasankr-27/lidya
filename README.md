@@ -69,6 +69,7 @@ bakiye ve portföy güncellenir.
 - [x] Yapay zeka asistanı, 1. aşama: finans kavramlarını açıklar (Gemini, çevrimdışı yedek; alım-satım tavsiyesi vermez)
 - [x] Yapay zeka asistanı, 2. aşama: aktif simülasyonun portföy özeti (dağılım, yoğunlaşma, kâr/zarar)
 - [x] Yapay zeka asistanı, 3. aşama: Finnhub şirket bilgisi (haber, analist görünümü) ve görünüm kartı
+- [x] Yapay zeka asistanı, görsel risk cevabı: pozisyon ağırlığı ve para birimi grafikleri, Gemini yalnızca yorumlar
 - [ ] Gerçek BIST fiyatları (kapsam dışı; simülasyon olarak kalıyor)
 
 ### Teknolojiler
@@ -402,6 +403,21 @@ Soru ──▶ NiyetSiniflandirici ──portföy──▶ PortfoyOzetiUreticisi
 - Özet alınamazsa (simülasyon henüz yüklenmedi, veritabanı hatası) sohbet durmaz; modele "sayı verme" notu gider.
   Çevrimdışı yedek, özet varsa yorum yapmadan özetin kendisini gösterir.
 - Portföy verisiyle üretilen cevabın başlığında **"portföy verisiyle"** yazar.
+
+### Görsel risk cevabı
+
+"Portföyümde risk nerede yoğunlaşıyor?" (ya da aynı hazır soru) sorulunca cevabın üstünde bir **grafik kartı**
+çıkar: pozisyon ağırlıkları için halka grafik, para birimi dağılımı (TRY / USD) için çubuk grafik (DevExpress
+`ChartControl`, Grafik sekmesiyle aynı tema ve rozet renkleri).
+
+- **Hesap iş katmanında** (`RiskDagilimiHesaplayici`): her pozisyonun ağırlığı, para birimine göre dağılım (nakit
+  hesabın para biriminde sayılır), en büyük pozisyonun payı. Yüzdeler toplam portföy değerine (nakit dahil) göredir.
+- **Grafik ve metin aynı rakamları gösterir**: portföy özeti ile risk dağılımı tek bir anlık hesaptan üretilir
+  (`PortfoyOzetiUreticisi.RiskIleUretAsync`); grafik etiketleri de, Gemini'ye giden metin de aynı nesneden okunur.
+- **Gemini yalnızca yorum yazar**: rakamları değiştirmemesi ve ne yapılacağını söylememesi istenir. Cevapta
+  verilmeyen bir yüzde (ör. yuvarlanmış "%33") ya da "azaltmalısın" gibi bir tavsiye varsa yorum gösterilmez,
+  yerine koddan yazılmış özet konur (`RiskDagilimiMetni`).
+- **Gemini'ye ulaşılamazsa** grafik yine görünür, yanında çevrimdışı özet çıkar.
 
 ### Varlık soruları: tavsiye yerine veri
 
