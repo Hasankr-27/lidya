@@ -170,7 +170,8 @@ namespace Lidya.UI
             // yalnızca emir formu doldurulur (TaslagiFormaAktar); emri kullanıcı "Emir ver" ile kendisi verir.
             _asistanPaneli = new AsistanPaneli(
                 AsistanServisi.Kur(_http, KomisyonOrani, PortfoyOzetiAlAsync, VarlikOzetiAlAsync, _uygulamaGunlugu,
-                    piyasaGorunumuKaynagi: PiyasaGorunumuAlAsync, emirOrtamiKaynagi: EmirOrtamiAlAsync),
+                    piyasaGorunumuKaynagi: PiyasaGorunumuAlAsync, emirOrtamiKaynagi: EmirOrtamiAlAsync,
+                    riskKaynagi: RiskAlAsync),
                 seciliSembol: () => (lueVarlik.GetSelectedDataRow() as VarlikSatiri)?.Sembol,
                 taslagiFormaAktar: TaslagiFormaAktar) { Dock = DockStyle.Fill };
             tabAsistan.Controls.Add(_asistanPaneli);
@@ -517,6 +518,29 @@ namespace Lidya.UI
             try
             {
                 return await Task.Run(() => _ozetUreticisi.UretAsync(oturum, hesapId), iptal);
+            }
+            finally
+            {
+                _kilit.Release();
+            }
+        }
+
+        /// <summary>
+        /// Asistanın risk sorusu ("Portföyümde risk nerede yoğunlaşıyor?") için portföy özeti + risk dağılımı. İkisi tek bir
+        /// anlık hesaptan gelir; grafik kartı ve asistanın metni aynı rakamları gösterir. Kilit ve arka plan kuralı
+        /// PortfoyOzetiAlAsync ile aynı. Simülasyon açılmadıysa null: grafik çizilmez, asistan sayı vermez.
+        /// </summary>
+        private async Task<PortfoyRiskDegerlendirmesi?> RiskAlAsync(CancellationToken iptal)
+        {
+            var oturum = _oturum;
+            int hesapId = _hesapId;
+            if (oturum is null || hesapId == 0)
+                return null;
+
+            await _kilit.WaitAsync(iptal);
+            try
+            {
+                return await Task.Run(() => _ozetUreticisi.RiskIleUretAsync(oturum, hesapId), iptal);
             }
             finally
             {

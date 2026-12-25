@@ -18,6 +18,7 @@ namespace Lidya.UI;
 ///   │                                              (kullanıcı balonu, sağda)      │
 ///   │ Veriler getiriliyor... → Asistan yazıyor...                                 │
 ///   │ [Görünüm kartı: analist, fiyat hedefi, teknik — koddan hesaplanır]           │
+///   │ [Risk kartı: pozisyon ağırlıkları halkası + para birimi çubukları — risk sorusunda] │
 ///   │ (asistanın açıklaması)                                                      │
 ///   │ (haber başlıkları balonu: kaynak ve tarihleriyle, varsa)                    │
 ///   ├ Hazır sorular                                                         [▼/▲] ┤  ← GroupControl, açılır kapanır
@@ -578,6 +579,9 @@ public sealed class AsistanPaneli : XtraUserControl
     {
         foreach (var kart in cevap.Kartlar ?? [])
             OgeEkle($"Görünüm · {kart.Sembol} · bilgi amaçlıdır", new GorunumKartiKontrolu(kart, _kartZemini));
+        // Risk sorusu: halka + çubuk grafik. Asistanın metni (Gemini ya da koddan özet) aynı rakamlarla hemen altında.
+        if (cevap.Risk is { } risk)
+            OgeEkle("Risk dağılımı · koddan hesaplandı · bilgi amaçlıdır", new RiskGrafigiKarti(risk, _kartZemini));
     }
 
     /// <summary>Her öğe (balon ya da kart) üstünde küçük bir etiketle eklenir; yerleşim öğenin türünü bilmez.</summary>
@@ -614,7 +618,7 @@ public sealed class AsistanPaneli : XtraUserControl
         foreach (var (ust, balon) in _ogeler)
         {
             // Kartlar (görünüm, emir taslağı) daha geniş yer alır (en az 640 px, alan izin verdikçe).
-            balon.Size = balon.BoyutHesapla(balon is GorunumKartiKontrolu or EmirTaslagiKarti ? Math.Min(genislik, Math.Max(enGenis, 640)) : enGenis);
+            balon.Size = balon.BoyutHesapla(balon is GorunumKartiKontrolu or EmirTaslagiKarti or RiskGrafigiKarti ? Math.Min(genislik, Math.Max(enGenis, 640)) : enGenis);
             int x = balon.KullanicininMi ? Kenar + genislik - balon.Width : Kenar;
             int ustX = balon.KullanicininMi ? Kenar + genislik - ust.Width : Kenar + 2;
 
