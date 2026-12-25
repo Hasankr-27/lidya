@@ -78,7 +78,8 @@ public sealed class DogalDilEmirServisi
                 tahmin = null;   // fiyat/kur sorunu: taslak yine gösterilir, tutar "hesaplanamadı" yazılır
             }
 
-            return new EmirTaslagiSonucu(karar.Taslak, emir.GetType().Name, tahmin, OzetMetni(karar.Taslak!, emir, tahmin));
+            return new EmirTaslagiSonucu(karar.Taslak, emir.GetType().Name, tahmin, OzetMetni(karar.Taslak!, emir, tahmin),
+                ortam.Hesap.Id);   // hangi simülasyonda hazırlandı: başka simülasyonda forma aktarılamaz
         }
         catch (OperationCanceledException) when (iptal.IsCancellationRequested)
         {
@@ -136,9 +137,26 @@ public sealed class DogalDilEmirServisi
 /// boşsa <see cref="Metin"/> kullanıcıya sorulan sorudur. Hiçbir durumda emir kaydedilmiş değildir.
 /// </summary>
 /// <param name="EmirSinifi">Taslaktan üretilen Emir alt sınıfının adı: "PiyasaEmri", "LimitEmri" veya "StopEmri".</param>
-public sealed record EmirTaslagiSonucu(EmirTaslagi? Taslak, string? EmirSinifi, EmirTahmini? Tahmin, string Metin)
+/// <param name="HesapId">Taslağın hazırlandığı simülasyonun (hesabın) Id'si; taslak yoksa null.</param>
+public sealed record EmirTaslagiSonucu(EmirTaslagi? Taslak, string? EmirSinifi, EmirTahmini? Tahmin, string Metin, int? HesapId = null)
 {
+    public const string BaskaSimulasyonMesaji =
+        "Bu emir taslağı başka bir simülasyonda hazırlandı; bu simülasyonda forma aktarılamaz. Emri yeniden yazın.";
+
     public bool OnayBekliyor => Taslak is not null;
+
+    /// <summary>
+    /// Taslak forma aktarılmadan önce çağrılır: taslak, şu an açık olan simülasyonda hazırlanmış olmalı. Başka bir
+    /// simülasyonun taslağı (tahmini tutar, bakiye ve pozisyon o hesaba göre hesaplandı) forma aktarılamaz.
+    /// </summary>
+    /// <exception cref="GecersizEmirException">Onay bekleyen taslak yok ya da taslak başka bir simülasyona ait.</exception>
+    public void FormaAktarimiDogrula(int aktifHesapId)
+    {
+        if (Taslak is null)
+            throw new GecersizEmirException("Forma aktarılacak bir emir taslağı yok.");
+        if (HesapId != aktifHesapId)
+            throw new GecersizEmirException(BaskaSimulasyonMesaji);
+    }
 
     public static EmirTaslagiSonucu Sor(string soru) => new(null, null, null, soru);
 }

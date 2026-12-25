@@ -383,6 +383,12 @@ Kullanıcı kendi portföyünü sorduğunda ("Nakit oranım ne?", "En çok nered
 kısa bir **metin özetini** sistem talimatının sonuna ekler. Genel bilgi sorusunda ("Limit emri nedir?") özet
 **eklenmez**; veritabanına bile gidilmez. Böylece gereksiz veri gönderilmez ve token harcanmaz.
 
+**Simülasyon değişince sohbet sıfırlanır** (geçiş, yeni simülasyon, açık simülasyonun silinmesi): ekran temizlenir,
+karşılama mesajı ve "Simülasyon değişti: <ad>" satırı gösterilir, Gemini'ye giden geçmiş silinir
+(`AsistanServisi.SimulasyonDegisti`). O an beklenen cevap eski simülasyona ait olduğundan gösterilmez ve geçmişe
+eklenmez. Emir taslağı hazırlandığı simülasyonu taşır; başka bir simülasyonda forma aktarılamaz
+(`EmirTaslagiSonucu.FormaAktarimiDogrula`).
+
 ```
 Soru ──▶ NiyetSiniflandirici ──portföy──▶ PortfoyOzetiUreticisi (aktif hesap) ──▶ talimat + özet ──▶ Gemini / yedek
                     └──────────genel────────────────────────────────────────────▶ talimat ─────────▶ Gemini / yedek

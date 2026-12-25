@@ -59,6 +59,9 @@ public sealed class AsistanServisi
     private readonly Func<CancellationToken, Task<PortfoyRiskDegerlendirmesi?>>? _riskKaynagi;
     private readonly List<SohbetMesaji> _gecmis = new();
 
+    /// <summary>Sohbet her sıfırlandığında artar; soru sorulurken alınır, cevap gelince karşılaştırılır.</summary>
+    private int _sohbetNo;
+
     /// <param name="portfoyOzetiKaynagi">
     /// Aktif simülasyonun özet metnini veren fonksiyon (bkz. PortfoyOzetiUreticisi). Yalnızca portföy sorusunda çağrılır;
     /// null dönerse (ör. henüz simülasyon açılmadı) özet eklenmez. Verilmezse asistan yalnızca genel bilgi verir.
@@ -130,9 +133,11 @@ public sealed class AsistanServisi
     /// model çağrılırken <see cref="DurumYaziyor"/>. Arayüz bununla bekleme balonunun yazısını değiştirir.
     /// </param>
     /// <exception cref="GecersizSoruException">Soru boş veya çok uzun.</exception>
+    /// <exception cref="SohbetSifirlandiException">Cevap beklenirken sohbet sıfırlandı (ör. simülasyon değişti).</exception>
     public async Task<SohbetMesaji> SorAsync(string soru, CancellationToken iptal = default, IProgress<string>? durum = null)
     {
         soru = Dogrula(soru);
+        int sohbetNo = _sohbetNo;   // cevap gelene kadar sohbet sıfırlanırsa cevap geçmişe eklenmez
 
         SonNiyet = NiyetSiniflandirici.Siniflandir(soru);
         SonOzetHatasi = null;
@@ -143,8 +148,7 @@ public sealed class AsistanServisi
             durum?.Report(DurumTaslakHazirlaniyor);
             var sonuc = await _emirTaslaklari.TaslakOlusturAsync(soru, iptal);
             var taslakMesaji = SohbetMesaji.Asistandan(sonuc.Metin, _emirTaslaklari.AktifKaynak) with { EmirTaslagi = sonuc };
-            _gecmis.Add(SohbetMesaji.Kullanicidan(soru));
-            _gecmis.Add(taslakMesaji);
+            GecmiseEkle(sohbetNo, soru, taslakMesaji);
             return taslakMesaji;
         }
         bool portfoyIfadesi = NiyetSiniflandirici.PortfoyIfadesiVarMi(soru);
@@ -219,9 +223,20 @@ public sealed class AsistanServisi
             Varliklar = varliklar, Haberler = haberler, Kartlar = kartlar, PiyasaVerisiKullanildi = piyasaEklendi,
             HaberNotlari = haberNotlari, Risk = risk?.Risk,
         };
-        _gecmis.Add(SohbetMesaji.Kullanicidan(soru));
-        _gecmis.Add(cevapMesaji);
+        GecmiseEkle(sohbetNo, soru, cevapMesaji);
         return cevapMesaji;
+    }
+
+    /// <summary>
+    /// Soru ile cevabı geçmişe birlikte ekler. Soru sorulduktan sonra sohbet sıfırlandıysa (simülasyon değişti) cevap
+    /// eski simülasyona aittir: geçmişe eklenmez, çağıran tarafa da SohbetSifirlandiException ile bildirilir.
+    /// </summary>
+    private void GecmiseEkle(int sohbetNo, string soru, SohbetMesaji cevap)
+    {
+        if (sohbetNo != _sohbetNo)
+            throw new SohbetSifirlandiException();
+        _gecmis.Add(SohbetMesaji.Kullanicidan(soru));
+        _gecmis.Add(cevap);
     }
 
     /// <summary>
@@ -381,8 +396,21 @@ public sealed class AsistanServisi
     /// <summary>Modele gönderilecek bağlam: geçmişin son 10 mesajı (kopyası).</summary>
     public List<SohbetMesaji> BaglamMesajlari() => _gecmis.TakeLast(BaglamMesajSayisi).ToList();
 
-    /// <summary>Sohbeti siler (yalnızca bellekteki geçmiş).</summary>
-    public void Temizle() => _gecmis.Clear();
+    /// <summary>
+    /// Sohbeti siler (yalnızca bellekteki geçmiş). Bir sonraki soruda modele hiç eski mesaj gitmez. O an cevabı
+    /// beklenen bir soru varsa, cevabı geldiğinde geçmişe eklenmez (bkz. GecmiseEkle).
+    /// </summary>
+    public void Temizle()
+    {
+        _gecmis.Clear();
+        _sohbetNo++;
+    }
+
+    /// <summary>
+    /// Aktif simülasyon değişti (geçiş, yeni simülasyon ya da açık simülasyonun silinmesi): eski sohbetteki portföy
+    /// rakamları ve emir taslakları başka bir hesaba ait olduğundan Gemini'ye giden geçmiş sıfırlanır.
+    /// </summary>
+    public void SimulasyonDegisti() => Temizle();
 
     private static string Dogrula(string? soru)
     {

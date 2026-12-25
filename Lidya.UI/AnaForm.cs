@@ -645,6 +645,19 @@ namespace Lidya.UI
         /// </summary>
         private void TaslagiFormaAktar(EmirTaslagiKarti kart)
         {
+            // Taslak başka bir simülasyonda hazırlandıysa (tahmini tutar, bakiye o hesaba göre) forma yazılmaz.
+            // Kural Business'ta: EmirTaslagiSonucu.FormaAktarimiDogrula.
+            try
+            {
+                kart.Sonuc.FormaAktarimiDogrula(_hesapId);
+            }
+            catch (GecersizEmirException ex)
+            {
+                kart.Aktarilamadi(ex.Message);
+                HataYaz(ex.Message);
+                return;
+            }
+
             var taslak = kart.Taslak;
             var tr = CultureInfo.GetCultureInfo("tr-TR");
             rgMiktarTuru.EditValue = MiktarAdet;
@@ -721,6 +734,7 @@ namespace Lidya.UI
         private void HesapEkranDurumunuSifirla()
         {
             _grafik.PortfoyuTemizle();
+            _formdakiTaslak = null;   // eski simülasyonun taslak kartı asistan sıfırlanınca kaldırılır
             _oncekiPortfoyDegeri = null;
             _oncekiKarZarar = null;
             _portfoyYonu = 0;
@@ -743,6 +757,7 @@ namespace Lidya.UI
                 var hesap = await YeniHesapAcAsync(baslangic);
                 HesapEkranDurumunuSifirla();
                 HesabiGoster(hesap);
+                _asistanPaneli.SimulasyonDegisti(hesap.Ad);
                 await SeciciyiTazeleAsync();
                 await TumunuYenileAsync();
                 BasariYaz($"{hesap.Ad} {SatirDonusturucu.Para(baslangic, hesap.ParaBirimi)} ile başladı.");
@@ -799,6 +814,7 @@ namespace Lidya.UI
             var hesap = await Task.Run(() => oturum.Hesaplar.Ac(hesapId));
             HesapEkranDurumunuSifirla();
             HesabiGoster(hesap);
+            _asistanPaneli.SimulasyonDegisti(hesap.Ad);   // geçiş ve açık simülasyonun silinmesi buradan geçer
             await SeciciyiTazeleAsync();
             await TumunuYenileAsync();
         }
