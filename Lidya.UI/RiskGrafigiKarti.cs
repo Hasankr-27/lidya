@@ -20,7 +20,7 @@ namespace Lidya.UI;
 ///   ┃ Yüzdeler toplam portföy değerine (nakit dahil) göredir. Yatırım tavsiyesi değildir.
 ///
 /// Renkler Grafik sekmesiyle ve sembol rozetleriyle aynı kaynaktan (Tema): ABD pozisyonları mavi, BIST yeşil,
-/// döviz sarı tonlarında; nakit soluk gri. Para birimi çubuklarında TRY yeşil (BIST), USD mavi (ABD).
+/// döviz sarı tonlarında; nakit soluk gri. Para birimi çubuklarında TRY yeşil (BIST), USD mavi (ABD), diğer dövizler sarı.
 /// </summary>
 public sealed class RiskGrafigiKarti : SohbetOgesi
 {
@@ -145,8 +145,9 @@ public sealed class RiskGrafigiKarti : SohbetOgesi
         grafik.Series.Add(seri);
 
         // Lejant: "THYAO  %32,7" — yüzde metni Business katmanından hazır gelir (asistanın metniyle aynı biçim).
+        // RightOutside: lejant halkanın DIŞINDA, sağında durur; halka kalan alana küçülür, ikisi üst üste binmez.
         grafik.Legend.Visibility = DefaultBoolean.True;
-        grafik.Legend.AlignmentHorizontal = LegendAlignmentHorizontal.Right;
+        grafik.Legend.AlignmentHorizontal = LegendAlignmentHorizontal.RightOutside;
         grafik.Legend.AlignmentVertical = LegendAlignmentVertical.Center;
         grafik.Legend.BackColor = _zemin;
         grafik.Legend.Border.Visibility = DefaultBoolean.False;
@@ -157,13 +158,13 @@ public sealed class RiskGrafigiKarti : SohbetOgesi
         return grafik;
     }
 
-    /// <summary>Para birimi dağılımı: yatay çubuklar (TRY, USD), eksen %0–100.</summary>
+    /// <summary>Para birimi dağılımı: yatay çubuklar (büyükten küçüğe), eksen %0–100.</summary>
     private ChartControl CubukGrafigiOlustur()
     {
         var grafik = GrafikIskeleti("Para birimi dağılımı");
         var seri = new Series("Para birimi", ViewType.Bar) { ArgumentScaleType = ScaleType.Qualitative };
 
-        // Çubuklar yukarıdan aşağıya TRY, USD sırasıyla okunsun diye ters eklenir (döndürülmüş eksen alttan başlar).
+        // Çubuklar yukarıdan aşağıya büyükten küçüğe okunsun diye ters eklenir (döndürülmüş eksen alttan başlar).
         foreach (var b in _risk.ParaBirimleri.Reverse())
             seri.Points.Add(new SeriesPoint(b.ParaBirimi.ToString(), (double)b.Agirlik) { Color = BirimRengi(b.ParaBirimi), Tag = b.AgirlikMetni });
 
@@ -241,7 +242,11 @@ public sealed class RiskGrafigiKarti : SohbetOgesi
     {
         ParaBirimi.TRY => Tema.RozetBIST,
         ParaBirimi.USD => Tema.RozetABD,
-        _ => Tema.RozetDoviz,
+        // Diğer dövizler (döviz çiftlerinden gelir) sarı tonlarında; her biri bir ton farklı.
+        ParaBirimi.EUR => Tema.RozetDoviz,
+        ParaBirimi.GBP => Tema.Karistir(Tema.RozetDoviz, Tema.Zemin, 0.30),
+        ParaBirimi.CHF => Tema.Karistir(Tema.RozetDoviz, Color.White, 0.35),
+        _ => Tema.Karistir(Tema.RozetDoviz, Tema.Zemin, 0.55),
     };
 
     /// <summary>
