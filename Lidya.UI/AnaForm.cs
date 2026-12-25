@@ -101,6 +101,9 @@ namespace Lidya.UI
         /// <summary>Son ekran tazelemesindeki nakit; emir önizlemesi "işlem sonrası nakit"i bundan hesaplar.</summary>
         private decimal _sonNakit;
 
+        /// <summary>Her varlıkta satılabilir adet (pozisyon − bekleyen satışlar); Business hesaplar, önizleme gösterir.</summary>
+        private IReadOnlyDictionary<string, SatilabilirAdet> _satilabilir = new Dictionary<string, SatilabilirAdet>();
+
         /// <summary>
         /// Veritabanı bağlamı (DbContext) aynı anda iki iş tarafından kullanılamaz. Açılış, fiyat akışı turu ve
         /// emir verme bu kilidi alır; böylece biri bitmeden diğeri başlamaz.
@@ -131,7 +134,8 @@ namespace Lidya.UI
             IReadOnlyList<FiyatKaydi> YeniFiyatKayitlari,
             int BekleyenEmirSayisi,
             string KaynakMetni,
-            string KaynakAyrintisi);
+            string KaynakAyrintisi,
+            IReadOnlyDictionary<string, SatilabilirAdet> Satilabilir);
 
         public AnaForm()
         {
@@ -1313,9 +1317,15 @@ namespace Lidya.UI
         /// </summary>
         private void OnizlemeyiGuncelle()
         {
-            if (lueVarlik.GetSelectedDataRow() is null || string.IsNullOrWhiteSpace(txtAdet.Text))
+            var secili = lueVarlik.GetSelectedDataRow() as VarlikSatiri;
+            bool satis = rgYon.EditValue is EmirYonu.Sat;
+            if (secili is null || string.IsNullOrWhiteSpace(txtAdet.Text))
             {
-                OnizlemeYaz(TutarIleMi ? "Tutarı girin; kaç adet alınacağı burada görünecek." : "", uyari: false);
+                // Satış seçiliyse adet yazılmadan da satılabilir adet görünsün.
+                string bos = satis && secili is not null
+                    ? SatilabilirMetni(Satilabilir(secili.Sembol), secili.TurDeger)
+                    : TutarIleMi ? "Tutarı girin; kaç adet alınacağı burada görünecek." : "";
+                OnizlemeYaz(bos, uyari: satis && secili is not null && Satilabilir(secili.Sembol).Adet <= 0);
                 return;
             }
 
@@ -1363,8 +1373,33 @@ namespace Lidya.UI
                 ? $"Nakit yetersiz! {P(-o.KalanNakit)} eksik."
                 : $"İşlem sonrası nakit: {P(o.KalanNakit)}";
 
+            if (yon == EmirYonu.Sat)
+            {
+                // Satış: satılabilir adet (pozisyon − bekleyen satışlar). Yetmiyorsa Business'ın reddedeceği mesaj önceden görünür.
+                var s = Satilabilir(varlik.Sembol);
+                if (!s.Yeterli(adet))
+                {
+                    string red = SatilabilirAdetAsildiException.Mesaj(s.Sembol, s.PozisyonAdedi, s.BekleyenSatisAdedi, s.Adet);
+                    OnizlemeYaz(s.PozisyonAdedi <= 0 ? red : $"{red}\n{SatilabilirMetni(s, varlik.TurDeger)}", uyari: true);
+                    return;
+                }
+                OnizlemeYaz($"{ilkSatir}\n{ikinciSatir}\n{ucuncuSatir}\n{SatilabilirMetni(s, varlik.TurDeger)}", uyari: false);
+                return;
+            }
+
             OnizlemeYaz($"{ilkSatir}\n{ikinciSatir}\n{ucuncuSatir}", uyari: o.NakitYetersiz);
         }
+
+        /// <summary>Seçili hesapta varlığın satılabilir adedi; hiç pozisyon ve bekleyen satış yoksa sıfır.</summary>
+        private SatilabilirAdet Satilabilir(string sembol) =>
+            _satilabilir.TryGetValue(sembol, out var s) ? s : new SatilabilirAdet(sembol, 0m, 0m);
+
+        /// <summary>"Satılabilir: 4 adet (pozisyon 10, bekleyen satış 6)" ya da "THYAO pozisyonunuz yok."</summary>
+        private static string SatilabilirMetni(SatilabilirAdet s, VarlikTuru tur) =>
+            s.PozisyonAdedi <= 0
+                ? $"{s.Sembol} pozisyonunuz yok; satış emri verilemez."
+                : $"Satılabilir: {SatirDonusturucu.Adet(s.Adet, tur)} adet (pozisyon {SatirDonusturucu.Adet(s.PozisyonAdedi, tur)}, " +
+                  $"bekleyen satış {SatirDonusturucu.Adet(s.BekleyenSatisAdedi, tur)})";
 
         private void OnizlemeYaz(string metin, bool uyari)
         {
@@ -1418,6 +1453,7 @@ namespace Lidya.UI
             YetersizBakiyeException b =>
                 $"Bakiye yetersiz. Hesapta {SatirDonusturucu.Para(b.MevcutBakiye, b.ParaBirimi)} var, " +
                 $"bu emir için {SatirDonusturucu.Para(b.GerekenTutar, b.ParaBirimi)} gerekiyor.",
+            SatilabilirAdetAsildiException s => s.Message,   // "THYAO pozisyonunuz yok, satış emri verilemez." vb.
             YetersizPozisyonException p =>
                 $"Elinizde yeterli {p.Sembol} yok. Eldeki adet: {p.MevcutAdet.ToString("0.####", Tr)}, " +
                 $"satılmak istenen: {p.IstenenAdet.ToString("0.####", Tr)}.",
@@ -1458,6 +1494,7 @@ namespace Lidya.UI
             _portfoySembolleri = veri.Pozisyonlar.Select(p => p.Sembol).ToHashSet(StringComparer.OrdinalIgnoreCase);
             _pozisyonSatirlari = veri.Pozisyonlar.ToDictionary(p => p.Sembol, StringComparer.OrdinalIgnoreCase);
             _islemSatirlari = veri.Islemler;   // grafikteki alış/satış işaretleri için
+            _satilabilir = veri.Satilabilir;
             _seviyeler = veri.Seviyeler;
             foreach (var kayit in veri.YeniFiyatKayitlari)
                 GrafigeKayitEkle(kayit);
@@ -1554,7 +1591,8 @@ namespace Lidya.UI
                 .OfType<GrafikSeviyesi>());
 
             return new EkranVerisi(ozet, pozisyonSatirlari, emirSatirlari, islemSatirlari, varlikSatirlari, seviyeler, yeniKayitlar,
-                emirler.Count(e => e.Durum == EmirDurumu.Bekliyor), kaynakMetni, kaynakAyrintisi);
+                emirler.Count(e => e.Durum == EmirDurumu.Bekliyor), kaynakMetni, kaynakAyrintisi,
+                SatisKontrolu.HepsiniHesapla(hesap, emirler));   // emir formunun satış önizlemesi için
         }
 
         /// <summary>Tek bir varlığın fiyatı; alınamazsa null (grid'de "alınamadı" yazar, uygulama durmaz).</summary>

@@ -49,7 +49,7 @@ bakiye ve portföy güncellenir.
 - Üç emir türü: **piyasa** (hemen), **limit** (alışta fiyat limite inince, satışta limite çıkınca), **stop** (satışta fiyat stopun altına düşünce, alışta stopun üstüne çıkınca).
 - Varlıklar (kripto yok): **ABD hisseleri** (AAPL, MSFT, NVDA, TSLA, AMZN — USD), **BIST hisseleri** (THYAO, GARAN, ASELS, EREGL, BIMAS — TRY) ve **döviz çiftleri** (USDTRY, EURTRY, GBPTRY, CHFTRY, JPYTRY).
 - Her hesabın tek para birimi var (varsayılan TRY); emir maliyeti ve portföy değeri kur servisiyle hesap para birimine çevrilir.
-- Hesap bakiyesi ve pozisyon (adet, ortalama maliyet) takibi, isteğe bağlı komisyon; yetersiz bakiye veya pozisyonda emir iptal edilir.
+- Hesap bakiyesi ve pozisyon (adet, ortalama maliyet) takibi, isteğe bağlı komisyon. Satış emri (piyasa, limit, stop) kaydedilmeden önce kontrol edilir: satılabilir adet = pozisyon − aynı varlıktaki bekleyen satışlar; fazlası reddedilir ("THYAO pozisyonunuz yok, satış emri verilemez." / "En fazla X adet satabilirsiniz (Y adet bekleyen satış emrinde)."). Emir formu satış seçiliyken satılabilir adedi gösterir. İşlem anında yetersiz bakiye veya pozisyon olursa emir iptal edilir.
 - Portföy özeti: pozisyonların güncel değeri ve kâr/zararı.
 - **PDF portföy raporu**: üst şeritteki "PDF raporu al" düğmesi; simülasyon adı, tarih, nakit, pozisyon tablosu
   (sembol, adet, ortalama maliyet, güncel fiyat, değer, K/Z, K/Z %), toplamlar, veri kaynağı ve "yatırım tavsiyesi
