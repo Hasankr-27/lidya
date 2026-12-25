@@ -45,10 +45,31 @@ public class PortfoyOzetiUreticisi
         return MetneCevir(await HesaplaAsync(hesap, bekleyenler, islemler));
     }
 
-    /// <summary>Güncel fiyatları alıp sayıları hesaplar.</summary>
-    public async Task<PortfoyBaglami> HesaplaAsync(Hesap hesap, IEnumerable<Emir> emirler, IEnumerable<Islem> islemler)
+    /// <summary>
+    /// Risk sorusu için: portföy özeti metni + risk dağılımı. İkisi de TEK bir PortfoyOzeti'nden hesaplanır; fiyatlar
+    /// arada değişse bile modele giden metindeki yüzdeler ile grafikteki yüzdeler birebir aynı kalır.
+    /// </summary>
+    public async Task<PortfoyRiskDegerlendirmesi> RiskIleUretAsync(LidyaOturumu oturum, int hesapId)
     {
+        var hesap = oturum.Hesaplar.Getir(hesapId);
+        var bekleyenler = oturum.Emirler.HesabinEmirleri(hesapId).Where(e => e.Durum == EmirDurumu.Bekliyor);
+        var islemler = oturum.Islemler.HesabinIslemleri(hesapId);
         var ozet = await _hesaplayici.HesaplaAsync(hesap);
+        var baglam = await HesaplaAsync(hesap, ozet, bekleyenler, islemler);
+        return RiskIleMetneCevir(baglam, RiskDagilimiHesaplayici.Hesapla(ozet));
+    }
+
+    /// <summary>Portföy özeti metninin sonuna risk bölümünü ekler.</summary>
+    public static PortfoyRiskDegerlendirmesi RiskIleMetneCevir(PortfoyBaglami baglam, RiskDagilimi risk) =>
+        new(MetneCevir(baglam) + Environment.NewLine + Environment.NewLine + RiskDagilimiMetni.MetneCevir(risk), risk);
+
+    /// <summary>Güncel fiyatları alıp sayıları hesaplar.</summary>
+    public async Task<PortfoyBaglami> HesaplaAsync(Hesap hesap, IEnumerable<Emir> emirler, IEnumerable<Islem> islemler) =>
+        await HesaplaAsync(hesap, await _hesaplayici.HesaplaAsync(hesap), emirler, islemler);
+
+    /// <summary>Önceden hesaplanmış portföy değeriyle bekleyen emirlerin fiyatlarını alıp sayıları hesaplar.</summary>
+    private async Task<PortfoyBaglami> HesaplaAsync(Hesap hesap, PortfoyOzeti ozet, IEnumerable<Emir> emirler, IEnumerable<Islem> islemler)
+    {
 
         // Bekleyen emirlerin seviyeye uzaklığı için güncel fiyat (portföyde olmayan varlıklar da olabilir).
         var bekleyenler = emirler.Where(e => AyniHesap(hesap, e.HesapId, e.Hesap) && e.Durum == EmirDurumu.Bekliyor).ToList();

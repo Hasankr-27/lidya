@@ -9,6 +9,8 @@ namespace Lidya.Business.YapayZeka;
 ///   - Soruyu doğrular (boş veya çok uzun olamaz).
 ///   - Modele tüm geçmişi değil, yalnızca son <see cref="BaglamMesajSayisi"/> mesajı bağlam olarak gönderir.
 ///   - Soru portföyle ilgiliyse (NiyetSiniflandirici) aktif simülasyonun özetini sistem talimatının sonuna ekler.
+///     Risk sorusunda ("Portföyümde risk nerede yoğunlaşıyor?") özete risk dağılımı da eklenir ve cevapla birlikte
+///     arayüze verilir (grafik kartı); modelin cevabı aynı rakamları kullanmıyorsa koddan özet gösterilir.
 ///   - Soru bir varlık için tavsiye/değerlendirme istiyorsa ("AAPL alayım mı?") o varlığın özetini ekler;
 ///     birden fazla varlık geçiyorsa en fazla <see cref="NiyetSiniflandirici.EnFazlaVarlik"/> tanesini.
 ///   - Soru sembol belirtmeden tavsiye ya da piyasa hareketi istiyorsa ("Ne alayım?", "Bugün öne çıkanlar")
@@ -54,6 +56,7 @@ public sealed class AsistanServisi
     private readonly Func<VarlikOzetiIstegi, CancellationToken, Task<VarlikDegerlendirmesi?>>? _varlikOzetiKaynagi;
     private readonly Func<CancellationToken, Task<string?>>? _piyasaGorunumuKaynagi;
     private readonly DogalDilEmirServisi? _emirTaslaklari;
+    private readonly Func<CancellationToken, Task<PortfoyRiskDegerlendirmesi?>>? _riskKaynagi;
     private readonly List<SohbetMesaji> _gecmis = new();
 
     /// <param name="portfoyOzetiKaynagi">
@@ -72,12 +75,19 @@ public sealed class AsistanServisi
     /// Doğal dille emir ("AAPL'yi 340 dolardan 5 adet al"): verilirse emir cümleleri sohbete değil, bu servise gider ve
     /// cevap onaylanacak bir taslak (ya da soru) olur. Verilmezse emir cümleleri sıradan soru gibi cevaplanır.
     /// </param>
+    /// <param name="riskKaynagi">
+    /// Risk sorusu ("Portföyümde risk nerede yoğunlaşıyor?"): portföy özeti + risk dağılımı, aynı anlık özetten
+    /// (bkz. PortfoyOzetiUreticisi.RiskIleUretAsync). Verilirse bu soruda portföy özeti yerine bu kullanılır ve cevaba
+    /// grafik kartı için RiskDagilimi eklenir. Verilmezse risk sorusu sıradan portföy sorusu gibi cevaplanır.
+    /// </param>
     public AsistanServisi(IYapayZekaServisi servis, string sistemTalimati,
         Func<CancellationToken, Task<string?>>? portfoyOzetiKaynagi = null,
         Func<VarlikOzetiIstegi, CancellationToken, Task<VarlikDegerlendirmesi?>>? varlikOzetiKaynagi = null,
         Func<CancellationToken, Task<string?>>? piyasaGorunumuKaynagi = null,
-        DogalDilEmirServisi? emirTaslaklari = null)
+        DogalDilEmirServisi? emirTaslaklari = null,
+        Func<CancellationToken, Task<PortfoyRiskDegerlendirmesi?>>? riskKaynagi = null)
     {
+        _riskKaynagi = riskKaynagi;
         _servis = servis;
         _sistemTalimati = sistemTalimati;
         _portfoyOzetiKaynagi = portfoyOzetiKaynagi;
@@ -137,7 +147,9 @@ public sealed class AsistanServisi
             _gecmis.Add(taslakMesaji);
             return taslakMesaji;
         }
-        bool portfoyIstendi = NiyetSiniflandirici.PortfoyIfadesiVarMi(soru) && _portfoyOzetiKaynagi is not null;
+        bool portfoyIfadesi = NiyetSiniflandirici.PortfoyIfadesiVarMi(soru);
+        bool riskIstendi = portfoyIfadesi && _riskKaynagi is not null && NiyetSiniflandirici.RiskSorusuMu(soru);
+        bool portfoyIstendi = riskIstendi || (portfoyIfadesi && _portfoyOzetiKaynagi is not null);
         var semboller = SonNiyet == SoruNiyeti.Varlik
             ? NiyetSiniflandirici.SembolleriBul(soru).Take(NiyetSiniflandirici.EnFazlaVarlik).ToList()
             : [];
@@ -149,7 +161,15 @@ public sealed class AsistanServisi
 
         var ekler = new List<string>();
         bool portfoyEklendi = false;
-        if (portfoyIstendi)
+        PortfoyRiskDegerlendirmesi? risk = null;
+        if (riskIstendi)
+        {
+            // Risk sorusu: portföy özeti ve risk dağılımı aynı anlık özetten; grafik ve metin aynı rakamları kullanır.
+            risk = await RiskAlAsync(iptal);
+            portfoyEklendi = risk is not null;
+            ekler.Add(risk?.Metin ?? OzetYokNotu);
+        }
+        else if (portfoyIstendi)
         {
             string? ozet = await PortfoyOzetiAlAsync(iptal);
             portfoyEklendi = ozet is not null;
@@ -190,11 +210,14 @@ public sealed class AsistanServisi
 
         durum?.Report(DurumYaziyor);
         string cevap = await _servis.CevapUretAsync(talimat, BaglamMesajlari(), soru, iptal);
+        string kaynak = _servis.AktifKaynak;
+        if (risk is not null)
+            (cevap, kaynak) = RiskCevabiniDenetle(cevap, kaynak, risk);
 
-        var cevapMesaji = SohbetMesaji.Asistandan(cevap, _servis.AktifKaynak, portfoyEklendi) with
+        var cevapMesaji = SohbetMesaji.Asistandan(cevap, kaynak, portfoyEklendi) with
         {
             Varliklar = varliklar, Haberler = haberler, Kartlar = kartlar, PiyasaVerisiKullanildi = piyasaEklendi,
-            HaberNotlari = haberNotlari,
+            HaberNotlari = haberNotlari, Risk = risk?.Risk,
         };
         _gecmis.Add(SohbetMesaji.Kullanicidan(soru));
         _gecmis.Add(cevapMesaji);
@@ -231,6 +254,46 @@ public sealed class AsistanServisi
             HataEkle(ex.Message);
             return null;
         }
+    }
+
+    /// <summary>Risk dağılımını alır; hata olursa null (grafik çizilmez, asistan "ulaşılamadı" der).</summary>
+    private async Task<PortfoyRiskDegerlendirmesi?> RiskAlAsync(CancellationToken iptal)
+    {
+        try
+        {
+            var risk = await _riskKaynagi!(iptal);
+            if (risk is null)
+                HataEkle("Aktif simülasyon yok");
+            return risk;
+        }
+        catch (OperationCanceledException) when (iptal.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            HataEkle(ex.Message);
+            return null;
+        }
+    }
+
+    /// <summary>Modelin cevabındaki rakamlar grafikle uyuşmadığında ya da tavsiye içerdiğinde başa eklenen cümle.</summary>
+    public const string RiskCevabiDegistirildiNotu =
+        "Asistanın yorumu grafikteki rakamlarla birebir uyuşmadığı ya da tavsiye içerdiği için gösterilmedi; rakamlar şöyle:";
+
+    /// <summary>
+    /// Risk cevabının grafikle aynı rakamları kullandığını ve tavsiye içermediğini garanti eder:
+    ///   - Çevrimdışı yedekten geldiyse: koddan yazılmış özet (grafik yine görünür).
+    ///   - Modelin cevabında verilmeyen bir yüzde ya da "azaltmalısın" gibi bir tavsiye varsa: koddan özet + kısa not.
+    ///   - Aksi hâlde modelin yorumu olduğu gibi kalır.
+    /// </summary>
+    public static (string Cevap, string Kaynak) RiskCevabiniDenetle(string cevap, string kaynak, PortfoyRiskDegerlendirmesi risk)
+    {
+        if (kaynak == SahteYapayZekaServisi.Ad)
+            return (RiskDagilimiMetni.CevrimdisiOzet(risk.Risk), kaynak);
+        if (!RiskDagilimiMetni.YuzdelerUyumluMu(cevap, risk.Metin) || RiskDagilimiMetni.TavsiyeIceriyorMu(cevap))
+            return (RiskDagilimiMetni.CevrimdisiOzet(risk.Risk, RiskCevabiDegistirildiNotu), RiskDagilimiMetni.KodOzetiKaynagi);
+        return (cevap, kaynak);
     }
 
     /// <summary>Piyasa görünümünü alır; kaynak yoksa ya da hata olursa null (asistan "ulaşılamadı" der).</summary>
@@ -297,12 +360,14 @@ public sealed class AsistanServisi
     /// <param name="gunluk">Yedeğe düşme nedenlerinin yazılacağı uygulama günlüğü (isteğe bağlı).</param>
     /// <param name="piyasaGorunumuKaynagi">Tüm kataloğun piyasa görünümü (sembolsüz tavsiye soruları için); bkz. kurucu.</param>
     /// <param name="emirOrtamiKaynagi">Doğal dille emir için aktif simülasyonun ortamı (taslak + tahmin, kayıt yok).</param>
+    /// <param name="riskKaynagi">Risk sorusu için portföy özeti + risk dağılımı (grafik kartı); bkz. kurucu.</param>
     public static AsistanServisi Kur(HttpClient http, decimal komisyonOrani,
         Func<CancellationToken, Task<string?>>? portfoyOzetiKaynagi = null,
         Func<VarlikOzetiIstegi, CancellationToken, Task<VarlikDegerlendirmesi?>>? varlikOzetiKaynagi = null,
         Gunluk.IUygulamaGunlugu? gunluk = null,
         Func<CancellationToken, Task<string?>>? piyasaGorunumuKaynagi = null,
-        Func<CancellationToken, Task<EmirOrtami?>>? emirOrtamiKaynagi = null)
+        Func<CancellationToken, Task<EmirOrtami?>>? emirOrtamiKaynagi = null,
+        Func<CancellationToken, Task<PortfoyRiskDegerlendirmesi?>>? riskKaynagi = null)
     {
         var yedek = new SahteYapayZekaServisi(komisyonOrani);
         var ayarlar = GeminiAyarlari.Oku(out string? ayarHatasi);
@@ -310,7 +375,7 @@ public sealed class AsistanServisi
             gunluk: gunluk, anahtarKaynagi: GeminiServisi.AnahtariOku);
         var emirTaslaklari = emirOrtamiKaynagi is null ? null : new DogalDilEmirServisi(gemini, emirOrtamiKaynagi);
         return new AsistanServisi(gemini, SistemTalimati.Olustur(komisyonOrani), portfoyOzetiKaynagi, varlikOzetiKaynagi,
-            piyasaGorunumuKaynagi, emirTaslaklari);
+            piyasaGorunumuKaynagi, emirTaslaklari, riskKaynagi);
     }
 
     /// <summary>Modele gönderilecek bağlam: geçmişin son 10 mesajı (kopyası).</summary>

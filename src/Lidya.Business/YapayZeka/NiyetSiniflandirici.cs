@@ -130,6 +130,14 @@ public static partial class NiyetSiniflandirici
     public static bool PortfoyIfadesiVarMi(string? mesaj) =>
         !string.IsNullOrWhiteSpace(mesaj) && PortfoyIfadesi().IsMatch(mesaj.ToLower(Tr));
 
+    /// <summary>
+    /// Portföy sorusu risk/yoğunlaşma/çeşitlilik soruyor mu? ("Portföyümde risk nerede yoğunlaşıyor?",
+    /// "Hangi pozisyonda yoğunlaştım?"). Öyleyse asistan cevabın yanında risk grafiği kartını da gösterir.
+    /// Sembol geçen, emir ya da piyasa sorusu sayılmaz: niyetin Portföy olması gerekir.
+    /// </summary>
+    public static bool RiskSorusuMu(string? mesaj) =>
+        Siniflandir(mesaj) == SoruNiyeti.Portfoy && SembolleriBul(mesaj).Count == 0 && RiskIfadesi().IsMatch(mesaj!.ToLower(Tr));
+
     /// <summary>Mesaj bir tavsiye ya da değerlendirme istiyor mu? (al, sat, önerir misin, alayım mı, nasıl, iyi mi...)</summary>
     public static bool DegerlendirmeIstiyorMu(string? mesaj) =>
         !string.IsNullOrWhiteSpace(mesaj) && DegerlendirmeIfadesi().IsMatch(mesaj.ToLower(Tr));
@@ -206,6 +214,9 @@ public static partial class NiyetSiniflandirici
         @"\?|(?<!\w)m[ıiuü](y[ıiuü]m|s[ıiuü]n|y[ıiuü]z|s[ıiuü]n[ıiuü]z|d[ıiuü]r)?(?!\w)|\bnas[ıi]l\b|\bnedir\b|\bne\s+demek|\bneden\b",
         RegexOptions.CultureInvariant)]
     private static partial Regex SoruIfadesi();
+
+    [GeneratedRegex(@"\brisk|yo[ğg]unla[şs]|konsantr|[çc]e[şs]itl", RegexOptions.CultureInvariant)]
+    private static partial Regex RiskIfadesi();
 
     [GeneratedRegex(@"(\d+(?:[.,]\d+)?)\s*(?:adet|tane|lot|hisse)", RegexOptions.CultureInvariant)]
     private static partial Regex AdetIfadesi();
