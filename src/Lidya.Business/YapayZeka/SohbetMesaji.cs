@@ -1,4 +1,5 @@
 using Lidya.Business.Gorunum;
+using Lidya.Business.Portfoy;
 using Lidya.Business.Sirket;
 
 namespace Lidya.Business.YapayZeka;
@@ -27,10 +28,14 @@ public enum SohbetRolu
 /// <param name="EmirTaslagi">
 /// Asistan mesajında: doğal dille verilen emrin sonucu. Taslak doluysa arayüz onay kartı gösterir; emir kaydedilmemiştir.
 /// </param>
+/// <param name="Risk">
+/// Asistan mesajında: risk sorusunda koddan hesaplanan dağılım. Arayüz cevabın üstünde grafik kartı çizer;
+/// metindeki rakamlar da aynı nesneden gelir.
+/// </param>
 public sealed record SohbetMesaji(SohbetRolu Rol, string Metin, DateTime Zaman, string? Kaynak = null, bool PortfoyVerisiKullanildi = false,
     IReadOnlyList<string>? Varliklar = null, IReadOnlyList<HaberBasligi>? Haberler = null,
     IReadOnlyList<GorunumKarti>? Kartlar = null, bool PiyasaVerisiKullanildi = false, IReadOnlyList<string>? HaberNotlari = null,
-    EmirTaslagiSonucu? EmirTaslagi = null)
+    EmirTaslagiSonucu? EmirTaslagi = null, RiskDagilimi? Risk = null)
 {
     public static SohbetMesaji Kullanicidan(string metin) => new(SohbetRolu.Kullanici, metin, DateTime.Now);
 

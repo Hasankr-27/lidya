@@ -18,6 +18,7 @@ namespace Lidya.UI;
 ///   │                                              (kullanıcı balonu, sağda)      │
 ///   │ Veriler getiriliyor... → Asistan yazıyor...                                 │
 ///   │ [Görünüm kartı: analist, fiyat hedefi, teknik — koddan hesaplanır]           │
+///   │ [Risk kartı: pozisyon ağırlıkları halkası + para birimi çubukları — risk sorusunda] │
 ///   │ (asistanın açıklaması)                                                      │
 ///   │ (haber başlıkları balonu: kaynak ve tarihleriyle, varsa)                    │
 ///   ├ Hazır sorular                                                         [▼/▲] ┤  ← GroupControl, açılır kapanır
@@ -95,6 +96,12 @@ public sealed class AsistanPaneli : XtraUserControl
     private (LabelControl Ust, SohbetOgesi Balon)? _yaziyor;
     private int _noktaSayisi;
     private bool _bekleniyor;
+
+    /// <summary>Ekrandaki sohbet her temizlendiğinde artar; gelen cevap eski sohbete aitse gösterilmez.</summary>
+    private int _ekranSohbetNo;
+
+    /// <summary>O an cevabı beklenen isteğin iptali (simülasyon değişince iptal edilir); istek yoksa null.</summary>
+    private CancellationTokenSource? _istekIptali;
 
     /// <summary>Bekleme balonunun yazısı: "Veriler getiriliyor" ya da "Asistan yazıyor" (AsistanServisi bildirir).</summary>
     private string _yaziyorMetni = AsistanServisi.DurumYaziyor;
@@ -357,6 +364,9 @@ public sealed class AsistanPaneli : XtraUserControl
             return;
 
         string soru = metin.Trim();
+        int sohbetNo = _ekranSohbetNo;   // cevap gelmeden sohbet sıfırlanırsa (simülasyon değişti) cevap gösterilmez
+        using var istek = CancellationTokenSource.CreateLinkedTokenSource(_kapanis.Token);
+        _istekIptali = istek;
         _txtMesaj.Text = "";
         MesajEkle(SohbetMesaji.Kullanicidan(soru));
         BeklemeyiAyarla(true);
@@ -368,9 +378,9 @@ public sealed class AsistanPaneli : XtraUserControl
         try
         {
             var cevap = degerlendirilecek is null   // arayüz donmaz; istek arkada sürer
-                ? await _asistan.SorAsync(soru, _kapanis.Token, durum)
-                : await _asistan.VarlikDegerlendirAsync(degerlendirilecek, _kapanis.Token, durum);
-            if (IsDisposed)
+                ? await _asistan.SorAsync(soru, istek.Token, durum)
+                : await _asistan.VarlikDegerlendirAsync(degerlendirilecek, istek.Token, durum);
+            if (IsDisposed || sohbetNo != _ekranSohbetNo)
                 return;
             BeklemeyiAyarla(false);
             if (cevap.EmirTaslagi is { OnayBekliyor: true } taslak && _taslagiFormaAktar is not null)
@@ -385,13 +395,14 @@ public sealed class AsistanPaneli : XtraUserControl
         }
         catch (OperationCanceledException)
         {
-            // Pencere kapanıyor: ekrana dokunmadan çık.
+            // Pencere kapanıyor ya da simülasyon değişti (SohbetSifirlandiException): ekrana dokunmadan çık.
+            // Simülasyon değiştiyse bekleme balonunu SimulasyonDegisti zaten kaldırdı.
         }
         catch (Exception ex)
         {
             // GeminiServisi ağ/kota/zaman aşımı hatalarını zaten yedeğe çevirir; buraya yalnızca doğrulama
             // hatası (GecersizSoruException) ya da beklenmeyen bir hata gelir. Uygulama çökmez.
-            if (IsDisposed || _kapanis.IsCancellationRequested)
+            if (IsDisposed || _kapanis.IsCancellationRequested || sohbetNo != _ekranSohbetNo)
                 return;
             BeklemeyiAyarla(false);
             string mesaj = ex is LidyaException ? ex.Message : $"Beklenmeyen bir hata oluştu: {ex.Message}";
@@ -399,6 +410,8 @@ public sealed class AsistanPaneli : XtraUserControl
         }
         finally
         {
+            if (ReferenceEquals(_istekIptali, istek))
+                _istekIptali = null;
             if (!IsDisposed)
             {
                 GostergeyiGuncelle();
@@ -578,6 +591,9 @@ public sealed class AsistanPaneli : XtraUserControl
     {
         foreach (var kart in cevap.Kartlar ?? [])
             OgeEkle($"Görünüm · {kart.Sembol} · bilgi amaçlıdır", new GorunumKartiKontrolu(kart, _kartZemini));
+        // Risk sorusu: halka + çubuk grafik. Asistanın metni (Gemini ya da koddan özet) aynı rakamlarla hemen altında.
+        if (cevap.Risk is { } risk)
+            OgeEkle("Risk dağılımı · koddan hesaplandı · bilgi amaçlıdır", new RiskGrafigiKarti(risk, _kartZemini));
     }
 
     /// <summary>Her öğe (balon ya da kart) üstünde küçük bir etiketle eklenir; yerleşim öğenin türünü bilmez.</summary>
@@ -614,7 +630,7 @@ public sealed class AsistanPaneli : XtraUserControl
         foreach (var (ust, balon) in _ogeler)
         {
             // Kartlar (görünüm, emir taslağı) daha geniş yer alır (en az 640 px, alan izin verdikçe).
-            balon.Size = balon.BoyutHesapla(balon is GorunumKartiKontrolu or EmirTaslagiKarti ? Math.Min(genislik, Math.Max(enGenis, 640)) : enGenis);
+            balon.Size = balon.BoyutHesapla(balon is GorunumKartiKontrolu or EmirTaslagiKarti or RiskGrafigiKarti ? Math.Min(genislik, Math.Max(enGenis, 640)) : enGenis);
             int x = balon.KullanicininMi ? Kenar + genislik - balon.Width : Kenar;
             int ustX = balon.KullanicininMi ? Kenar + genislik - ust.Width : Kenar + 2;
 
@@ -644,6 +660,30 @@ public sealed class AsistanPaneli : XtraUserControl
     private void SohbetiTemizle()
     {
         _asistan.Temizle();
+        EkraniTemizle();
+        KarsilamaEkle();
+    }
+
+    /// <summary>
+    /// Aktif simülasyon değişti (geçiş, yeni simülasyon, açık simülasyonun silinmesi): eski sohbetteki portföy rakamları
+    /// ve onaylanmamış emir taslağı kartları başka bir hesaba ait. Beklenen cevap iptal edilir, ekran ve Gemini'ye
+    /// giden geçmiş sıfırlanır, karşılama mesajı ve "Simülasyon değişti: ..." satırı yeniden gösterilir.
+    /// </summary>
+    public void SimulasyonDegisti(string simulasyonAdi)
+    {
+        _istekIptali?.Cancel();
+        BeklemeyiAyarla(false);
+        _asistan.SimulasyonDegisti();
+        EkraniTemizle();
+        KarsilamaEkle();
+        BalonEkle($"Simülasyon değişti: {simulasyonAdi}", kullanicininMi: false, ustYazi: "Bilgi", yaziRengi: Tema.IkincilMetin);
+        GostergeyiGuncelle();
+    }
+
+    /// <summary>Ekrandaki tüm balonları ve kartları (taslak kartları dahil) kaldırır.</summary>
+    private void EkraniTemizle()
+    {
+        _ekranSohbetNo++;
         foreach (var (ust, balon) in _ogeler)
         {
             ust.Dispose();
@@ -651,7 +691,6 @@ public sealed class AsistanPaneli : XtraUserControl
         }
         _ogeler.Clear();
         _icerik.Controls.Clear();
-        KarsilamaEkle();
     }
 
     protected override void Dispose(bool disposing)

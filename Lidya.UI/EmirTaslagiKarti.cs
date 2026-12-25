@@ -69,6 +69,12 @@ public sealed class EmirTaslagiKarti : SohbetOgesi
 
     public EmirTaslagi Taslak => _sonuc.Taslak!;
 
+    /// <summary>Taslağın tamamı (hangi simülasyonda hazırlandığı dahil); AnaForm forma aktarmadan önce doğrular.</summary>
+    public EmirTaslagiSonucu Sonuc => _sonuc;
+
+    /// <summary>Taslak forma aktarılamadı (ör. başka bir simülasyonda hazırlanmış): kart nedenini söyler.</summary>
+    public void Aktarilamadi(string neden) => Kapat(neden, Tema.Zarar);
+
     private void Onayla()
     {
         Kapat(FormDolduMetni, Tema.Uyari);
