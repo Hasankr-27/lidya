@@ -23,7 +23,7 @@ public class EmirMotoru
     public const decimal EnKucukTutar = 0.01m;
 
     /// <summary>Kullanıcı bekleyen emri kendisi iptal ettiğinde saklanan neden.</summary>
-    public const string KullaniciIptalNedeni = "Kullanıcı iptal etti";
+    public const string KullaniciIptalNedeni = "Kullanıcı iptali";
 
     /// <summary>Bellekte takip edilen bekleyen emirler (veritabanı kullanılmadığında).</summary>
     public IReadOnlyList<Emir> BekleyenEmirler => _bekleyenEmirler;
