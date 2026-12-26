@@ -30,6 +30,13 @@ public enum SoruNiyeti
     /// C# ile doğrulanır ve kullanıcıya onaylatılacak bir emir taslağı olur. Emir ASLA otomatik kaydedilmez.
     /// </summary>
     Emir,
+
+    /// <summary>
+    /// Bekleyen emri iptal isteği (ör. "THYAO emrimi iptal et", "bekleyen emirlerimi iptal et"): asistan eşleşen
+    /// bekleyen emirleri bir iptal kartında listeler (EmirIptalServisi). Emir ASLA asistan tarafından iptal edilmez;
+    /// kullanıcı karttaki "İptal et" düğmesine basar.
+    /// </summary>
+    EmirIptali,
 }
 
 /// <summary>
@@ -88,6 +95,8 @@ public static partial class NiyetSiniflandirici
     {
         if (string.IsNullOrWhiteSpace(mesaj))
             return SoruNiyeti.GenelBilgi;
+        if (EmirIptaliMi(mesaj))
+            return SoruNiyeti.EmirIptali;   // önce: "AAPL alış emrimi iptal et" yeni bir emir isteği değildir
         if (EmirNiyetiMi(mesaj))
             return SoruNiyeti.Emir;   // önce: "AAPL'yi 5 adet al" bir değerlendirme sorusu değil, emir isteğidir
         bool sembolVar = SembolleriBul(mesaj).Count > 0;
@@ -124,6 +133,21 @@ public static partial class NiyetSiniflandirici
             return false;
         string kucuk = mesaj.ToLower(Tr);
         return EmirIfadesi().IsMatch(kucuk) && !SoruIfadesi().IsMatch(kucuk);
+    }
+
+    /// <summary>
+    /// Mesaj bir emir iptali isteği mi? "iptal et / edin / eder misin / etmek istiyorum" gerekir ve iptal edilecek şey
+    /// belli olmalı: "emir/emrim/emirlerim" ya da bir varlık ("THYAO'yu iptal et"). Edilgen biçim ("iptal edilen
+    /// emirlerim") ve kavram soruları ("Emir nasıl iptal edilir?", "İptal etmek ne demek?") sayılmaz.
+    /// </summary>
+    public static bool EmirIptaliMi(string? mesaj)
+    {
+        if (string.IsNullOrWhiteSpace(mesaj))
+            return false;
+        string kucuk = mesaj.ToLower(Tr);
+        return IptalIfadesi().IsMatch(kucuk)
+               && (EmirKelimesi().IsMatch(kucuk) || SembolleriBul(mesaj).Count > 0)
+               && !KavramSorusu().IsMatch(kucuk);
     }
 
     /// <summary>Mesajda kullanıcının kendi portföyünü anlatan bir ifade var mı? (Varlık sorusunda da olabilir.)</summary>
@@ -214,6 +238,16 @@ public static partial class NiyetSiniflandirici
         @"\?|(?<!\w)m[ıiuü](y[ıiuü]m|s[ıiuü]n|y[ıiuü]z|s[ıiuü]n[ıiuü]z|d[ıiuü]r)?(?!\w)|\bnas[ıi]l\b|\bnedir\b|\bne\s+demek|\bneden\b",
         RegexOptions.CultureInvariant)]
     private static partial Regex SoruIfadesi();
+
+    /// <summary>"iptal et", "iptal edin", "iptal eder misin", "iptal etmek istiyorum"; edilgen "iptal edil..." hariç.</summary>
+    [GeneratedRegex(@"\biptal\s+(?!edil)(et|ed)\w*", RegexOptions.CultureInvariant)]
+    private static partial Regex IptalIfadesi();
+
+    [GeneratedRegex(@"\bemi?r", RegexOptions.CultureInvariant)]
+    private static partial Regex EmirKelimesi();
+
+    [GeneratedRegex(@"\bnas[ıi]l\b|\bnedir\b|\bne\s+demek|\bneden\b|\bne\s+olur|\bne\s+zaman", RegexOptions.CultureInvariant)]
+    private static partial Regex KavramSorusu();
 
     [GeneratedRegex(@"\brisk|yo[ğg]unla[şs]|konsantr|[çc]e[şs]itl", RegexOptions.CultureInvariant)]
     private static partial Regex RiskIfadesi();
