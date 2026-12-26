@@ -29,7 +29,10 @@ public sealed class RiskGrafigiKarti : SohbetOgesi
     private const int SeritGenisligi = 4;
     private const int GrafikYuksekligi = 260;
     private const int GrafikArasi = 10;
-    private const int YanYanaEnAzGenislik = 620;   // daha dar alanda grafikler alt alta dizilir
+    // Ölçüler 96 DPI pikselidir; O() ile ekranın ölçeğine çevrilir (%125'te 1,25 kat).
+    // Yan yana dizildiğinde her grafiğe ~370 px düşer: halka + sağındaki lejant ancak bu genişlikte birlikte sığar.
+    // Daha dar alanda grafikler alt alta dizilir; halka tam genişliği alır.
+    private const int YanYanaEnAzGenislik = 760;
 
     private static readonly Font BaslikYazisi = new("Segoe UI", 11.5f, FontStyle.Bold);
     private static readonly Font AltBaslikYazisi = new("Segoe UI", 9f);
@@ -61,13 +64,16 @@ public sealed class RiskGrafigiKarti : SohbetOgesi
 
     // ================= Yerleşim =================
 
+    /// <summary>96 DPI pikselini ekranın ölçeğine çevirir.</summary>
+    private int O(int piksel) => (int)Math.Round(piksel * DeviceDpi / 96.0);
+
     public override Size BoyutHesapla(int enGenis) => new(enGenis, Yerlesim(enGenis).Yukseklik);
 
     /// <summary>Başlık, iki grafik ve alt notun konumları; ölçme, yerleştirme ve çizme aynı hesabı kullanır.</summary>
     private (Rectangle Baslik, Rectangle AltBaslik, Rectangle Halka, Rectangle Cubuk, Rectangle Not, int Yukseklik) Yerlesim(int genislik)
     {
         int sol = SeritGenisligi + Kenar;
-        int ic = Math.Max(200, genislik - sol - Kenar);
+        int ic = Math.Max(O(200), genislik - sol - Kenar);
         int y = 10;
 
         int Yukseklik(string metin, Font yazi) =>
@@ -79,17 +85,18 @@ public sealed class RiskGrafigiKarti : SohbetOgesi
         y = altBaslik.Bottom + 8;
 
         Rectangle halka, cubuk;
-        if (ic >= YanYanaEnAzGenislik)
+        int grafikH = O(GrafikYuksekligi);
+        if (ic >= O(YanYanaEnAzGenislik))
         {
             int w = (ic - GrafikArasi) / 2;
-            halka = new Rectangle(sol, y, w, GrafikYuksekligi);
-            cubuk = new Rectangle(sol + w + GrafikArasi, y, ic - w - GrafikArasi, GrafikYuksekligi);
-            y += GrafikYuksekligi;
+            halka = new Rectangle(sol, y, w, grafikH);
+            cubuk = new Rectangle(sol + w + GrafikArasi, y, ic - w - GrafikArasi, grafikH);
+            y += grafikH;
         }
         else
         {
-            halka = new Rectangle(sol, y, ic, GrafikYuksekligi);
-            cubuk = new Rectangle(sol, halka.Bottom + GrafikArasi, ic, GrafikYuksekligi * 2 / 3);
+            halka = new Rectangle(sol, y, ic, grafikH);
+            cubuk = new Rectangle(sol, halka.Bottom + GrafikArasi, ic, grafikH);   // tam yükseklik: beş çubuğun etiketi de sığar
             y = cubuk.Bottom;
         }
 
