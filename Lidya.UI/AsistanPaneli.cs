@@ -62,7 +62,15 @@ public sealed class AsistanPaneli : XtraUserControl
 
     private const int Kenar = AnaForm.KenarBoslugu;   // diğer sekmelerle aynı kenar boşluğu
     private const int BalonArasi = 10;
-    private const double BalonOrani = 0.72;   // balon en fazla alanın bu kadarı genişlikte
+    private const double BalonOrani = 0.72;   // geniş alanda balon en fazla alanın bu kadarı genişlikte
+    private const double DarBalonOrani = 0.92;   // dar alanda (DarAlan altı) balon alanın neredeyse tamamını kullanır
+    private const int DarAlan = 820;            // bu genişliğin altında (96 DPI pikseli) alan "dar" sayılır
+
+    /// <summary>
+    /// Hazır sorular açıkken sohbet alanına en az bu kadar yükseklik kalır (96 DPI pikseli). İlk açılışta
+    /// panel bu payı bırakamıyorsa kapalı başlar; sonradan açılırsa bu sınıra kadar yükselir, kalanı kendi içinde kayar.
+    /// </summary>
+    private const int EnAzSohbetYuksekligi = 220;
 
     // Yazı boyutları diğer sekmelerle aynı: grid hücresi 11 pt, başlık 12 pt kalın, küçük etiketler 9 pt.
     private static readonly Font MesajYazisi = new("Segoe UI", 11f);
@@ -75,7 +83,9 @@ public sealed class AsistanPaneli : XtraUserControl
     private readonly AsistanServisi _asistan;
     private readonly CancellationTokenSource _kapanis = new();
 
-    private readonly XtraScrollableControl _mesajAlani;
+    private readonly SohbetAlani _mesajAlani;
+    private readonly Panel _orta;                              // sohbet alanı + hazır sorular; yerleşimi OrtaYerlestir verir
+    private readonly XtraScrollableControl _hazirKaydirma;    // hazır soru şeritleri (yer yetmezse kendi içinde kayar)
     private readonly Panel _icerik;
     private readonly LabelControl _lblGosterge;
     private readonly MemoEdit _txtMesaj;
@@ -91,6 +101,13 @@ public sealed class AsistanPaneli : XtraUserControl
     private readonly GroupBoxButton _btnHazirAcKapa;
     private readonly List<FlowLayoutPanel> _hazirSeritler = new();
     private readonly ArayuzTercihleri _tercihler = ArayuzTercihleri.Oku();
+
+    /// <summary>Hazır sorular şu an açık mı? Tercih açık olsa da yer yetmezse kendiliğinden kapalı durur (tercih değişmez).</summary>
+    private bool _hazirAcik;
+
+    /// <summary>Kullanıcı paneli yer yetmezken elle açtı: bu oturumda açık kalır, şeritler kendi içinde kayar.</summary>
+    private bool _hazirElleAcildi;
+    private bool _ortaYerlesiyor;
     private readonly System.Windows.Forms.Timer _tmrYaziyor = new() { Interval = 400 };
 
     /// <summary>Ekrandaki balonlar ve üstlerindeki "Siz · 14:05" etiketleri, sırayla.</summary>
@@ -138,7 +155,7 @@ public sealed class AsistanPaneli : XtraUserControl
         baslik.Appearance.Font = BaslikYazisi;
         baslik.Appearance.TextOptions.VAlignment = VertAlignment.Center;
 
-        _btnTemizle = new SimpleButton { Text = "Sohbeti temizle", Dock = DockStyle.Right, Width = 130, ToolTip = "Ekrandaki ve bellekteki sohbeti siler." };
+        _btnTemizle = new SimpleButton { Text = "Sohbeti temizle", Dock = DockStyle.Right, Width = O(130), ToolTip = "Ekrandaki ve bellekteki sohbeti siler." };
         _btnTemizle.Appearance.Font = DugmeYazisi;
         _btnTemizle.Click += (_, _) => SohbetiTemizle();
 
@@ -150,7 +167,7 @@ public sealed class AsistanPaneli : XtraUserControl
         {
             Text = "Seçili varlığı değerlendir",
             Dock = DockStyle.Right,
-            Width = 210,
+            Width = O(210),
             ToolTip = "Sağ paneldeki emir formunda seçili varlık için görünüm kartını (koddan hesaplanan analist görünümü,\n" +
                       "fiyat hedefi ve teknik görünüm), fiyat/pozisyon/alım etkisi özetini ve ABD hisselerinde son haberleri\n" +
                       "tek seferde getirir; ardından asistan değerleri açıklar.",
@@ -163,7 +180,7 @@ public sealed class AsistanPaneli : XtraUserControl
         {
             Text = "Yeniden dene",
             Dock = DockStyle.Right,
-            Width = 110,
+            Width = O(110),
             Visible = false,
             ToolTip = $"API anahtarını (GEMINI_API_KEY) yeniden okur ve {GorunenAd}'na kısa bir deneme isteği atar.",
         };
@@ -181,19 +198,18 @@ public sealed class AsistanPaneli : XtraUserControl
         ust.Controls.Add(_btnTemizle);
 
         // ---- Sohbet geçmişi ----
-        _mesajAlani = new XtraScrollableControl { Dock = DockStyle.Fill, AlwaysScrollActiveControlIntoView = false };
-        _icerik = new Panel { Location = Point.Empty, BackColor = Color.Transparent };   // balonlar bunun içinde
-        _mesajAlani.Controls.Add(_icerik);
+        // Yalnızca dikey kaydırma: balonlar alanın genişliğinde satır kırar (Yerlestir), yatay kaydırma hiç oluşmaz.
+        _mesajAlani = new SohbetAlani();
+        _icerik = _mesajAlani.Icerik;   // balonlar bunun içinde
         _mesajAlani.Resize += (_, _) => Yerlestir();
 
         // ---- Hazır sorular: kavramlar (genel bilgi), portföy (aktif simülasyonun özeti), piyasa (tüm kataloğun görünümü) ----
         // DevExpress GroupControl: başlığı "Hazır sorular", sağındaki başlık düğmesi (ok) paneli açıp kapatır.
         // GroupControl'ün kendi daraltma özelliği yok; kapalıyken şeritler gizlenir ve grup yalnızca başlık
-        // yüksekliğine iner, boşalan yeri Dock = Fill olan sohbet alanı alır.
+        // yüksekliğine iner, boşalan yeri sohbet alanı alır. Grubun ve sohbetin yerini OrtaYerlestir hesaplar.
         _grpHazirSorular = new GroupControl
         {
             Text = "Hazır sorular",
-            Dock = DockStyle.Bottom,
             CustomHeaderButtonsLocation = GroupElementLocation.AfterText,   // ok düğmesi başlığın sağında
         };
         _grpHazirSorular.AppearanceCaption.Font = KucukYazi;
@@ -201,25 +217,34 @@ public sealed class AsistanPaneli : XtraUserControl
         _btnHazirAcKapa = new GroupBoxButton { Style = ButtonStyle.PushButton };
         _btnHazirAcKapa.Appearance.Font = DugmeYazisi;
         _grpHazirSorular.CustomHeaderButtons.Add(_btnHazirAcKapa);
-        _grpHazirSorular.CustomButtonClick += (_, _) => HazirSorulariAcKapa(!_tercihler.HazirSorularAcik);
-        _grpHazirSorular.Layout += (_, _) => HazirSorularYuksekliginiAyarla();   // ilk yerleşimde ve genişlik değişince
+        _grpHazirSorular.CustomButtonClick += (_, _) => HazirDugmesineBasildi();
 
-        // Dock = Top: ilk eklenen en altta kalır, bu yüzden ters sırayla eklenir → Kavramlar en üstte.
+        // Şeritler grubun içindeki kaydırılabilir alanda, yukarıdan aşağı (konumlarını OrtaYerlestir verir).
+        _hazirKaydirma = new XtraScrollableControl { Dock = DockStyle.Fill };
+        _hazirKaydirma.HorizontalScroll.Visible = false;
+        _grpHazirSorular.Controls.Add(_hazirKaydirma);
         foreach (var serit in new[]
                  {
-                     HazirSoruSeridi("Emir ver", EmirOrnekleri),
-                     HazirSoruSeridi("Piyasa", PiyasaSorulari),
-                     HazirSoruSeridi("Portföyüm", PortfoySorulari),
                      HazirSoruSeridi("Kavramlar", HazirSorular),
+                     HazirSoruSeridi("Portföyüm", PortfoySorulari),
+                     HazirSoruSeridi("Piyasa", PiyasaSorulari),
+                     HazirSoruSeridi("Emir ver", EmirOrnekleri),
                  })
         {
-            serit.SizeChanged += (_, _) => HazirSorularYuksekliginiAyarla();   // dar pencerede satır kayınca
             _hazirSeritler.Add(serit);
-            _grpHazirSorular.Controls.Add(serit);
+            _hazirKaydirma.Controls.Add(serit);
         }
 
+        // Orta bölge: üstte sohbet, altta hazır sorular. Dock yerine elle yerleşim: grup yüksekliği şeritlerin
+        // bu genişlikteki gerçek yüksekliğinden hesaplanır, sohbete her zaman en az EnAzSohbetYuksekligi kalır.
+        _orta = new Panel { Dock = DockStyle.Fill };
+        _orta.Controls.Add(_mesajAlani);
+        _orta.Controls.Add(_grpHazirSorular);
+        _orta.Resize += (_, _) => OrtaYerlestir();
+        _orta.VisibleChanged += (_, _) => OrtaYerlestir();   // sekme ilk kez açılınca
+
         // ---- Mesaj kutusu + Gönder ----
-        var girdiSatiri = new PanelControl { Dock = DockStyle.Bottom, Height = 74, BorderStyle = DevExpress.XtraEditors.Controls.BorderStyles.NoBorder, Padding = new Padding(Kenar, 6, Kenar, 6) };
+        var girdiSatiri = new PanelControl { Dock = DockStyle.Bottom, Height = O(74), BorderStyle = DevExpress.XtraEditors.Controls.BorderStyles.NoBorder, Padding = new Padding(Kenar, 6, Kenar, 6) };
         _txtMesaj = new MemoEdit { Dock = DockStyle.Fill };
         _txtMesaj.Properties.Appearance.Font = MesajYazisi;
         _txtMesaj.Properties.MaxLength = AsistanServisi.EnUzunSoru;
@@ -234,7 +259,7 @@ public sealed class AsistanPaneli : XtraUserControl
                 await GonderAsync(_txtMesaj.Text);
             }
         };
-        _btnGonder = new SimpleButton { Text = "Gönder", Dock = DockStyle.Right, Width = 110 };
+        _btnGonder = new SimpleButton { Text = "Gönder", Dock = DockStyle.Right, Width = O(110) };
         // Sekmenin birincil eylemi: "Emir ver" düğmesiyle aynı yazı ve skin'in Primary dolgusu.
         _btnGonder.Appearance.Font = Yazilar.BirincilDugme;
         _btnGonder.Appearance.BackColor = DevExpress.LookAndFeel.DXSkinColors.FillColors.Primary;
@@ -251,7 +276,7 @@ public sealed class AsistanPaneli : XtraUserControl
             Text = "Yapay zeka yatırım tavsiyesi vermez. Eğitim amaçlıdır.",
             Dock = DockStyle.Bottom,
             AutoSizeMode = LabelAutoSizeMode.None,
-            Height = 26,
+            Height = O(26),
             Padding = new Padding(Kenar, 0, Kenar, 4),
         };
         not.Appearance.Font = new Font("Segoe UI", 9f, FontStyle.Bold);   // alt çubuktaki uyarıyla aynı
@@ -264,22 +289,22 @@ public sealed class AsistanPaneli : XtraUserControl
             Text = ModelNotu,
             Dock = DockStyle.Bottom,
             AutoSizeMode = LabelAutoSizeMode.None,
-            Height = 18,
+            Height = O(18),
             Padding = new Padding(Kenar, 0, Kenar, 4),
         };
         modelNotu.Appearance.Font = new Font("Segoe UI", 8f);
         modelNotu.Appearance.ForeColor = Tema.IkincilMetin;
         modelNotu.Appearance.TextOptions.VAlignment = VertAlignment.Center;
 
-        // Dock sırası: son eklenen önce yerleşir → üst şerit en üstte, model notu en altta, sohbet kalan alanda.
-        Controls.Add(_mesajAlani);
-        Controls.Add(_grpHazirSorular);   // mesaj kutusunun hemen üstünde
+        // Dock sırası: son eklenen önce yerleşir → üst şerit en üstte; altta model notu, not ve mesaj kutusu
+        // (sabit yükseklikte, her boyutta tamamen görünür); orta bölge (sohbet + hazır sorular) kalan alanda.
+        Controls.Add(_orta);
         Controls.Add(girdiSatiri);
         Controls.Add(not);
         Controls.Add(modelNotu);
         Controls.Add(ust);
 
-        HazirSorulariAcKapa(_tercihler.HazirSorularAcik, kaydet: false);   // son oturumdaki durum
+        HazirSorulariGoster(_tercihler.HazirSorularAcik);   // son oturumdaki durum; yer yetmezse OrtaYerlestir kapatır
 
         _tmrYaziyor.Tick += (_, _) => YaziyorAnimasyonu();
 
@@ -287,52 +312,102 @@ public sealed class AsistanPaneli : XtraUserControl
         KarsilamaEkle();
     }
 
-    /// <summary>Hazır sorular panelini açar ya da kapatır; durum tercih dosyasına yazılır.</summary>
-    private void HazirSorulariAcKapa(bool acik, bool kaydet = true)
+    /// <summary>
+    /// Başlıktaki ok düğmesi: paneli kapatır ya da açar, tercihi dosyaya yazar. Yer yetmezken açılırsa bu oturumda
+    /// açık kalır (sohbete en az EnAzSohbetYuksekligi bırakarak), şeritler kendi içinde kayar.
+    /// </summary>
+    private void HazirDugmesineBasildi()
     {
-        foreach (var serit in _hazirSeritler)
-            serit.Visible = acik;
-        _btnHazirAcKapa.Caption = acik ? "▼" : "▲";   // ▼: aşağı indir (kapat), ▲: yukarı aç
-        _btnHazirAcKapa.ToolTip = acik ? "Hazır soruları gizle" : "Hazır soruları göster";
-        HazirSorularYuksekliginiAyarla();
-
-        if (kaydet && _tercihler.HazirSorularAcik != acik)
+        bool acilsin = !_hazirAcik;
+        _hazirElleAcildi = acilsin;
+        if (_tercihler.HazirSorularAcik != acilsin)
         {
-            _tercihler.HazirSorularAcik = acik;
+            _tercihler.HazirSorularAcik = acilsin;
             _tercihler.Kaydet();
         }
+        HazirSorulariGoster(acilsin);
+        OrtaYerlestir();
     }
 
-    /// <summary>Grup yüksekliği = başlık + (açıksa) şeritlerin toplam yüksekliği.</summary>
-    private void HazirSorularYuksekliginiAyarla()
+    /// <summary>Panelin görünen durumu (şeritler ve ok düğmesi); tercihe dokunmaz.</summary>
+    private void HazirSorulariGoster(bool acik)
     {
-        int baslik = _grpHazirSorular.Height - _grpHazirSorular.DisplayRectangle.Height;
-        int icerik = _hazirSeritler.Where(s => s.Visible).Sum(s => s.Height);
-        int yeni = baslik + icerik;
-        if (_grpHazirSorular.Height != yeni)
-            _grpHazirSorular.Height = yeni;
+        _hazirAcik = acik;
+        _hazirKaydirma.Visible = acik;
+        _btnHazirAcKapa.Caption = acik ? "▼" : "▲";   // ▼: aşağı indir (kapat), ▲: yukarı aç
+        _btnHazirAcKapa.ToolTip = acik ? "Hazır soruları gizle" : "Hazır soruları göster";
+    }
+
+    /// <summary>96 DPI için verilen pikseli ekranın ölçeğine çevirir (%125'te 100 → 125). Yazılar zaten ölçeklenir.</summary>
+    private int O(int piksel) => (int)Math.Round(piksel * DeviceDpi / 96.0);
+
+    /// <summary>
+    /// Orta bölgenin yerleşimi: hazır sorular altta, sohbet üstte, ikisi asla üst üste binmez.
+    ///   - Her şeridin yüksekliği bu genişlikte kaç satıra kaydığına göre ölçülür (GetPreferredSize); grup bunların
+    ///     toplamı kadar yükselir ve bu yeri sohbet alanından alır.
+    ///   - Sohbete en az EnAzSohbetYuksekligi kalır. Panel bu payı bırakamıyorsa kendiliğinden kapalı durur
+    ///     (tercih değişmez; pencere büyüyünce yeniden açılır). Kullanıcı yine de açarsa şeritler grubun içinde kayar.
+    /// </summary>
+    private void OrtaYerlestir()
+    {
+        if (_ortaYerlesiyor || !_orta.Visible || _orta.ClientSize.Width <= 0 || _orta.ClientSize.Height <= 0)
+            return;
+        _ortaYerlesiyor = true;
+        try
+        {
+            int w = _orta.ClientSize.Width, h = _orta.ClientSize.Height;
+            int baslik = Math.Max(O(24), _grpHazirSorular.Height - _grpHazirSorular.DisplayRectangle.Height);
+            int kenarlik = _grpHazirSorular.Width - _grpHazirSorular.DisplayRectangle.Width;
+            // Dikey kaydırma çubuğunun yeri hep ayrılır: çubuk çıkınca şeritler daralıp yatay çubuk çıkmasın.
+            int seritGenisligi = Math.Max(O(120), w - Math.Max(0, kenarlik) - SystemInformation.VerticalScrollBarWidth);
+            var yukseklikler = _hazirSeritler.Select(s => s.GetPreferredSize(new Size(seritGenisligi, 0)).Height).ToList();
+            int icerik = yukseklikler.Sum();
+            int enAzSohbet = O(EnAzSohbetYuksekligi);
+
+            bool sigar = baslik + icerik <= h - enAzSohbet;
+            bool acik = _tercihler.HazirSorularAcik && (sigar || _hazirElleAcildi);
+            if (acik != _hazirAcik)
+                HazirSorulariGoster(acik);
+
+            int grupYuksekligi = _hazirAcik
+                ? Math.Min(baslik + icerik, Math.Max(baslik + O(48), h - enAzSohbet))
+                : baslik;
+            grupYuksekligi = Math.Min(grupYuksekligi, h);
+
+            _grpHazirSorular.Bounds = new Rectangle(0, h - grupYuksekligi, w, grupYuksekligi);
+            _mesajAlani.Bounds = new Rectangle(0, 0, w, h - grupYuksekligi);
+
+            int kayma = _hazirKaydirma.AutoScrollPosition.Y;
+            int y = 0;
+            for (int i = 0; i < _hazirSeritler.Count; i++)
+            {
+                _hazirSeritler[i].Bounds = new Rectangle(0, y + kayma, seritGenisligi, yukseklikler[i]);
+                y += yukseklikler[i];
+            }
+        }
+        finally
+        {
+            _ortaYerlesiyor = false;
+        }
     }
 
     /// <summary>Pencere kapanırken bekleyen isteği iptal eder.</summary>
     public void IptalEt() => _kapanis.Cancel();
 
     /// <summary>
-    /// Başında küçük bir etiket olan hazır soru şeridi. Dar pencerede düğmeler alt satıra kayar
-    /// (AutoSize + WrapContents), hiçbiri kesilmez.
+    /// Başında küçük bir etiket olan hazır soru şeridi. Dar pencerede düğmeler alt satıra kayar (WrapContents),
+    /// hiçbiri kesilmez; şeridin yüksekliğini OrtaYerlestir bu kaymaya göre ölçer.
     /// </summary>
     private FlowLayoutPanel HazirSoruSeridi(string baslik, IEnumerable<string> sorular)
     {
         var serit = new FlowLayoutPanel
         {
-            Dock = DockStyle.Top,
-            AutoSize = true,
-            AutoSizeMode = AutoSizeMode.GrowAndShrink,
             WrapContents = true,
             Padding = new Padding(Kenar - 3, 4, Kenar, 0),
             BackColor = Color.Transparent,
         };
 
-        var etiket = new LabelControl { Text = baslik, AutoSizeMode = LabelAutoSizeMode.None, Size = new Size(78, 32), Margin = new Padding(3, 0, 4, 4) };
+        var etiket = new LabelControl { Text = baslik, AutoSizeMode = LabelAutoSizeMode.None, Size = new Size(O(78), O(32)), Margin = new Padding(3, 0, 4, 4) };
         etiket.Appearance.Font = KucukYazi;
         etiket.Appearance.ForeColor = Tema.IkincilMetin;
         etiket.Appearance.TextOptions.VAlignment = VertAlignment.Center;
@@ -340,7 +415,7 @@ public sealed class AsistanPaneli : XtraUserControl
 
         foreach (string soru in sorular)
         {
-            var dugme = new SimpleButton { Text = soru, AutoSize = true, Height = 32, Margin = new Padding(3, 0, 6, 4) };
+            var dugme = new SimpleButton { Text = soru, AutoSize = true, Height = O(32), Margin = new Padding(3, 0, 6, 4) };
             dugme.Appearance.Font = DugmeYazisi;
             dugme.Click += async (_, _) => await GonderAsync(soru);
             _hazirDugmeler.Add(dugme);
@@ -634,18 +709,18 @@ public sealed class AsistanPaneli : XtraUserControl
     /// </summary>
     private void Yerlestir()
     {
-        int alanGenisligi = _mesajAlani.ClientSize.Width - SystemInformation.VerticalScrollBarWidth;
+        int alanGenisligi = _mesajAlani.GorunenGenislik;
         int genislik = alanGenisligi - 2 * Kenar;
         if (genislik <= 50)
             return;
-        int enGenis = (int)(genislik * BalonOrani);
+        int enGenis = (int)(genislik * (genislik < O(DarAlan) ? DarBalonOrani : BalonOrani));
 
         _icerik.SuspendLayout();
         int y = Kenar;
         foreach (var (ust, balon) in _ogeler)
         {
             // Kartlar (görünüm, emir taslağı) daha geniş yer alır (en az 640 px, alan izin verdikçe).
-            balon.Size = balon.BoyutHesapla(balon is GorunumKartiKontrolu or EmirTaslagiKarti or EmirIptalKarti or RiskGrafigiKarti ? Math.Min(genislik, Math.Max(enGenis, 640)) : enGenis);
+            balon.Size = balon.BoyutHesapla(balon is GorunumKartiKontrolu or EmirTaslagiKarti or EmirIptalKarti or RiskGrafigiKarti ? Math.Min(genislik, Math.Max(enGenis, O(640))) : enGenis);
             int x = balon.KullanicininMi ? Kenar + genislik - balon.Width : Kenar;
             int ustX = balon.KullanicininMi ? Kenar + genislik - ust.Width : Kenar + 2;
 
@@ -654,8 +729,8 @@ public sealed class AsistanPaneli : XtraUserControl
             balon.Location = new Point(x, y);
             y += balon.Height + BalonArasi;
         }
-        _icerik.Size = new Size(alanGenisligi, y + Kenar);
         _icerik.ResumeLayout();
+        _mesajAlani.IcerigiAyarla(y + Kenar);
     }
 
     /// <summary>
@@ -669,7 +744,64 @@ public sealed class AsistanPaneli : XtraUserControl
         int hedef = mesajYuksekligi <= gorunen
             ? _icerik.Height - gorunen   // en alt
             : ust.Top - Kenar;           // uzun mesajın başı
-        _mesajAlani.AutoScrollPosition = new Point(0, Math.Max(0, hedef));
+        _mesajAlani.Kayma = hedef;
+    }
+
+    /// <summary>
+    /// Sohbet geçmişinin görünen alanı. İçerik paneli (balonlar) yalnızca dikeyde kaydırılır; genişliği her zaman
+    /// alanın genişliği eksi kaydırma çubuğudur. Bu yüzden yatay kaydırma çubuğu hiç oluşmaz. Çubuğun yeri hep
+    /// ayrılır: çubuk görünüp kaybolunca balonların genişliği değişip yeniden satır kırmaz.
+    /// </summary>
+    private sealed class SohbetAlani : Panel
+    {
+        public Panel Icerik { get; } = new() { Location = Point.Empty, BackColor = Color.Transparent };
+        private readonly DevExpress.XtraEditors.VScrollBar _cubuk = new() { Dock = DockStyle.Right, Visible = false };
+
+        public SohbetAlani()
+        {
+            DoubleBuffered = true;
+            Controls.Add(Icerik);
+            Controls.Add(_cubuk);
+            _cubuk.ValueChanged += (_, _) => Icerik.Top = -_cubuk.Value;
+        }
+
+        /// <summary>Balonların yerleşebileceği genişlik (kaydırma çubuğunun yeri düşülmüş).</summary>
+        public int GorunenGenislik => ClientSize.Width - _cubuk.Width;
+
+        private int EnFazlaKayma => Math.Max(0, Icerik.Height - ClientSize.Height);
+
+        /// <summary>Ne kadar aşağı kaydırıldığı (piksel); 0 ile içeriğin taşan kısmı arasında tutulur.</summary>
+        [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+        public int Kayma
+        {
+            get => _cubuk.Value;
+            set => _cubuk.Value = Math.Clamp(value, 0, EnFazlaKayma);
+        }
+
+        /// <summary>İçeriğin yüksekliği değişti: iç panel ve kaydırma çubuğu buna göre ayarlanır.</summary>
+        public void IcerigiAyarla(int yukseklik)
+        {
+            Icerik.Size = new Size(GorunenGenislik, yukseklik);
+            _cubuk.LargeChange = Math.Max(1, ClientSize.Height);
+            _cubuk.SmallChange = 40;
+            _cubuk.Maximum = Math.Max(0, yukseklik - 1);
+            _cubuk.Visible = yukseklik > ClientSize.Height;
+            Kayma = Kayma;   // içerik kısaldıysa sınıra çek
+            Icerik.Top = -_cubuk.Value;
+        }
+
+        protected override void OnResize(EventArgs e)
+        {
+            base.OnResize(e);
+            Kayma = Kayma;
+        }
+
+        /// <summary>Fare tekerleği: balonların üzerindeyken de çalışır (Windows tekerleği üst pencereye iletir).</summary>
+        protected override void OnMouseWheel(MouseEventArgs e)
+        {
+            Kayma -= e.Delta / 120 * _cubuk.SmallChange * 3;
+            base.OnMouseWheel(e);
+        }
     }
 
     private void SohbetiTemizle()
