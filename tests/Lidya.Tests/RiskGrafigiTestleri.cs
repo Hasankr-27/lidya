@@ -176,6 +176,50 @@ public class RiskGrafigiTestleri
         Assert.Contains("EUR %40,1 · TRY %29,9 · USD %25,2 · CHF %2,7 · GBP %2,0", RiskDagilimiMetni.CevrimdisiOzet(r));
     }
 
+    /// <summary>
+    /// "uzun vadeli" simülasyonunun bileşimi (EURTRY, ASELS, AAPL, USDTRY, CHFTRY, GBPTRY, az nakit), sabit tutarlarla.
+    /// Beklenen: EUR %40,6, TRY %29,2, USD %25,4, CHF %2,7, GBP %2,0.
+    /// </summary>
+    private static RiskDagilimi UzunVadeliPortfoy() => RiskDagilimiHesaplayici.Hesapla(Ozet(ParaBirimi.TRY, 5m,
+        Poz("EURTRY", ParaBirimi.TRY, 4_060m),
+        Poz("ASELS", ParaBirimi.TRY, 2_915m),
+        Poz("AAPL", ParaBirimi.USD, 1_340m),
+        Poz("USDTRY", ParaBirimi.TRY, 1_200m),
+        Poz("CHFTRY", ParaBirimi.TRY, 270m),
+        Poz("GBPTRY", ParaBirimi.TRY, 200m)));
+
+    [Fact]
+    public void UzunVadeliPortfoy_ParaBirimiDagilimi()
+    {
+        var r = UzunVadeliPortfoy();
+
+        Assert.Equal(
+            new[] { (ParaBirimi.EUR, 40.6m), (ParaBirimi.TRY, 29.2m), (ParaBirimi.USD, 25.4m), (ParaBirimi.CHF, 2.7m), (ParaBirimi.GBP, 2.0m) },
+            r.ParaBirimleri.Select(b => (b.ParaBirimi, b.Agirlik)));
+    }
+
+    [Theory]
+    [InlineData("En büyük para birimi payı EUR'da (%40,6); TRY %29,2, USD %25,4.", true)]   // düzeltilmiş rakamlar
+    [InlineData("Portföyün %86,0'ı TRY cinsinden.", false)]                                // eski (hatalı) hesap
+    public void UzunVadeliPortfoy_AsistanYorumuDuzeltilmisRakamlarlaAyni(string modelCevabi, bool aynenKalir)
+    {
+        var r = UzunVadeliPortfoy();
+        var d = new PortfoyRiskDegerlendirmesi(RiskDagilimiMetni.MetneCevir(r), r);
+
+        // Modele giden metin ve çevrimdışı özet grafikle aynı rakamları taşır.
+        Assert.Contains("EUR %40,6 | TRY %29,2 | USD %25,4 | CHF %2,7 | GBP %2,0", d.Metin);
+        Assert.Contains("EUR %40,6 · TRY %29,2 · USD %25,4 · CHF %2,7 · GBP %2,0", RiskDagilimiMetni.CevrimdisiOzet(r));
+
+        // Model başka bir yüzde yazarsa (ör. eski hesabın TRY %86,0'ı) yorumu gösterilmez, koddan özet konur.
+        var (cevap, kaynak) = AsistanServisi.RiskCevabiniDenetle(modelCevabi, GeminiServisi.Ad, d);
+        Assert.Equal(aynenKalir, cevap == modelCevabi);
+        if (!aynenKalir)
+        {
+            Assert.Equal(RiskDagilimiMetni.KodOzetiKaynagi, kaynak);
+            Assert.Contains("EUR %40,6 · TRY %29,2", cevap);
+        }
+    }
+
     [Fact]
     public async Task Agirliklar_PortfoyOzetiyleBirebirAyni()
     {
