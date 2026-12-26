@@ -181,15 +181,16 @@ namespace Lidya.UI
                 iptalEt: KarttanIptalEtAsync) { Dock = DockStyle.Fill };
             tabAsistan.Controls.Add(_asistanPaneli);
 
-            cmbEmirTuru.SelectedIndexChanged += (_, _) => { FiyatAlaniniAyarla(); OnizlemeyiGuncelle(); };
-            FiyatAlaniniAyarla();
-            lueVarlik.EditValueChanged += (_, _) => { SeciliFiyatiGoster(); OnizlemeyiGuncelle(); };
-
             // Önizleme: formdaki her değişiklikte "kaç adet, ne kadar tutar, sonra ne kalır" yeniden hesaplanır.
-            rgMiktarTuru.SelectedIndexChanged += (_, _) => { MiktarAlaniniAyarla(); OnizlemeyiGuncelle(); };
-            rgYon.SelectedIndexChanged += (_, _) => OnizlemeyiGuncelle();
-            txtAdet.TextChanged += (_, _) => OnizlemeyiGuncelle();
-            txtFiyat.TextChanged += (_, _) => OnizlemeyiGuncelle();
+            // FormDegisti: form gerçekten değiştiyse eski durum mesajı ("Emir verildi…") silinir; panelde tek güncel mesaj kalır.
+            cmbEmirTuru.SelectedIndexChanged += (_, _) => { FiyatAlaniniAyarla(); FormDegisti(); };
+            FiyatAlaniniAyarla();
+            lueVarlik.EditValueChanged += (_, _) => { SeciliFiyatiGoster(); FormDegisti(); };
+            rgMiktarTuru.SelectedIndexChanged += (_, _) => { MiktarAlaniniAyarla(); FormDegisti(); };
+            rgYon.SelectedIndexChanged += (_, _) => FormDegisti();
+            txtAdet.TextChanged += (_, _) => FormDegisti();
+            txtFiyat.TextChanged += (_, _) => FormDegisti();
+            _sonFormDurumu = FormDurumu();
 
             // Kâr yeşil, zarar kırmızı (grid hücrelerinde).
             gvPortfoy.RowCellStyle += (_, e) => KarZararRenklendir(gvPortfoy, e, "KarZarar", "KarZararYuzdesi", hamAlan: "KarZararSayi");
@@ -243,6 +244,20 @@ namespace Lidya.UI
             FormClosing += (_, _) => { tmrAkis.Stop(); tmrVurgu.Stop(); tmrDikkat.Stop(); _kapanis.Cancel(); _asistanPaneli.IptalEt(); };
 
             Shown += async (_, _) => await AcilistaYukleAsync();
+        }
+
+        /// <summary>Pencere oluşunca ekranın gerçek ölçeği bilinir: en küçük boyut ona göre yeniden hesaplanır.</summary>
+        protected override void OnHandleCreated(EventArgs e)
+        {
+            base.OnHandleCreated(e);
+            EnKucukBoyutuAyarla();
+        }
+
+        /// <summary>Pencere ölçeği farklı bir ekrana taşınınca en küçük boyut da o ekrana göre güncellenir.</summary>
+        protected override void OnDpiChanged(DpiChangedEventArgs e)
+        {
+            base.OnDpiChanged(e);
+            EnKucukBoyutuAyarla();
         }
 
         // ================= Açılış =================
@@ -743,7 +758,11 @@ namespace Lidya.UI
                 onceki.YenisiOnaylandi();
             _formdakiTaslak = kart;
 
-            BilgiYaz(EmirTaslagiKarti.FormDolduMetni);
+            // Önizleme bir uyarı gösteriyorsa (ör. "Nakit yetersiz") "Emir ver'e bas" yazılmaz: iki mesaj çelişmesin.
+            if (_onizlemeUyari)
+                DurumuTemizle();
+            else
+                BilgiYaz(EmirTaslagiKarti.FormDolduMetni);
             btnEmirVer.Focus();
             DikkatCek();
         }
@@ -1211,6 +1230,7 @@ namespace Lidya.UI
                 });
 
                 SonuclariBildir(sonuclar, verilenEmir: emir);
+                _onizlemeGizli = true;   // sonuç mesajı tek başına görünsün; kullanıcı formu değiştirince önizleme döner
 
                 // Form asistanın taslağıyla doldurulmuştu: kart da "emir verildi" der. Bir sonraki emir artık taslaksız.
                 _formdakiTaslak?.EmirVerildi(emir.Id);
@@ -1420,6 +1440,13 @@ namespace Lidya.UI
         /// </summary>
         private void OnizlemeyiGuncelle()
         {
+            if (_onizlemeGizli)
+            {
+                // Emir az önce verildi: aynı formun önizlemesi ("Nakit yetersiz…") sonuç mesajıyla çelişmesin.
+                OnizlemeYaz("", uyari: false);
+                return;
+            }
+
             var secili = lueVarlik.GetSelectedDataRow() as VarlikSatiri;
             bool satis = rgYon.EditValue is EmirYonu.Sat;
             if (secili is null || string.IsNullOrWhiteSpace(txtAdet.Text))
@@ -1506,9 +1533,38 @@ namespace Lidya.UI
 
         private void OnizlemeYaz(string metin, bool uyari)
         {
+            _onizlemeUyari = uyari && !string.IsNullOrWhiteSpace(metin);
             lblOnizleme.Text = metin;
             lblOnizleme.Appearance.ForeColor = uyari ? ZararRengi : Color.Empty;   // Empty = skin'in metin rengi
         }
+
+        // ================= Sağ paneldeki mesajlar: aynı anda tek güncel mesaj =================
+        //   - Durum mesajı (lblHata) tek satırdır: yeni bir işlem eskisinin yerine yazar.
+        //   - Kullanıcı formu değiştirince eski durum mesajı silinir ("Emir verildi" yeni forma ait değildir).
+        //   - Emir verilince önizleme, form değişene kadar gizlenir: sonuç mesajıyla çelişen bir uyarı görünmez.
+
+        private string _sonFormDurumu = "";
+        private bool _onizlemeGizli;
+        private bool _onizlemeUyari;
+
+        /// <summary>Formun o anki değerleri; değişip değişmediğini anlamak için (fiyat tazelemesi formu değiştirmez).</summary>
+        private string FormDurumu() =>
+            $"{lueVarlik.EditValue}|{rgYon.EditValue}|{cmbEmirTuru.EditValue}|{rgMiktarTuru.EditValue}|{txtAdet.Text}|{txtFiyat.Text}";
+
+        /// <summary>Formdaki bir alan değişti: değer gerçekten farklıysa eski mesaj silinir, önizleme yeniden görünür.</summary>
+        private void FormDegisti()
+        {
+            string durum = FormDurumu();
+            if (durum != _sonFormDurumu)
+            {
+                _sonFormDurumu = durum;
+                _onizlemeGizli = false;
+                DurumuTemizle();
+            }
+            OnizlemeyiGuncelle();
+        }
+
+        private void DurumuTemizle() => lblHata.Text = "";
 
         /// <summary>
         /// Motorun işleme sonuçlarını hata/bilgi etiketine yazar. Motor, bakiye veya pozisyon yetmeyen emri
