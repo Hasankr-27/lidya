@@ -25,8 +25,9 @@ namespace Lidya.UI;
 ///   ├ Kavramlar  [Limit emri nedir?] [Stop emri ne işe yarar?] [Komisyon nasıl hesaplanıyor?] ┤
 ///   ├ Portföyüm  [Portföyümde risk nerede yoğunlaşıyor?] [En çok nerede zarardayım?] ...  ┤
 ///   ├ Piyasa     [Bugün öne çıkanlar] [Son 30 günde en çok hareket edenler]                ┤
-///   ├ Emir ver   [AAPL'yi 340 dolardan 5 adet al] [THYAO 280'in altına düşerse 10 adet sat] ┤
+///   ├ Emir ver   [AAPL'yi 340 dolardan 5 adet al] [THYAO 280'in altına düşerse 10 adet sat] [Bekleyen emirlerimi iptal et] ┤
 ///   │   → asistan "Emir taslağı" kartı gösterir: [Onayla, formu doldur] [Vazgeç]; emri kullanıcı "Emir ver" ile verir
+///   │   → iptal isteğinde "Emir iptali" kartı: eşleşen bekleyen emirler + [İptal et] [Vazgeç]; iptali kullanıcı yapar
 ///   ├ [ mesaj kutusu (Enter gönderir, Shift+Enter yeni satır) ]         [Gönder]   ┤
 ///   ├ Yapay zeka yatırım tavsiyesi vermez. Eğitim amaçlıdır.                       ┤
 ///   └ Google Gemini ile çalışır (küçük punto)                                      ┘
@@ -51,7 +52,7 @@ public sealed class AsistanPaneli : XtraUserControl
     /// Doğal dille emir örnekleri: asistan cümleyi onaylanacak bir emir taslağına çevirir (kart). Emir kaydedilmez;
     /// onaylanırsa yalnızca emir formu doldurulur.
     /// </summary>
-    public static readonly string[] EmirOrnekleri = { EmirTaslagiAyiklayici.OrnekCumle, "THYAO 280'in altına düşerse 10 adet sat" };
+    public static readonly string[] EmirOrnekleri = { EmirTaslagiAyiklayici.OrnekCumle, "THYAO 280'in altına düşerse 10 adet sat", "Bekleyen emirlerimi iptal et" };
 
     /// <summary>Arayüzde asistanın adı. Modelin adı yalnızca panelin altındaki küçük notta geçer.</summary>
     public const string GorunenAd = "Finans Asistanı";
@@ -84,6 +85,7 @@ public sealed class AsistanPaneli : XtraUserControl
     private readonly SimpleButton _btnYenidenDene;
     private readonly Func<string?> _seciliSembol;
     private readonly Action<EmirTaslagiKarti>? _taslagiFormaAktar;
+    private readonly Func<EmirIptalKarti, Task>? _iptalEt;
     private readonly List<SimpleButton> _hazirDugmeler = new();
     private readonly GroupControl _grpHazirSorular;
     private readonly GroupBoxButton _btnHazirAcKapa;
@@ -115,8 +117,14 @@ public sealed class AsistanPaneli : XtraUserControl
     /// Emir taslağı kartında "Onayla"ya basılınca çağrılır: taslağı sağdaki emir formuna yazar. Emir KAYDETMEZ;
     /// emri kullanıcı "Emir ver" ile kendisi verir. Verilmezse taslak yalnızca metin olarak gösterilir.
     /// </param>
-    public AsistanPaneli(AsistanServisi asistan, Func<string?> seciliSembol, Action<EmirTaslagiKarti>? taslagiFormaAktar = null)
+    /// <param name="iptalEt">
+    /// İptal kartında "İptal et"e basılınca çağrılır (AnaForm): emirleri Business katmanında iptal eder ve sonucu karta
+    /// yazar. Asistan hiçbir emri kendisi iptal etmez. Verilmezse iptal isteğine yalnızca metin gösterilir.
+    /// </param>
+    public AsistanPaneli(AsistanServisi asistan, Func<string?> seciliSembol, Action<EmirTaslagiKarti>? taslagiFormaAktar = null,
+        Func<EmirIptalKarti, Task>? iptalEt = null)
     {
+        _iptalEt = iptalEt;
         _asistan = asistan;
         _seciliSembol = seciliSembol;
         _taslagiFormaAktar = taslagiFormaAktar;
@@ -389,6 +397,12 @@ public sealed class AsistanPaneli : XtraUserControl
                 OgeEkle($"Asistan · {KaynakAdi(cevap.Kaynak)} · {cevap.Zaman:HH:mm}", new EmirTaslagiKarti(taslak, _taslagiFormaAktar, _kartZemini));
                 return;
             }
+            if (cevap.IptalTaslagi is { OnayBekliyor: true } iptalTaslagi && _iptalEt is not null)
+            {
+                // İptal taslağı: eşleşen bekleyen emirler + "İptal et" düğmesi. Hiçbir emir iptal edilmemiştir.
+                OgeEkle($"Asistan · {KaynakAdi(cevap.Kaynak)} · {cevap.Zaman:HH:mm}", new EmirIptalKarti(iptalTaslagi, _iptalEt, _kartZemini));
+                return;
+            }
             KartlariEkle(cevap);   // önce koddan hesaplanan kart, sonra asistanın açıklaması
             MesajEkle(cevap);      // emir anlaşılamadıysa bu, asistanın netleştirme sorusudur (hata değil)
             HaberleriEkle(cevap);
@@ -529,6 +543,7 @@ public sealed class AsistanPaneli : XtraUserControl
         "ya da \"Seçili varlığı değerlendir\"e basarsan fiyat, pozisyon, haber ve analist verilerini getiririm. " +
         $"Bir emri kendi cümlenle de yazabilirsin (ör. \"{EmirTaslagiAyiklayici.OrnekCumle}\"): taslağını çıkarırım, " +
         "onaylarsan emir formunu doldururum; emri \"Emir ver\" ile sen verirsin. " +
+        "\"THYAO emrimi iptal et\" dersen eşleşen bekleyen emirleri listelerim; iptal için \"İptal et\"e sen basarsın. " +
         "Alım-satım tavsiyesi vermem ve fiyat tahmini yapmam.",
         kullanicininMi: false, ustYazi: "Asistan", yaziRengi: Tema.Metin);
 
@@ -630,7 +645,7 @@ public sealed class AsistanPaneli : XtraUserControl
         foreach (var (ust, balon) in _ogeler)
         {
             // Kartlar (görünüm, emir taslağı) daha geniş yer alır (en az 640 px, alan izin verdikçe).
-            balon.Size = balon.BoyutHesapla(balon is GorunumKartiKontrolu or EmirTaslagiKarti or RiskGrafigiKarti ? Math.Min(genislik, Math.Max(enGenis, 640)) : enGenis);
+            balon.Size = balon.BoyutHesapla(balon is GorunumKartiKontrolu or EmirTaslagiKarti or EmirIptalKarti or RiskGrafigiKarti ? Math.Min(genislik, Math.Max(enGenis, 640)) : enGenis);
             int x = balon.KullanicininMi ? Kenar + genislik - balon.Width : Kenar;
             int ustX = balon.KullanicininMi ? Kenar + genislik - ust.Width : Kenar + 2;
 
