@@ -120,7 +120,7 @@ namespace Lidya.UI
 
             Text = "Lidya — Portföy ve Emir Simülatörü";
             ClientSize = new Size(1240, 800);
-            MinimumSize = new Size(1050, 720);
+            EnKucukBoyutuAyarla();
             StartPosition = FormStartPosition.CenterScreen;
             AutoScaleMode = AutoScaleMode.Font;
 
@@ -141,6 +141,21 @@ namespace Lidya.UI
             Controls.Add(panelUst);
 
             ResumeLayout(false);
+        }
+
+        /// <summary>Ana pencerenin en küçük boyutu, 96 DPI pikseliyle (ekranın ölçeğiyle büyür).</summary>
+        private static readonly Size EnKucukBoyut = new(1280, 720);
+
+        /// <summary>
+        /// En küçük pencere boyutu: 1280×720, ekranın ölçeğiyle (%125'te 1600×900). Bu boyutta da her sekme, Asistan'ın
+        /// mesaj kutusu ve sağ panel tamamen görünür. Ekranın çalışma alanı daha küçükse (ör. %150 ölçekli dizüstü)
+        /// çalışma alanı sınır olur; pencere ekrandan taşmaz.
+        /// </summary>
+        private void EnKucukBoyutuAyarla()
+        {
+            var alan = Screen.FromPoint(Cursor.Position).WorkingArea;
+            MinimumSize = new Size(Math.Min(Olcekle(EnKucukBoyut.Width), alan.Width),
+                                   Math.Min(Olcekle(EnKucukBoyut.Height), alan.Height));
         }
 
         // ================= Üst panel =================
@@ -312,7 +327,10 @@ namespace Lidya.UI
 
         private void SagPaneliOlustur()
         {
-            panelSag = new XtraScrollableControl { Dock = DockStyle.Right, Width = 286 };
+            // Genişlik ekranın ölçeğiyle büyür (%125'te 358 px): yazılar ölçeklendiği için sabit 286 px'te metinler sıkışırdı.
+            // Yalnızca dikey kaydırma: içerik panel genişliğinde satır kırar, yatay çubuk çıkmaz.
+            panelSag = new XtraScrollableControl { Dock = DockStyle.Right, Width = Olcekle(SagPanelGenisligi) };
+            panelSag.HorizontalScroll.Visible = false;
 
             // Kontroller burada sırayla eklenir; konumlarını SagPaneliYerlestir verir (üst üste, sabit boşluklarla).
             // Böylece önizleme boşken yer kaplamaz ve formla butonlar arasında boşluk kalmaz.
@@ -378,8 +396,10 @@ namespace Lidya.UI
             Alan("Fiyat (limit / stop)", AlanYuksekliginde(txtFiyat));
 
             // Önizleme: kaç adet, tahmini maliyet (komisyon dahil), işlem sonrası nakit. Boşken gizli, doluyken metni kadar.
-            lblOnizleme = new LabelControl { AutoSizeMode = LabelAutoSizeMode.Vertical, Text = "", Visible = false };
+            // Yüksekliği SagPaneliYerlestir ölçer (otomatik boyuta bırakılmaz: metin değişince eski yükseklikte kalıp kesiliyordu).
+            lblOnizleme = new LabelControl { AutoSizeMode = LabelAutoSizeMode.None, Text = "", Visible = false };
             lblOnizleme.Appearance.TextOptions.WordWrap = WordWrap.Wrap;
+            lblOnizleme.Appearance.TextOptions.VAlignment = VertAlignment.Top;
             lblOnizleme.Padding = new Padding(2);
             Ekle(lblOnizleme, AlanArasi);
 
@@ -390,9 +410,10 @@ namespace Lidya.UI
             btnEmirVer.Appearance.Options.UseBackColor = true;
             Ekle(btnEmirVer, AlanArasi);
 
-            // Hata / bilgi mesajı: düğmenin hemen altında, metni kadar yer kaplar, birkaç satıra sarılır.
-            lblHata = new LabelControl { AutoSizeMode = LabelAutoSizeMode.Vertical, Text = "" };
+            // Durum mesajı (tek ve güncel): düğmenin hemen altında, metni kadar yer kaplar, satır kırar; yüksekliği ölçülür.
+            lblHata = new LabelControl { AutoSizeMode = LabelAutoSizeMode.None, Text = "" };
             lblHata.Appearance.TextOptions.WordWrap = WordWrap.Wrap;
+            lblHata.Appearance.TextOptions.VAlignment = VertAlignment.Top;
             lblHata.Appearance.Font = Yazilar.Etiket;   // yardımcı metin kademesi
             lblHata.Appearance.ForeColor = Tema.Zarar;
             Ekle(lblHata, 6);
@@ -419,7 +440,6 @@ namespace Lidya.UI
             kartSeciliVarlik.IcerikYuksekligiDegisti += (_, _) => SagPaneliYerlestir();
             lblOnizleme.TextChanged += (_, _) => SagPaneliYerlestir();
             lblHata.TextChanged += (_, _) => SagPaneliYerlestir();
-            lblHata.SizeChanged += (_, _) => SagPaneliYerlestir();
             panelSag.Resize += (_, _) => SagPaneliYerlestir();
             SagPaneliYerlestir();
         }
@@ -468,7 +488,7 @@ namespace Lidya.UI
                 int kayma = panelSag.AutoScrollPosition.Y;   // panel kaydırılmışsa konumlar ona göre (negatif)
                 int y = 0;
 
-                lblOnizleme.Visible = !string.IsNullOrWhiteSpace(lblOnizleme.Text);
+                lblOnizleme.Visible = !string.IsNullOrWhiteSpace(lblOnizleme.Text);   // boş önizleme yer kaplamaz
                 lblHata.Visible = !string.IsNullOrWhiteSpace(lblHata.Text);   // boş mesaj yer kaplamaz
                 kartCercevesi.Height = kartSeciliVarlik.IcerikYuksekligi + kartCercevesi.Padding.Vertical;
 
@@ -479,6 +499,8 @@ namespace Lidya.UI
 
                     y += ustBosluk;
                     kontrol.Width = genislik;   // önce genişlik: sarılan etiketlerin yüksekliği buna göre hesaplanır
+                    if (kontrol == lblOnizleme || kontrol == lblHata)
+                        kontrol.Height = MetinYuksekligi((LabelControl)kontrol, genislik);
                     kontrol.Location = new Point(sol, y + kayma);
                     y += kontrol.Height;
                 }
@@ -490,6 +512,25 @@ namespace Lidya.UI
         }
 
         private bool _yerlesiyor;
+
+        /// <summary>Sağ panelin 96 DPI'daki genişliği.</summary>
+        private const int SagPanelGenisligi = 286;
+
+        /// <summary>96 DPI için verilen pikseli ekranın ölçeğine çevirir (%125'te 286 → 358).</summary>
+        private int Olcekle(int piksel) => (int)Math.Round(piksel * DeviceDpi / 96.0);
+
+        /// <summary>
+        /// Satır kıran etiketin verilen genişlikte tüm metni göstermek için gereken yüksekliği. Metin, etiketin çizdiği
+        /// yazıyla ölçülür; böylece "Nakit yetersiz…" gibi uzun uyarıların üst ya da alt satırı kesilmez.
+        /// </summary>
+        private static int MetinYuksekligi(LabelControl etiket, int genislik)
+        {
+            const TextFormatFlags bicim = TextFormatFlags.WordBreak | TextFormatFlags.TextBoxControl | TextFormatFlags.NoPrefix;
+            int metinGenisligi = Math.Max(20, genislik - etiket.Padding.Horizontal);
+            var yazi = etiket.Appearance.GetFont();
+            int metin = TextRenderer.MeasureText(etiket.Text, yazi, new Size(metinGenisligi, int.MaxValue), bicim).Height;
+            return metin + etiket.Padding.Vertical + 4;
+        }
 
         // ================= Alt panel =================
 
