@@ -175,9 +175,10 @@ namespace Lidya.UI
             _asistanPaneli = new AsistanPaneli(
                 AsistanServisi.Kur(_http, KomisyonOrani, PortfoyOzetiAlAsync, VarlikOzetiAlAsync, _uygulamaGunlugu,
                     piyasaGorunumuKaynagi: PiyasaGorunumuAlAsync, emirOrtamiKaynagi: EmirOrtamiAlAsync,
-                    riskKaynagi: RiskAlAsync),
+                    riskKaynagi: RiskAlAsync, iptalOrtamiKaynagi: IptalOrtamiAlAsync),
                 seciliSembol: () => (lueVarlik.GetSelectedDataRow() as VarlikSatiri)?.Sembol,
-                taslagiFormaAktar: TaslagiFormaAktar) { Dock = DockStyle.Fill };
+                taslagiFormaAktar: TaslagiFormaAktar,
+                iptalEt: KarttanIptalEtAsync) { Dock = DockStyle.Fill };
             tabAsistan.Controls.Add(_asistanPaneli);
 
             cmbEmirTuru.SelectedIndexChanged += (_, _) => { FiyatAlaniniAyarla(); OnizlemeyiGuncelle(); };
@@ -620,6 +621,68 @@ namespace Lidya.UI
             {
                 var ortam = await Task.Run(() => EmirOrtami.Olustur(oturum.Hesaplar, oturum.Varliklar, oturum.Emirler, hesapId), iptal);
                 return ortam with { TahminEt = emir => KilitliTahminAsync(oturum, emir) };
+            }
+            finally
+            {
+                _kilit.Release();
+            }
+        }
+
+        /// <summary>
+        /// Asistanın iptal kartı için aktif simülasyonun emirleri (yalnızca okuma). Simülasyon açık değilse null.
+        /// </summary>
+        private async Task<IptalOrtami?> IptalOrtamiAlAsync(CancellationToken iptal)
+        {
+            var oturum = _oturum;
+            int hesapId = _hesapId;
+            if (oturum is null || hesapId == 0)
+                return null;
+
+            await _kilit.WaitAsync(iptal);
+            try
+            {
+                return await Task.Run(() => IptalOrtami.Olustur(oturum.Emirler, hesapId), iptal);
+            }
+            finally
+            {
+                _kilit.Release();
+            }
+        }
+
+        /// <summary>
+        /// İptal kartında "İptal et"e basıldı. Kurallar Business'ta (EmirIptalTaslagi.Uygula): kart başka simülasyonda
+        /// hazırlandıysa hiçbir emir değişmez; yalnızca bekleyen emirler iptal edilir (kayıt silinmez, neden
+        /// "Kullanıcı iptali"). Sonuç karta ve durum çubuğuna yazılır, grid'ler tazelenir.
+        /// </summary>
+        private async Task KarttanIptalEtAsync(EmirIptalKarti kart)
+        {
+            var oturum = _oturum;
+            if (oturum is null)
+            {
+                kart.Sonuclandi("Simülasyon açık değil; hiçbir emir iptal edilmedi.", basarili: false);
+                return;
+            }
+
+            await _kilit.WaitAsync();
+            try
+            {
+                int hesapId = _hesapId;
+                var sonuclar = await Task.Run(() => kart.Taslak.Uygula(oturum.Emirler, hesapId));
+                string metin = EmirIptalTaslagi.SonucMetni(sonuclar);
+                bool hepsi = sonuclar.All(s => s.IptalEdildi);
+                kart.Sonuclandi(metin, hepsi);
+                await TumunuYenileAsync();   // veritabanı bağlamı tek iş kabul eder: tazeleme de kilit içinde
+                if (hepsi) BasariYaz(metin); else HataYaz(metin);
+            }
+            catch (GecersizEmirException ex)
+            {
+                kart.Sonuclandi(ex.Message, basarili: false);   // ör. kart başka simülasyonda hazırlandı
+                HataYaz(ex.Message);
+            }
+            catch (Exception ex)
+            {
+                kart.Sonuclandi(KullaniciMesaji(ex), basarili: false);
+                HataYaz(KullaniciMesaji(ex));
             }
             finally
             {
@@ -1189,7 +1252,7 @@ namespace Lidya.UI
 
         /// <summary>
         /// Onay sorar, bekleyen emri Business katmanında iptal eder (EmirServisi.IptalEt → durum "İptal edildi",
-        /// neden "Kullanıcı iptal etti") ve grid'i, özetleri tazeler. Emir bu arada gerçekleştiyse anlaşılır mesaj verir.
+        /// neden "Kullanıcı iptali") ve grid'i, özetleri tazeler. Emir bu arada gerçekleştiyse anlaşılır mesaj verir.
         /// </summary>
         private async Task EmirIptalEtAsync(EmirSatiri satir)
         {

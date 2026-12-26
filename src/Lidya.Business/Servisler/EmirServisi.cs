@@ -109,6 +109,55 @@ public class EmirServisi
         });
     }
 
+    /// <summary>
+    /// Kullanıcının seçtiği emirleri iptal eder (asistanın iptal kartındaki "İptal et" düğmesi). Kayıt SİLİNMEZ:
+    /// durum "İptal edildi", neden "Kullanıcı iptali" olur. Kurallar:
+    ///   - Emir yalnızca verilen simülasyona (hesaba) aitse iptal edilir; başka simülasyonun emri hiç değişmez.
+    ///   - Yalnızca "Bekliyor" durumundaki emir iptal edilir. Bu arada gerçekleşmiş ya da zaten iptal edilmiş emir
+    ///     için anlaşılır bir neden döner (ör. "gerçekleşmiş emir iptal edilemez").
+    /// Her emir ayrı kaydedilir; biri iptal edilemese de diğerleri edilir. Hata fırlatmaz (kayıt hatası hariç),
+    /// her emrin sonucunu döner.
+    /// </summary>
+    public IReadOnlyList<EmirIptalSonucu> KullaniciIptaliYap(int hesapId, IEnumerable<int> emirIdleri)
+    {
+        var hesabinEmirleri = _emirler.HesabinEmirleri(hesapId).ToDictionary(e => e.Id);
+        var sonuclar = new List<EmirIptalSonucu>();
+
+        foreach (int id in emirIdleri.Distinct())
+        {
+            if (!hesabinEmirleri.TryGetValue(id, out var emir))
+            {
+                sonuclar.Add(new EmirIptalSonucu(id, null, false, "Bu emir açık simülasyona ait değil; iptal edilmedi."));
+                continue;
+            }
+            if (IptalEngeli(emir) is { } engel)
+            {
+                sonuclar.Add(new EmirIptalSonucu(id, emir.Varlik.Sembol, false, engel));
+                continue;
+            }
+
+            _kayitBirimi.TekSeferdeKaydet(() =>
+            {
+                emir.IptalEt(EmirMotoru.KullaniciIptalNedeni);
+                _emirler.Guncelle(emir);
+            });
+            _gunluk?.Yaz(GunlukKaynagi, $"#{emir.Id} {emir.Varlik.Sembol} {emir.Yon} {emir.Adet} kullanıcı tarafından iptal edildi.");
+            sonuclar.Add(new EmirIptalSonucu(id, emir.Varlik.Sembol, true, null));
+        }
+
+        return sonuclar;
+    }
+
+    /// <summary>
+    /// Emir iptal edilemiyorsa kullanıcıya gösterilecek neden, edilebiliyorsa null. Yalnızca bekleyen emir iptal edilir.
+    /// </summary>
+    public static string? IptalEngeli(Emir emir) => emir.Durum switch
+    {
+        EmirDurumu.Bekliyor => null,
+        EmirDurumu.Gerceklesti => $"No {emir.Id} {emir.Varlik.Sembol} emri gerçekleşmiş; gerçekleşmiş emir iptal edilemez.",
+        _ => $"No {emir.Id} {emir.Varlik.Sembol} emri zaten iptal edilmiş.",
+    };
+
     // ---- Sil ----
 
     /// <summary>Gerçekleşmiş emir silinemez, çünkü işlem geçmişi ona bağlıdır.</summary>

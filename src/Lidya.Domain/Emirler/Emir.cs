@@ -30,7 +30,7 @@ public abstract class Emir
     /// <summary>Oluşturma zamanı, UTC. Ekranda göstermek için ToLocalTime() kullanılır.</summary>
     public DateTime OlusturmaZamani { get; private set; }
 
-    /// <summary>Emir iptal edildiyse nedeni (örn. "Yetersiz bakiye", "Kullanıcı iptal etti"); değilse null.</summary>
+    /// <summary>Emir iptal edildiyse nedeni (örn. "Yetersiz bakiye", "Kullanıcı iptali"); değilse null.</summary>
     public string? IptalNedeni { get; private set; }
 
     // EF Core için parametresiz constructor.
@@ -100,9 +100,19 @@ public abstract class Emir
             IptalNedeni = neden.Length > IptalNedeniEnUzun ? neden[..(IptalNedeniEnUzun - 1)] + "…" : neden.Trim();
     }
 
+    /// <summary>Durumun ekranda okunan adı: "bekliyor", "gerçekleşmiş", "iptal edilmiş".</summary>
+    public static string DurumAdi(EmirDurumu durum) => durum switch
+    {
+        EmirDurumu.Gerceklesti => "gerçekleşmiş",
+        EmirDurumu.IptalEdildi => "iptal edilmiş",
+        _ => "bekliyor",
+    };
+
     private void BekleyenMiKontrolEt(string islem)
     {
+        // Ör. "Emir gerçekleşmiş olduğu için iptal edilemez; yalnızca bekleyen emirde bu işlem yapılabilir."
         if (Durum != EmirDurumu.Bekliyor)
-            throw new GecersizEmirException($"Emir {Durum} durumunda olduğu için {islem}.");
+            throw new GecersizEmirException(
+                $"Emir {DurumAdi(Durum)} olduğu için {islem}; yalnızca bekleyen emirde bu işlem yapılabilir.");
     }
 }

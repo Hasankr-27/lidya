@@ -41,7 +41,12 @@ bakiye ve portföy güncellenir.
 - **DevExpress WinForms arayüzü** (koyu tema): Portföy, Emirler, Yatırımlarım, Varlıklar, Grafik ve Asistan sekmeleri;
   `GridControl` tabloları, `ChartControl` fiyat/portföy grafikleri, sağda canlı önizlemeli emir formu.
 - Bekleyen emir **Emirler** sekmesinde sağ tık → **"Emri iptal et"** (veya `Delete`) ile onaylanarak iptal edilir;
-  iptal nedeni "Açıklama" kolonunda görünür.
+  iptal nedeni ("Kullanıcı iptali") "Açıklama" kolonunda görünür. Kayıt silinmez, durumu "İptal edildi" olur.
+- **Asistandan emir iptali**: "THYAO emrimi iptal et" ya da "bekleyen emirlerimi iptal et" yazılınca asistan emri
+  kendisi iptal etmez; eşleşen bekleyen emirleri bir **iptal kartında** listeler, kullanıcı **"İptal et"**e basınca
+  iptal edilir. Yalnızca "Bekliyor" durumundaki emir iptal edilir; gerçekleşmiş emir için "gerçekleşmiş emir iptal
+  edilemez" denir. Kart hazırlandığı simülasyona bağlıdır, başka simülasyonda çalışmaz (`EmirIptalTaslagi.Uygula`,
+  `EmirServisi.KullaniciIptaliYap`).
 - **Asistana doğal dille emir**: "AAPL'yi 340 dolardan 5 adet al" yazılınca asistan onay bekleyen bir **emir taslağı
   kartı** gösterir; onaylanırsa yalnızca emir formu doldurulur, emri kullanıcı "Emir ver" ile kendisi verir
   (bkz. [Doğal dille emir](#doğal-dille-emir)).

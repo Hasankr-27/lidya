@@ -127,7 +127,7 @@ public class ServisCrudTestleri
         {
             var emir = new TestServisleri(baglam).Emirler.Getir(emirId);
             Assert.Equal(EmirDurumu.IptalEdildi, emir.Durum);
-            Assert.Equal("Kullanıcı iptal etti", emir.IptalNedeni);
+            Assert.Equal("Kullanıcı iptali", emir.IptalNedeni);
         }
     }
 

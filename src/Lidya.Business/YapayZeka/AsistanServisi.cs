@@ -17,6 +17,8 @@ namespace Lidya.Business.YapayZeka;
 ///     tüm kataloğun piyasa görünümünü (PiyasaGorunumuUreticisi) ekler.
 ///   - Emir cümlesi ("AAPL'yi 340 dolardan 5 adet al") DogalDilEmirServisi'ne gider: cevap onaylanacak bir emir
 ///     taslağı ya da netleştirme sorusudur. Emir asistan tarafından ASLA kaydedilmez.
+///   - İptal cümlesi ("THYAO emrimi iptal et") EmirIptalServisi'ne gider: cevap, eşleşen bekleyen emirleri listeleyen
+///     bir iptal taslağıdır. Emir asistan tarafından ASLA iptal edilmez; kullanıcı karttaki "İptal et"e basar.
 ///   - Genel bilgi sorusunda hiçbir veri eklenmez (gereksiz veri ve token yok).
 ///   - Sohbet geçmişini BELLEKTE tutar; veritabanına yazmaz. Uygulama kapanınca sohbet silinir.
 /// Hangi yapay zeka servisiyle konuştuğunu bilmez: IYapayZekaServisi (Gemini ya da çevrimdışı yedek) dışarıdan verilir.
@@ -33,6 +35,7 @@ public sealed class AsistanServisi
     public const string DurumVerilerGetiriliyor = "Veriler getiriliyor";
     public const string DurumYaziyor = "Asistan yazıyor";
     public const string DurumTaslakHazirlaniyor = "Emir taslağı hazırlanıyor";
+    public const string DurumIptalHazirlaniyor = "Bekleyen emirler aranıyor";
 
     /// <summary>Özet alınamadığında talimata eklenen not: model sayı uydurmasın.</summary>
     public const string OzetYokNotu =
@@ -57,6 +60,7 @@ public sealed class AsistanServisi
     private readonly Func<CancellationToken, Task<string?>>? _piyasaGorunumuKaynagi;
     private readonly DogalDilEmirServisi? _emirTaslaklari;
     private readonly Func<CancellationToken, Task<PortfoyRiskDegerlendirmesi?>>? _riskKaynagi;
+    private readonly EmirIptalServisi? _emirIptalleri;
     private readonly List<SohbetMesaji> _gecmis = new();
 
     /// <summary>Sohbet her sıfırlandığında artar; soru sorulurken alınır, cevap gelince karşılaştırılır.</summary>
@@ -83,14 +87,20 @@ public sealed class AsistanServisi
     /// (bkz. PortfoyOzetiUreticisi.RiskIleUretAsync). Verilirse bu soruda portföy özeti yerine bu kullanılır ve cevaba
     /// grafik kartı için RiskDagilimi eklenir. Verilmezse risk sorusu sıradan portföy sorusu gibi cevaplanır.
     /// </param>
+    /// <param name="emirIptalleri">
+    /// Emir iptali ("THYAO emrimi iptal et"): verilirse iptal cümleleri bu servise gider ve cevap eşleşen bekleyen
+    /// emirlerin listesi (iptal kartı) olur. Asistan hiçbir emri kendisi iptal etmez.
+    /// </param>
     public AsistanServisi(IYapayZekaServisi servis, string sistemTalimati,
         Func<CancellationToken, Task<string?>>? portfoyOzetiKaynagi = null,
         Func<VarlikOzetiIstegi, CancellationToken, Task<VarlikDegerlendirmesi?>>? varlikOzetiKaynagi = null,
         Func<CancellationToken, Task<string?>>? piyasaGorunumuKaynagi = null,
         DogalDilEmirServisi? emirTaslaklari = null,
-        Func<CancellationToken, Task<PortfoyRiskDegerlendirmesi?>>? riskKaynagi = null)
+        Func<CancellationToken, Task<PortfoyRiskDegerlendirmesi?>>? riskKaynagi = null,
+        EmirIptalServisi? emirIptalleri = null)
     {
         _riskKaynagi = riskKaynagi;
+        _emirIptalleri = emirIptalleri;
         _servis = servis;
         _sistemTalimati = sistemTalimati;
         _portfoyOzetiKaynagi = portfoyOzetiKaynagi;
@@ -141,6 +151,16 @@ public sealed class AsistanServisi
 
         SonNiyet = NiyetSiniflandirici.Siniflandir(soru);
         SonOzetHatasi = null;
+
+        // İptal cümlesi: eşleşen bekleyen emirler listelenir, HİÇBİRİ İPTAL EDİLMEZ (kullanıcı kartta onaylar).
+        if (SonNiyet == SoruNiyeti.EmirIptali && _emirIptalleri is not null)
+        {
+            durum?.Report(DurumIptalHazirlaniyor);
+            var taslak = await _emirIptalleri.TaslakHazirlaAsync(soru, iptal);
+            var iptalMesaji = SohbetMesaji.Asistandan(taslak.Metin, EmirIptalServisi.Kaynak) with { IptalTaslagi = taslak };
+            GecmiseEkle(sohbetNo, soru, iptalMesaji);
+            return iptalMesaji;
+        }
 
         // Emir cümlesi: taslak hazırlanır, KAYDEDİLMEZ. Cevap ya onay bekleyen taslak ya da netleştirme sorusudur.
         if (SonNiyet == SoruNiyeti.Emir && _emirTaslaklari is not null)
@@ -376,13 +396,15 @@ public sealed class AsistanServisi
     /// <param name="piyasaGorunumuKaynagi">Tüm kataloğun piyasa görünümü (sembolsüz tavsiye soruları için); bkz. kurucu.</param>
     /// <param name="emirOrtamiKaynagi">Doğal dille emir için aktif simülasyonun ortamı (taslak + tahmin, kayıt yok).</param>
     /// <param name="riskKaynagi">Risk sorusu için portföy özeti + risk dağılımı (grafik kartı); bkz. kurucu.</param>
+    /// <param name="iptalOrtamiKaynagi">Emir iptali için aktif simülasyonun emirleri (iptal kartı; iptal yok).</param>
     public static AsistanServisi Kur(HttpClient http, decimal komisyonOrani,
         Func<CancellationToken, Task<string?>>? portfoyOzetiKaynagi = null,
         Func<VarlikOzetiIstegi, CancellationToken, Task<VarlikDegerlendirmesi?>>? varlikOzetiKaynagi = null,
         Gunluk.IUygulamaGunlugu? gunluk = null,
         Func<CancellationToken, Task<string?>>? piyasaGorunumuKaynagi = null,
         Func<CancellationToken, Task<EmirOrtami?>>? emirOrtamiKaynagi = null,
-        Func<CancellationToken, Task<PortfoyRiskDegerlendirmesi?>>? riskKaynagi = null)
+        Func<CancellationToken, Task<PortfoyRiskDegerlendirmesi?>>? riskKaynagi = null,
+        Func<CancellationToken, Task<IptalOrtami?>>? iptalOrtamiKaynagi = null)
     {
         var yedek = new SahteYapayZekaServisi(komisyonOrani);
         var ayarlar = GeminiAyarlari.Oku(out string? ayarHatasi);
@@ -390,7 +412,8 @@ public sealed class AsistanServisi
             gunluk: gunluk, anahtarKaynagi: GeminiServisi.AnahtariOku);
         var emirTaslaklari = emirOrtamiKaynagi is null ? null : new DogalDilEmirServisi(gemini, emirOrtamiKaynagi);
         return new AsistanServisi(gemini, SistemTalimati.Olustur(komisyonOrani), portfoyOzetiKaynagi, varlikOzetiKaynagi,
-            piyasaGorunumuKaynagi, emirTaslaklari, riskKaynagi);
+            piyasaGorunumuKaynagi, emirTaslaklari, riskKaynagi,
+            iptalOrtamiKaynagi is null ? null : new EmirIptalServisi(iptalOrtamiKaynagi));
     }
 
     /// <summary>Modele gönderilecek bağlam: geçmişin son 10 mesajı (kopyası).</summary>

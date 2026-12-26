@@ -32,10 +32,14 @@ public enum SohbetRolu
 /// Asistan mesajında: risk sorusunda koddan hesaplanan dağılım. Arayüz cevabın üstünde grafik kartı çizer;
 /// metindeki rakamlar da aynı nesneden gelir.
 /// </param>
+/// <param name="IptalTaslagi">
+/// Asistan mesajında: emir iptali isteğinin sonucu. Emirler doluysa arayüz "İptal et" düğmeli kart gösterir;
+/// hiçbir emir iptal edilmiş değildir.
+/// </param>
 public sealed record SohbetMesaji(SohbetRolu Rol, string Metin, DateTime Zaman, string? Kaynak = null, bool PortfoyVerisiKullanildi = false,
     IReadOnlyList<string>? Varliklar = null, IReadOnlyList<HaberBasligi>? Haberler = null,
     IReadOnlyList<GorunumKarti>? Kartlar = null, bool PiyasaVerisiKullanildi = false, IReadOnlyList<string>? HaberNotlari = null,
-    EmirTaslagiSonucu? EmirTaslagi = null, RiskDagilimi? Risk = null)
+    EmirTaslagiSonucu? EmirTaslagi = null, RiskDagilimi? Risk = null, EmirIptalTaslagi? IptalTaslagi = null)
 {
     public static SohbetMesaji Kullanicidan(string metin) => new(SohbetRolu.Kullanici, metin, DateTime.Now);
 

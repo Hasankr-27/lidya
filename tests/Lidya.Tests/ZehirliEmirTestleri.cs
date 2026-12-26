@@ -252,6 +252,6 @@ public class ZehirliEmirTestleri
     {
         var emir = new LimitEmri(Ornek.TryHesap(0m), Ornek.Thyao(), EmirYonu.Al, 1, 100m);
         emir.IptalEt(EmirMotoru.KullaniciIptalNedeni);
-        Assert.Equal("Kullanıcı iptal etti", emir.IptalNedeni);
+        Assert.Equal("Kullanıcı iptali", emir.IptalNedeni);
     }
 }
