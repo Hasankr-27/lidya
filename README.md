@@ -598,7 +598,7 @@ gerekmez: anahtarlar tanımlı değilse ABD hisseleri simülasyondan gelir, asis
 | `GEMINI_API_KEY` | Asistanın Google Gemini'yi kullanması (bkz. [Gemini anahtarını tanımlama](#gemini-anahtarını-tanımlama)) | Asistan **Çevrimdışı yedek** ile şablon cevap verir |
 | `FINNHUB_API_KEY` | ABD hisselerinin gerçek fiyatı, şirket haberleri ve analist verisi (bkz. [Finnhub anahtarını tanımlama](#finnhub-anahtarını-tanımlama)) | ABD hisseleri simülasyondan gelir, şirket verisi gösterilmez |
 | `PORTFOYSIM_AYKIRI_ESIK` | Aykırı fiyat eşiği, oran olarak (ör. `0.15` = %15). Bir önceki geçerli fiyattan bundan fazla sapan tek fiyat reddedilir | `0.10` (%10); geçersiz değer de %10 sayılır |
-| `PORTFOYSIM_TUR_DAKIKASI` | Fiyat akışında bir turun (3 sn) kaç dakikalık piyasa zamanı sayılacağı. Demo hızı buradan ayarlanır; oynaklık √(tur dakikası / 480) ile ölçeklenir (ABD ~%1,5, BIST ~%2,5, döviz ~%0,5 günlük sapma) | `5`; geçersiz değer (1–480 dışı) de 5 sayılır |
+| `PORTFOYSIM_TUR_DAKIKASI` | Fiyat akışında bir turun (3 sn) kaç dakikalık piyasa zamanı sayılacağı. Ondalıklı olabilir; virgül de nokta da kabul edilir (`0,05` = `0.05`). Demo hızı buradan artırılır (ör. `5` → 1 tur = 5 dk, gerçeğin 100 katı); oynaklık √(tur dakikası / 480) ile ölçeklenir (ABD ~%1,5, BIST ~%2,5, döviz ~%0,5 günlük sapma) | `0,05` (gerçek zaman: zamanlayıcı aralığı 3000 ms / 60 000); geçersiz değer (0 ve altı, 480 üstü, sayı değil) de `0,05` sayılır |
 | `GEMINI_MODEL`, `GEMINI_ENDPOINT` | `yapayzeka.json`'daki model adını / uç noktayı ezer | Dosyadaki değer kullanılır |
 
 Windows'ta kalıcı tanımlamak için `setx AD "değer"` yazıp Visual Studio'yu / terminali yeniden açın.

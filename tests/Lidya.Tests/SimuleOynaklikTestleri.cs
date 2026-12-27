@@ -29,9 +29,9 @@ public class SimuleOynaklikTestleri
     [Fact]
     public void TurSapmasi_GunlukSapmadanKarekokleTuretilir()
     {
-        var ayarlar = OynaklikAyarlari.Varsayilan;   // 1 tur = 5 dk, gün = 480 dk
+        var ayarlar = OynaklikAyarlari.Varsayilan;   // 1 tur = 0,05 dk (3 sn, gerçek zaman), gün = 480 dk
 
-        double carpan = Math.Sqrt(5.0 / 480.0);
+        double carpan = Math.Sqrt(0.05 / 480.0);
         Assert.Equal(0.015 * carpan, (double)ayarlar.TurSapmasi(Piyasa.ABD), 6);
         Assert.Equal(0.025 * carpan, (double)ayarlar.TurSapmasi(Piyasa.BIST), 6);
         Assert.Equal(0.005 * carpan, (double)ayarlar.TurSapmasi(Piyasa.Doviz), 6);
@@ -40,7 +40,7 @@ public class SimuleOynaklikTestleri
     [Fact]
     public void TurDakikasiDortKatinaCikinca_TurSapmasiIkiKatinaCikar()
     {
-        var bes = OynaklikAyarlari.Varsayilan;
+        var bes = OynaklikAyarlari.Varsayilan with { TurDakikasi = 5 };
         var yirmi = bes with { TurDakikasi = 20 };
 
         Assert.Equal((double)bes.TurSapmasi(Piyasa.ABD) * 2, (double)yirmi.TurSapmasi(Piyasa.ABD), 6);
@@ -53,9 +53,11 @@ public class SimuleOynaklikTestleri
     [InlineData(Piyasa.Doviz, 0.005)]
     public void UzunAkista_GunlukDegisimlerGercekciAraliktaKalir(Piyasa piyasa, double gunlukSapma)
     {
-        var simule = new SimuleFiyatSaglayici(seed: 11);
+        // Hızlı çalışsın diye 1 tur = 5 dk (günde 96 tur); sapma formülü her tur dakikasında aynı ölçeklenir.
+        var ayarlar = OynaklikAyarlari.Varsayilan with { TurDakikasi = 5 };
+        var simule = new SimuleFiyatSaglayici(seed: 11, ayarlar);
         string sembol = Temsilci[piyasa];
-        int gunBasinaTur = OynaklikAyarlari.Varsayilan.IslemGunuDakikasi / OynaklikAyarlari.Varsayilan.TurDakikasi;   // 96
+        int gunBasinaTur = (int)(ayarlar.IslemGunuDakikasi / ayarlar.TurDakikasi);   // 96
 
         var gunlukDegisimler = new List<double>();
         decimal oncekiKapanis = simule.MevcutFiyat(sembol);
@@ -89,7 +91,7 @@ public class SimuleOynaklikTestleri
         var simule = new SimuleFiyatSaglayici(seed: 1, ayarlar, new Dictionary<string, decimal> { ["AAPL"] = 100m });
 
         simule.ReferansBelirle("AAPL", 104m);   // fiyat 100'de kaldı, referans 104
-        int yariOmurTuru = ayarlar.GeriCekmeYariOmruDakika / ayarlar.TurDakikasi;   // 48 tur = 4 saat
+        int yariOmurTuru = (int)(ayarlar.GeriCekmeYariOmruDakika / ayarlar.TurDakikasi);   // 4800 tur × 3 sn = 4 saat
         for (int i = 0; i < yariOmurTuru; i++)
             simule.AdimIlerle();
 
@@ -137,18 +139,74 @@ public class SimuleOynaklikTestleri
         Assert.InRange(simule.MevcutFiyat("USDTRY"), 42.5m * 0.98m, 42.5m * 1.02m);   // döviz bandı ±%2, eski 41 değil
     }
 
+    [Fact]
+    public void VarsayilanTurDakikasi_ZamanlayiciAraligindanTuretilir_GercekZaman()
+    {
+        // 3000 ms'lik tur = 0,05 dakika: uygulamada geçen 1 dakika, 1 dakikalık piyasa hareketidir.
+        Assert.Equal(3000, OynaklikAyarlari.AkisTuruMilisaniye);
+        Assert.Equal(0.05m, OynaklikAyarlari.GercekZamanliTurDakikasi);
+        Assert.Equal(OynaklikAyarlari.AkisTuruMilisaniye / 60_000m, OynaklikAyarlari.Varsayilan.TurDakikasi);
+        Assert.Equal(0.05m, new SimuleFiyatSaglayici().Ayarlar.TurDakikasi);
+    }
+
     [Theory]
-    [InlineData(null, 5)]
-    [InlineData("", 5)]
-    [InlineData("abc", 5)]
-    [InlineData("0", 5)]
-    [InlineData("15", 15)]
-    [InlineData("1000", 5)]
-    public void TurDakikasi_OrtamDegiskenindenOkunur(string? deger, int beklenen)
+    [InlineData(null, "0.05")]       // tanımsız → varsayılan (gerçek zaman)
+    [InlineData("", "0.05")]
+    [InlineData("   ", "0.05")]
+    [InlineData("abc", "0.05")]
+    [InlineData("0", "0.05")]        // sıfır geçersiz
+    [InlineData("0,0", "0.05")]
+    [InlineData("-1", "0.05")]       // negatif geçersiz
+    [InlineData("1000", "0.05")]     // bir işlem gününden (480 dk) uzun tur geçersiz
+    [InlineData("480,5", "0.05")]
+    [InlineData("1.000,5", "0.05")]  // binlik ayırıcı kabul edilmez
+    [InlineData("0,05", "0.05")]     // Türkçe virgül
+    [InlineData("0.05", "0.05")]     // nokta
+    [InlineData(" 0,5 ", "0.5")]     // baş/son boşluk
+    [InlineData("1,5", "1.5")]
+    [InlineData("5", "5")]           // eski tam sayı değerleri çalışmaya devam eder
+    [InlineData("15", "15")]
+    [InlineData("480", "480")]
+    public void TurDakikasi_OrtamDegiskenindenOkunur(string? deger, string beklenen)
     {
         var ayarlar = OynaklikAyarlari.OrtamdanOku(ad => ad == OynaklikAyarlari.TurDakikasiOrtamDegiskeni ? deger : null);
 
-        Assert.Equal(beklenen, ayarlar.TurDakikasi);
+        Assert.Equal(decimal.Parse(beklenen, System.Globalization.CultureInfo.InvariantCulture), ayarlar.TurDakikasi);
+    }
+
+    [Theory]
+    [InlineData("tr-TR")]
+    [InlineData("en-US")]
+    [InlineData("de-DE")]
+    public void TurDakikasi_KulturdenBagimsizOkunur(string kultur)
+    {
+        // Ondalık ayırıcısı virgül (tr, de) ya da nokta (en) olan sistemlerde aynı sonuç: 0,05 ve 0.05 ikisi de 0,05.
+        var onceki = System.Globalization.CultureInfo.CurrentCulture;
+        try
+        {
+            System.Globalization.CultureInfo.CurrentCulture = new System.Globalization.CultureInfo(kultur);
+            foreach (var deger in new[] { "0,05", "0.05" })
+                Assert.Equal(0.05m, OynaklikAyarlari.OrtamdanOku(_ => deger).TurDakikasi);
+            Assert.Equal(12.5m, OynaklikAyarlari.OrtamdanOku(_ => "12,5").TurDakikasi);
+        }
+        finally
+        {
+            System.Globalization.CultureInfo.CurrentCulture = onceki;
+        }
+    }
+
+    [Fact]
+    public void GercekZamanliTur_SapmaVeGeriCekmeKucukAdimlaraBolunur()
+    {
+        // 0,05 dk'lık tur, 5 dk'lık turun 100'de biri: sapma √100 = 10 kat, geri çekme ~100 kat küçük.
+        var gercek = OynaklikAyarlari.Varsayilan;
+        var bes = gercek with { TurDakikasi = 5 };
+
+        Assert.Equal((double)bes.TurSapmasi(Piyasa.BIST) / 10, (double)gercek.TurSapmasi(Piyasa.BIST), 8);
+        Assert.Equal((double)bes.TurGeriCekmeOrani / 100, (double)gercek.TurGeriCekmeOrani, 4);
+        // 9600 tur (8 saat × 3 sn) bir işlem günüdür: toplam varyans günlük varyansa eşit.
+        double gunlukVaryans = 9600 * Math.Pow((double)gercek.TurSapmasi(Piyasa.ABD), 2);
+        Assert.Equal(0.015 * 0.015, gunlukVaryans, 8);
     }
 
     [Fact]
@@ -156,6 +214,8 @@ public class SimuleOynaklikTestleri
     {
         Assert.Throws<ArgumentOutOfRangeException>(() =>
             new SimuleFiyatSaglayici(ayarlar: OynaklikAyarlari.Varsayilan with { TurDakikasi = 0 }));
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
+            new SimuleFiyatSaglayici(ayarlar: OynaklikAyarlari.Varsayilan with { TurDakikasi = -0.05m }));
         Assert.Throws<ArgumentOutOfRangeException>(() =>
             new SimuleFiyatSaglayici(ayarlar: OynaklikAyarlari.Varsayilan with { Bantlar = new Dictionary<Piyasa, decimal> { [Piyasa.ABD] = 0.05m } }));
     }

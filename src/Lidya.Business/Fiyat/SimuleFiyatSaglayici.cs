@@ -6,7 +6,7 @@ using Lidya.Domain.Modeller;
 namespace Lidya.Business.Fiyat;
 
 /// <summary>
-/// Sahte fiyat üretir. AdimIlerle() her çağrıldığında piyasa bir tur (varsayılan 5 dakika) ilerler ve her fiyat:
+/// Sahte fiyat üretir. AdimIlerle() her çağrıldığında piyasa bir tur (varsayılan gerçek zaman: 3 sn = 0,05 dakika) ilerler ve her fiyat:
 ///   1. normal dağılımlı rastgele bir oranda değişir (sapma piyasanın günlük oynaklığından türetilir),
 ///   2. referans fiyatına doğru biraz geri çekilir,
 ///   3. referansın ±bant aralığı dışına çıktıysa bant sınırına sabitlenir ve olay günlüğe yazılır.

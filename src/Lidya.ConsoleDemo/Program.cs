@@ -46,7 +46,7 @@ const string demoHesapAdi = "Demo Hesap";
 // - Kur çevirisi (örn. AAPL USD → TRY hesap): önce TCMB kuru, alınamazsa simülasyon.
 // Kurulum Business katmanındaki VeriKaynaklari sınıfında; arayüz de aynısını kullanır.
 using var http = HttpIstemcisi.Olustur();   // tek, paylaşılan istemci; yanıt boyutu sınırlı
-// Konsol demosu hızlı aksın diye bir tur 30 dakikalık piyasa zamanı sayılır (arayüzde 5 dakika); sapma ona göre ölçeklenir.
+// Konsol demosu hızlı aksın diye bir tur 30 dakikalık piyasa zamanı sayılır (arayüzde varsayılan gerçek zaman, 3 sn); sapma ona göre ölçeklenir.
 var piyasa = new SimuleFiyatSaglayici(seed: 7, ayarlar: OynaklikAyarlari.Varsayilan with { TurDakikasi = 30 });
 var kaynaklar = VeriKaynaklari.Kur(http, piyasa, VeritabaniKurOnbellegi.DosyaIle(), FinnhubFiyatSaglayici.AnahtariOku(),
     kapaliUclar: VeritabaniKapaliUcKaydi.DosyaIle());

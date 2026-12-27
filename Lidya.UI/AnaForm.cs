@@ -144,7 +144,7 @@ namespace Lidya.UI
 
             InitializeComponent();
 
-            // Her akış turu (3 sn) varsayılan olarak 5 dakikalık piyasa zamanıdır; PORTFOYSIM_TUR_DAKIKASI ile değişir.
+            // Her akış turu (3 sn) varsayılan olarak 3 saniyelik piyasa zamanıdır (gerçek zaman); PORTFOYSIM_TUR_DAKIKASI ile hızlanır.
             // Bant sınırına sabitlenen fiyatlar portfoysim.log'a yazılır.
             // BIST başlangıç fiyatları exe'nin yanındaki baslangic-fiyatlari.json'dan gelir (yoksa/bozuksa gömülü değerler).
             // Simülasyonun referansı ve ±bandı bu fiyatlara göre hesaplanır.

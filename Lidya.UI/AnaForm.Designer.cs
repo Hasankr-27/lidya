@@ -129,7 +129,7 @@ namespace Lidya.UI
             AltPaneliOlustur();
             SekmeleriOlustur();
 
-            tmrAkis = new System.Windows.Forms.Timer(components) { Interval = 3000 };
+            tmrAkis = new System.Windows.Forms.Timer(components) { Interval = Lidya.Business.Fiyat.OynaklikAyarlari.AkisTuruMilisaniye };   // 3 sn; varsayılan tur dakikası da buradan türer
             tmrVurgu = new System.Windows.Forms.Timer(components) { Interval = 50 };   // satır vurgusunun sönmesi için yeniden çizim
             tmrDikkat = new System.Windows.Forms.Timer(components) { Interval = 400 };   // "Emir ver" düğmesinin kısa yanıp sönmesi
 
