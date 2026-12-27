@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
 using Lidya.Business.Motor;
 using Lidya.Business.Portfoy;
+using Lidya.Business.Servisler;
 using Lidya.Data.Baglam;
 using Lidya.Domain.Emirler;
 using Lidya.Domain.Enums;
@@ -204,6 +205,100 @@ public class SimulasyonYonetimiTestleri
 
         // 2 hesap kaldı; "Simülasyon 3" dolu olduğu için 4 önerilir.
         Assert.Equal("Simülasyon 4", servis.YeniAdOner());
+    }
+
+    // ---- Ad kuralları (yeni simülasyon ve yeniden adlandırma aynı kurallardan geçer) ----
+
+    [Fact]
+    public void Olustur_AdKirpilarakKaydedilir()
+    {
+        using var vt = new BellekVeriTabani();
+        int id;
+        using (var baglam = vt.YeniBaglam())
+            id = new TestServisleri(baglam).Hesaplar.Olustur("   Yaz Dönemi  ").Id;
+
+        using (var baglam = vt.YeniBaglam())
+            Assert.Equal("Yaz Dönemi", new TestServisleri(baglam).Hesaplar.Getir(id).Ad);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("    ")]
+    public void Olustur_BosAdReddedilir_HesapAcilmaz(string ad)
+    {
+        using var vt = new BellekVeriTabani();
+        using var baglam = vt.YeniBaglam();
+        var servis = new TestServisleri(baglam).Hesaplar;
+
+        var hata = Assert.Throws<IslemReddedildiException>(() => servis.Olustur(ad));
+        Assert.Equal("Simülasyon adı boş olamaz.", hata.Message);
+        Assert.Empty(servis.Listele());
+    }
+
+    [Fact]
+    public void Olustur_KirkKarakterKabul_KirkBirReddedilir_BosluklarSayilmaz()
+    {
+        using var vt = new BellekVeriTabani();
+        using var baglam = vt.YeniBaglam();
+        var servis = new TestServisleri(baglam).Hesaplar;
+
+        Assert.Equal(40, HesapServisi.AdEnUzun);
+        string kirk = new('a', 40);
+        Assert.Equal(kirk, servis.Olustur("  " + kirk + "  ").Ad);   // kırpıldıktan sonra 40: geçerli
+
+        var hata = Assert.Throws<IslemReddedildiException>(() => servis.Olustur(new string('b', 41)));
+        Assert.Contains("en fazla 40 karakter", hata.Message);
+        Assert.Single(servis.Listele());
+    }
+
+    [Fact]
+    public void Olustur_AyniAdIkinciKezAcilamaz_BosluklarVeHarfFarkiSayilmaz()
+    {
+        using var vt = new BellekVeriTabani();
+        using var baglam = vt.YeniBaglam();
+        var servis = new TestServisleri(baglam).Hesaplar;
+        servis.Olustur("Simülasyon 1");
+
+        var hata = Assert.Throws<IslemReddedildiException>(() => servis.Olustur("  SİMÜLASYON 1 "));
+        Assert.Equal("'SİMÜLASYON 1' adında bir simülasyon zaten var. Başka bir ad seçin.", hata.Message);
+        Assert.Single(servis.Listele());
+    }
+
+    [Fact]
+    public void AdDegistir_KirkBirKarakterReddedilir_EskiAdKalir()
+    {
+        using var vt = new BellekVeriTabani();
+        using var baglam = vt.YeniBaglam();
+        var servis = new TestServisleri(baglam).Hesaplar;
+        var hesap = servis.Olustur("Birikim");
+
+        var hata = Assert.Throws<IslemReddedildiException>(() => servis.AdDegistir(hesap.Id, new string('x', 41)));
+        Assert.Contains("en fazla 40 karakter", hata.Message);
+        Assert.Equal("Birikim", servis.Getir(hesap.Id).Ad);
+    }
+
+    [Fact]
+    public void AdHatasi_PencereninKullandigiKural_OlusturlaAyni()
+    {
+        var adlar = new[] { "Simülasyon 1", "Kış" };
+
+        Assert.Null(HesapServisi.AdHatasi("  Simülasyon 2 ", adlar));
+        Assert.Equal("Simülasyon adı boş olamaz.", HesapServisi.AdHatasi("   ", adlar));
+        Assert.Equal("Simülasyon adı boş olamaz.", HesapServisi.AdHatasi(null, adlar));
+        Assert.Contains("en fazla 40 karakter", HesapServisi.AdHatasi(new string('a', 41), adlar));
+        Assert.Contains("zaten var", HesapServisi.AdHatasi("KIŞ", adlar));   // Türkçe büyük harf: "kış" = "KIŞ"
+    }
+
+    [Fact]
+    public void AdlariListele_KayitliAdlariVerir()
+    {
+        using var vt = new BellekVeriTabani();
+        using var baglam = vt.YeniBaglam();
+        var servis = new TestServisleri(baglam).Hesaplar;
+        servis.Olustur("A");
+        servis.Olustur("B");
+
+        Assert.Equal(new[] { "A", "B" }, servis.AdlariListele().OrderBy(a => a));
     }
 
     // ---- Silme ----

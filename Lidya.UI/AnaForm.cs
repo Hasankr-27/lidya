@@ -349,12 +349,14 @@ namespace Lidya.UI
                 // Hiç simülasyon yoksa: ne kadarla başlayacağı kullanıcıya sorulur (sabit bir tutar yok).
                 if (hesap is null)
                 {
-                    if (BaslangicBakiyesiSor(ilkAcilis: true) is not { } baslangic)
+                    // Kilit bu metotta zaten tutuluyor; önerilen ad doğrudan alınır.
+                    var (onerilenAd, adlar) = await AdOnerisiAlAsync();
+                    if (YeniSimulasyonBilgisiSor(ilkAcilis: true, onerilenAd, adlar) is not { } bilgi)
                     {
                         Close();   // tutar girmeden simülasyon başlamaz
                         return;
                     }
-                    hesap = await YeniHesapAcAsync(baslangic);
+                    hesap = await YeniHesapAcAsync(bilgi.Ad, bilgi.Tutar);
                 }
 
                 HesabiGoster(hesap);
@@ -489,34 +491,41 @@ namespace Lidya.UI
         }
 
         /// <summary>
-        /// Simülasyona ne kadar parayla başlanacağını sorar; hazır bir tutar önerilmez, kullanıcı kendisi yazar
-        /// (20.000, 500.000...). Vazgeçerse null döner.
+        /// Yeni simülasyon penceresi için önerilen ad ("Simülasyon N") ve kayıtlı adlar (Business: HesapServisi).
+        /// Veritabanı kilidini çağıran taraf tutmalıdır.
         /// </summary>
-        private decimal? BaslangicBakiyesiSor(bool ilkAcilis)
+        private Task<(string OnerilenAd, IReadOnlyList<string> Adlar)> AdOnerisiAlAsync()
         {
-            string aciklama = ilkAcilis
-                ? "Hoş geldiniz! Simülasyona ne kadarlık bir yatırımla başlamak istersiniz? Tutarı TRY olarak girin (gerçek para değildir)."
-                : "Yeni simülasyon kaç TRY ile başlasın? Şu anki simülasyon silinmez, kayıtlı kalır.";
-
-            using var diyalog = new TutarDiyalogu(
-                ilkAcilis ? "Simülasyonu başlat" : "Yeni simülasyon",
-                aciklama,
-                "Başlangıç tutarı",
-                onayMetni: "Başlat");
-
-            return diyalog.ShowDialog(this) == DialogResult.OK ? diyalog.Tutar : null;
+            var oturum = _oturum!;
+            return Task.Run(() => (oturum.Hesaplar.YeniAdOner(), oturum.Hesaplar.AdlariListele()));
         }
 
         /// <summary>
-        /// Verilen başlangıç tutarıyla yeni bir simülasyon açar (Business: HesapServisi.Olustur + ParaYatir + Ac).
-        /// Ad, kullanılmayan ilk "Simülasyon N" olur; sonradan "Simülasyonlar" penceresinden değiştirilebilir.
+        /// Simülasyonun adını ve ne kadar parayla başlanacağını sorar. Ad kutusunda öneri hazır yazar; tutar
+        /// önerilmez, kullanıcı kendisi yazar (20.000, 500.000...). Vazgeçerse null döner.
         /// </summary>
-        private Task<Hesap> YeniHesapAcAsync(decimal baslangic)
+        private (string Ad, decimal Tutar)? YeniSimulasyonBilgisiSor(bool ilkAcilis, string onerilenAd, IReadOnlyList<string> adlar)
+        {
+            string aciklama = ilkAcilis
+                ? "Hoş geldiniz! Simülasyonunuza bir ad verin ve ne kadarlık bir yatırımla başlamak istediğinizi TRY olarak girin (gerçek para değildir)."
+                : "Yeni simülasyonun adı ve kaç TRY ile başlayacağı. Şu anki simülasyon silinmez, kayıtlı kalır.";
+
+            using var diyalog = new YeniSimulasyonDiyalogu(
+                ilkAcilis ? "Simülasyonu başlat" : "Yeni simülasyon", aciklama, onerilenAd, adlar);
+
+            return diyalog.ShowDialog(this) == DialogResult.OK ? (diyalog.Ad, diyalog.Tutar) : null;
+        }
+
+        /// <summary>
+        /// Verilen ad ve başlangıç tutarıyla yeni bir simülasyon açar (Business: HesapServisi.Olustur + ParaYatir + Ac).
+        /// Ad kuralları Olustur'da yeniden denetlenir; kural bozuksa IslemReddedildiException fırlar.
+        /// </summary>
+        private Task<Hesap> YeniHesapAcAsync(string ad, decimal baslangic)
         {
             var oturum = _oturum!;
             return Task.Run(() =>
             {
-                var h = oturum.Hesaplar.Olustur(oturum.Hesaplar.YeniAdOner());   // varsayılan para birimi TRY
+                var h = oturum.Hesaplar.Olustur(ad);   // varsayılan para birimi TRY
                 oturum.Hesaplar.ParaYatir(h.Id, baslangic);
                 return oturum.Hesaplar.Ac(h.Id);   // en son kullanılan: uygulama yeniden açılınca bu gelir
             });
@@ -828,19 +837,40 @@ namespace Lidya.UI
         }
 
         /// <summary>
-        /// "Yeni simülasyon": kullanıcıdan başlangıç tutarını alır, o tutarla yeni bir hesap açıp ekranı ona geçirir.
+        /// "Yeni simülasyon": kullanıcıdan ad ve başlangıç tutarını alır, yeni bir hesap açıp ekranı ona geçirir.
         /// Eski simülasyonun hesabı, emirleri ve işlemleri veritabanında olduğu gibi kalır.
         /// </summary>
         private async Task YeniSimulasyonAsync()
         {
-            if (_oturum is null || BaslangicBakiyesiSor(ilkAcilis: false) is not { } baslangic)
+            if (_oturum is null)
                 return;
+
+            // Önerilen ad kilit altında alınır; pencere açıkken kilit tutulmaz (fiyat akışı sürebilsin).
+            (string OnerilenAd, IReadOnlyList<string> Adlar) oneri;
+            await _kilit.WaitAsync();
+            try
+            {
+                oneri = await AdOnerisiAlAsync();
+            }
+            catch (Exception ex)
+            {
+                HataYaz(KullaniciMesaji(ex));
+                return;
+            }
+            finally
+            {
+                _kilit.Release();
+            }
+
+            if (YeniSimulasyonBilgisiSor(ilkAcilis: false, oneri.OnerilenAd, oneri.Adlar) is not { } bilgi)
+                return;
+            decimal baslangic = bilgi.Tutar;
 
             KontrolleriEtkinlestir(false);
             await _kilit.WaitAsync();
             try
             {
-                var hesap = await YeniHesapAcAsync(baslangic);
+                var hesap = await YeniHesapAcAsync(bilgi.Ad, baslangic);
                 HesapEkranDurumunuSifirla();
                 HesabiGoster(hesap);
                 _asistanPaneli.SimulasyonDegisti(hesap.Ad);
