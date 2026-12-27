@@ -689,7 +689,7 @@ namespace Lidya.UI
         // ================= Yatırımlarım sekmesi =================
 
         /// <summary>
-        /// Gerçekleşmiş tüm alış/satış işlemleri. Salt okunur; kullanıcı yalnızca filtre satırından
+        /// Gerçekleşmiş tüm alış/satış işlemleri. Salt okunur; kullanıcı başlıklardaki filtre düğmesiyle
         /// sembol ve yöne göre süzebilir. Altta toplamları gösteren özet şeridi vardır.
         /// </summary>
         private void YatirimlarSekmesiniOlustur()
@@ -707,8 +707,9 @@ namespace Lidya.UI
             // En yeni işlem en üstte (Tarih kolonu ham "Zaman" alanına göre sıralanır).
             gvYatirimlar.Columns["Tarih"].SortOrder = DevExpress.Data.ColumnSortOrder.Descending;
 
-            // Filtre satırı: yalnızca Sembol ve Yön kolonlarında; "THY" ya da "Sat" yazınca süzülür.
-            gvYatirimlar.OptionsView.ShowAutoFilterRow = true;
+            // Otomatik filtre satırı kapalı. Süzme yalnızca Sembol ve Yön başlıklarındaki filtre düğmesiyle;
+            // başlığa tıklayarak sıralama tüm kolonlarda açık kalır.
+            gvYatirimlar.OptionsView.ShowAutoFilterRow = false;
             gvYatirimlar.OptionsFilter.AllowFilterEditor = false;
             foreach (GridColumn kolon in gvYatirimlar.Columns)
             {
