@@ -17,8 +17,11 @@ public class HesapServisi
     /// <summary>Yeni simülasyonlara önerilen adın başı: "Simülasyon 1", "Simülasyon 2"...</summary>
     public const string VarsayilanAdOnEki = "Simülasyon";
 
-    /// <summary>Veritabanındaki sütun sınırıyla aynı (LidyaContext: HasMaxLength(100)).</summary>
-    public const int AdEnUzun = 100;
+    /// <summary>
+    /// Simülasyon adının en fazla uzunluğu (kırpıldıktan sonra). Veritabanı sütunu 100 karakter alır
+    /// (LidyaContext: HasMaxLength(100)); kural daha sıkı olduğu için şema değişmeden uygulanır.
+    /// </summary>
+    public const int AdEnUzun = 40;
 
     private static readonly CultureInfo Tr = CultureInfo.GetCultureInfo("tr-TR");
 
@@ -37,11 +40,11 @@ public class HesapServisi
 
     // ---- Oluştur (Create) ----
 
-    /// <summary>Yeni hesap açar. Ad boş olamaz ve başka bir hesabın adıyla aynı olamaz.</summary>
+    /// <summary>Yeni hesap açar. Ad kuralları için <see cref="AdHatasi"/>; ad kırpılarak kaydedilir.</summary>
     public Hesap Olustur(string ad, ParaBirimi paraBirimi = ParaBirimi.TRY)
     {
-        AdiDogrula(ad, haricHesapId: null);
-        var hesap = new Hesap(ad, paraBirimi);
+        string temizAd = AdiDogrula(ad, haricHesapId: null);
+        var hesap = new Hesap(temizAd, paraBirimi);
         _kayitBirimi.TekSeferdeKaydet(() => _hesaplar.Ekle(hesap));
         return hesap;
     }
@@ -61,6 +64,9 @@ public class HesapServisi
     // ---- Oku (Read) ----
 
     public IReadOnlyList<Hesap> Listele() => _hesaplar.PozisyonlarlaListele();
+
+    /// <summary>Kayıtlı simülasyonların adları (yeni simülasyon penceresi aynı adı önceden uyarabilsin diye).</summary>
+    public IReadOnlyList<string> AdlariListele() => _hesaplar.Listele().Select(h => h.Ad).ToList();
 
     public Hesap Getir(int hesapId) =>
         _hesaplar.PozisyonlarlaGetir(hesapId) ?? throw new KayitBulunamadiException("Hesap", hesapId);
@@ -110,14 +116,14 @@ public class HesapServisi
         return hesap;
     }
 
-    /// <summary>Yeniden adlandırma. Ad boş olamaz ve başka bir hesabın adıyla aynı olamaz.</summary>
+    /// <summary>Yeniden adlandırma: yeni simülasyondaki ad kurallarının aynısı (<see cref="AdHatasi"/>).</summary>
     public void AdDegistir(int hesapId, string yeniAd)
     {
         var hesap = Getir(hesapId);
-        AdiDogrula(yeniAd, haricHesapId: hesapId);
+        string temizAd = AdiDogrula(yeniAd, haricHesapId: hesapId);
         _kayitBirimi.TekSeferdeKaydet(() =>
         {
-            hesap.AdDegistir(yeniAd);
+            hesap.AdDegistir(temizAd);
             _hesaplar.Guncelle(hesap);
         });
     }
@@ -178,18 +184,34 @@ public class HesapServisi
 
     // ---- Yardımcılar ----
 
-    /// <summary>Ad kuralları: boş olamaz, çok uzun olamaz, başka hesabın adıyla aynı olamaz (büyük/küçük harf fark etmez).</summary>
-    private void AdiDogrula(string? ad, int? haricHesapId)
+    /// <summary>
+    /// Simülasyon adı kuralları (tek yerde): baştaki/sondaki boşluklar kırpılır; ad boş olamaz, en fazla
+    /// <see cref="AdEnUzun"/> karakter olur ve diğer simülasyonların adıyla aynı olamaz (Türkçe, büyük/küçük harf
+    /// fark etmez). Kural bozuksa kullanıcıya gösterilecek mesajı, ad uygunsa null döndürür. Veritabanına bakmaz;
+    /// "diğer adlar" listesini çağıran verir. Olustur ve AdDegistir de bunu kullanır.
+    /// </summary>
+    public static string? AdHatasi(string? ad, IEnumerable<string> digerAdlar)
     {
         if (string.IsNullOrWhiteSpace(ad))
-            throw new IslemReddedildiException("Simülasyon adı boş olamaz.");
+            return "Simülasyon adı boş olamaz.";
 
         string temiz = ad.Trim();
         if (temiz.Length > AdEnUzun)
-            throw new IslemReddedildiException($"Simülasyon adı en fazla {AdEnUzun} karakter olabilir.");
+            return $"Simülasyon adı en fazla {AdEnUzun} karakter olabilir (şu an {temiz.Length}).";
 
-        if (_hesaplar.Listele().Any(h => h.Id != haricHesapId && AyniAdMi(h.Ad, temiz)))
-            throw new IslemReddedildiException($"'{temiz}' adında bir simülasyon zaten var. Başka bir ad seçin.");
+        if (digerAdlar.Any(a => AyniAdMi(a, temiz)))
+            return $"'{temiz}' adında bir simülasyon zaten var. Başka bir ad seçin.";
+
+        return null;
+    }
+
+    /// <summary>Adı veritabanındaki diğer hesaplara göre doğrular; uygunsa kırpılmış halini döndürür.</summary>
+    private string AdiDogrula(string? ad, int? haricHesapId)
+    {
+        var digerAdlar = _hesaplar.Listele().Where(h => h.Id != haricHesapId).Select(h => h.Ad);
+        if (AdHatasi(ad, digerAdlar) is { } hata)
+            throw new IslemReddedildiException(hata);
+        return ad!.Trim();
     }
 
     /// <summary>Türkçe kurallarla, büyük/küçük harf ve baştaki/sondaki boşluk farkı gözetmeden karşılaştırır.</summary>
