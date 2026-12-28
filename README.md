@@ -14,7 +14,7 @@ Nesne Tabanlı Programlama dersi dönem projesi (bireysel).
 
 > ⚠️ Bu uygulama bir **simülasyondur**. Gerçek alım-satım yapmaz ve **yatırım tavsiyesi değildir**.
 
-![Lidya ana ekranı: portföy, özet kartları ve emir formu](docs/portfoy.png)
+![Lidya ana ekranı: portföy, özet kartları ve emir formu](docs/portföy.png)
 
 ## İçindekiler
 
@@ -94,7 +94,7 @@ Görseller `docs/` klasöründedir.
 
 ### Portföy
 
-![Portföy sekmesi](docs/portfoy.png)
+![Portföy sekmesi](docs/portföy.png)
 
 Açık pozisyonların adedi, ortalama maliyeti, güncel değeri ve kâr/zararı; özet kartları ve sağda emir formu.
 
@@ -106,13 +106,13 @@ Verilen emirlerin türü, durumu ve seviyesi; bekleyen emir sağ tıkla iptal ed
 
 ### Yatırımlarım
 
-![Yatırımlarım sekmesi](docs/yatirimlarim.png)
+![Yatırımlarım sekmesi](docs/yatırımlar.png)
 
 Gerçekleşmiş tüm alış ve satışlar; alttaki şeritte toplam alış, toplam satış, ödenen komisyon ve işlem sayısı.
 
 ### Varlıklar
 
-![Varlıklar sekmesi](docs/varliklar.png)
+![Varlıklar sekmesi](docs/varlıklar.png)
 
 On beş varlığın anlık (simüle) fiyatı ve o an kullanılan fiyat kaynağı (TCMB, Finnhub veya Simülasyon).
 
@@ -127,6 +127,16 @@ On beş varlığın anlık (simüle) fiyatı ve o an kullanılan fiyat kaynağı
 ![Asistan sekmesi](docs/asistan.png)
 
 Yapay zeka asistanı: kavram açıklama, portföy özeti, görünüm kartı ve doğal dille emir için onay kartı.
+
+![Asistan sekmesi: portföy riski ve piyasa özeti](docs/asistan2.png)
+
+Hazır sorular: portföyün risk dağılımı, günün öne çıkanları ve son 30 günde en çok hareket eden varlıklar.
+
+### PDF portföy raporu
+
+![PDF portföy raporu](docs/pdf_olusturma.png)
+
+"PDF raporu al" düğmesiyle oluşturulan rapor: simülasyon adı, tarih, nakit, pozisyon tablosu, toplamlar, veri kaynağı ve "yatırım tavsiyesi değildir" notu.
 
 ## Mimari
 
